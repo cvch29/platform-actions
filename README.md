@@ -3,8 +3,8 @@
 Composite actions organizadas **por dominio**, una responsabilidad por action. Se consumen con tag inmutable:
 
 ```yaml
-uses: cvch29/platform-actions/<dominio>/<action>@v3.0.0
-uses: cvch29/platform-actions/domains/<familia>/<stack>/<action>@v3.0.0
+uses: cvch29/platform-actions/<dominio>/<action>@main
+uses: cvch29/platform-actions/domains/<familia>/<stack>/<action>@main
 ```
 
 ```
