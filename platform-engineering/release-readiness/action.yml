@@ -50,7 +50,8 @@ runs:
         [[ "$RC" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "::error::rc-tag debe ser vX.Y.Z-rc.N"; exit 1; }
         [[ -z "$BRANCH" || "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::require-merged-to inválido"; exit 1; }
         [[ -z "$GATES" || "$GATES" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]] || { echo "::error::gates-workflow inválido"; exit 1; }
-        git fetch --tags --force --quiet
+        # Sin git fetch: el checkout (fetch-depth: 0) ya trae tags y ramas origin/* y no deja credenciales
+        [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0 (historial, ramas y tags)"; exit 1; }
         git rev-parse -q --verify "refs/tags/$RC" >/dev/null || { echo "::error::No existe el tag $RC"; exit 1; }
         SHA=$(git rev-list -n1 "$RC")
         FINAL="${RC%-rc.*}"
@@ -58,7 +59,7 @@ runs:
         LAST=$(git tag -l "$FINAL-rc.*" | sort -t. -k4 -n | tail -1)
         [[ "$LAST" == "$RC" ]] || { echo "::error::Solo se libera el último rc de $FINAL ($LAST), no $RC"; exit 1; }
         if [[ -n "$BRANCH" ]]; then
-          git fetch --quiet origin "$BRANCH"
+          git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null || { echo "::error::No existe la rama $BRANCH en el checkout"; exit 1; }
           git merge-base --is-ancestor "$SHA" "origin/$BRANCH" \
             || { echo "::error::El commit de $RC no está en $BRANCH: completa el PR (merge commit, sin squash) antes de liberar"; exit 1; }
         fi
@@ -71,6 +72,6 @@ runs:
           echo "### Release readiness ✔"
           echo "- rc: \`$RC\` ($SHA)"
           echo "- final: \`$FINAL\`"
-          [[ -n "$BRANCH" ]] && echo "- integrado en \`$BRANCH\`"
-          [[ -n "$GATES" ]] && echo "- gates de \`$GATES\` en verde"
+          [[ -z "$BRANCH" ]] || echo "- integrado en \`$BRANCH\`"
+          [[ -z "$GATES" ]] || echo "- gates de \`$GATES\` en verde"
         } >> "$GITHUB_STEP_SUMMARY"

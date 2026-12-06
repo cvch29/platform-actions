@@ -52,7 +52,8 @@ runs:
         [[ -f "$CHANGELOG" ]] || { echo "::error::No existe $CHANGELOG"; exit 1; }
         VERSION=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$CHANGELOG" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
         [[ -n "$VERSION" ]] || { echo "::error::CHANGELOG sin encabezado versionado '## [X.Y.Z]'"; exit 1; }
-        git fetch --tags --force --quiet
+        # Sin git fetch: el checkout (fetch-depth: 0) ya trae todos los tags y no deja credenciales (persist-credentials: false)
+        [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0 (historial, ramas y tags)"; exit 1; }
         RELEASED=false
         git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && RELEASED=true
         RC_TAG=""
