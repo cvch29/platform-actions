@@ -1,0 +1,48 @@
+# Ruleset de plataforma para APIs REST publicadas en Azure API Management.
+extends: ["spectral:oas"]
+rules:
+  operation-operationId: error
+  operation-description: warn
+  operation-tags: error
+  info-contact: error
+  oas3-api-servers: off # los servers los define APIM por ambiente
+
+  path-versioned:
+    description: Las rutas deben incluir la versión mayor (/api/v1/...).
+    severity: error
+    given: $.paths[*]~
+    then:
+      function: pattern
+      functionOptions:
+        match: "^/(api/v[0-9]+/|actuator/|health)"
+
+  paths-kebab-case:
+    description: Segmentos de ruta en kebab-case.
+    severity: warn
+    given: $.paths[*]~
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(/[a-z0-9-]+|/\\{[a-zA-Z]+\\})+$"
+
+  error-responses-4xx:
+    description: Toda operación debe documentar al menos un 4xx.
+    severity: warn
+    given: $.paths[*][get,post,put,patch,delete].responses
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          patternProperties:
+            "^4[0-9]{2}$": {}
+          minProperties: 1
+
+  no-http-servers:
+    description: Solo https en servers declarados.
+    severity: error
+    given: $.servers[*].url
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "^http://"

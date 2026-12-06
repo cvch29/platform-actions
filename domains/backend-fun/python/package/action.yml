@@ -1,0 +1,66 @@
+name: backend-fun-python-package
+description: >-
+  Empaqueta la Function App (código + dependencias de runtime en .python_packages) como zip inmutable para
+  Run-From-Package, con su sha256. Se construye una vez y se promueve el MISMO zip de qa a prod.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio de la Function App (host.json, function_app.py)."
+    required: false
+    default: "."
+  version:
+    description: "Versión del paquete (tag)."
+    required: true
+  python-version:
+    description: "Versión de Python del runtime de la Function App (3.11 | 3.12 | 3.13)."
+    required: false
+    default: "3.12"
+  artifact-name:
+    description: "Nombre del artifact."
+    required: false
+    default: "function-package"
+
+outputs:
+  artifact-name:
+    description: "Nombre del artifact publicado."
+    value: ${{ inputs.artifact-name }}
+  sha256:
+    description: "sha256 del zip."
+    value: ${{ steps.zip.outputs.sha256 }}
+
+runs:
+  using: composite
+  steps:
+    - name: Zip Run-From-Package
+      id: zip
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VERSION: ${{ inputs.version }}
+        PYV: ${{ inputs.python-version }}
+      run: |
+        set -euo pipefail
+        [[ "$PYV" =~ ^3\.(11|12|13)$ ]] || { echo "::error::python-version inválida"; exit 1; }
+        [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version inválida"; exit 1; }
+        [[ -f host.json ]] || { echo "::error::No existe host.json"; exit 1; }
+        rm -rf .package && mkdir -p .package/.python_packages/lib/site-packages
+        python -m pip install --quiet --disable-pip-version-check -r requirements.txt \
+          --target .package/.python_packages/lib/site-packages --only-binary=:all: --platform manylinux2014_x86_64 --implementation cp --python-version "$PYV"
+        rsync -a --exclude '.package' --exclude '.venv' --exclude 'tests' --exclude '.git*' --exclude '__pycache__' \
+          --exclude 'local.settings.json' --exclude '*.md' --exclude 'coverage.xml' --exclude 'test-results.xml' ./ .package/
+        echo "$VERSION" > .package/VERSION
+        mkdir -p .dist
+        (cd .package && find . -exec touch -d '2000-01-01T00:00:00Z' {} + && zip -qrX "../.dist/function-$VERSION.zip" .)
+        SHA=$(sha256sum ".dist/function-$VERSION.zip" | cut -d' ' -f1)
+        echo "$SHA  function-$VERSION.zip" > ".dist/function-$VERSION.zip.sha256"
+        echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+        echo "### Paquete \`function-$VERSION.zip\` sha256 \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Publicar artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/.dist/
+        retention-days: 7
+        if-no-files-found: error

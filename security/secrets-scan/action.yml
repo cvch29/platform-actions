@@ -1,0 +1,36 @@
+name: secrets-scan
+description: Detección de secretos en el diff/historial con TruffleHog (complementa GHAS Secret Scanning + Push Protection).
+author: DevSecOps
+
+inputs:
+  only-verified:
+    description: "Reportar solo secretos verificados (true) o verificados y desconocidos (false)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        ONLY_VERIFIED: ${{ inputs.only-verified }}
+      run: '[[ "$ONLY_VERIFIED" =~ ^(true|false)$ ]] || { echo "::error::only-verified debe ser true|false"; exit 1; }'
+
+    - name: Resolver flags
+      id: flags
+      shell: bash
+      env:
+        ONLY_VERIFIED: ${{ inputs.only-verified }}
+      run: |
+        if [[ "$ONLY_VERIFIED" == "true" ]]; then
+          echo "args=--results=verified --fail" >> "$GITHUB_OUTPUT"
+        else
+          echo "args=--results=verified,unknown --fail" >> "$GITHUB_OUTPUT"
+        fi
+
+    # Requiere checkout con fetch-depth: 0. La action calcula base/head en push y pull_request.
+    - name: TruffleHog
+      uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+      with:
+        extra_args: ${{ steps.flags.outputs.args }}

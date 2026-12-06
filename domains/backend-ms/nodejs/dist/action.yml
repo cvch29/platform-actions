@@ -1,0 +1,50 @@
+name: backend-ms-nodejs-dist
+description: >-
+  Arma el paquete de runtime (build ya probado + node_modules de producción) en .dist/ y lo publica como
+  artifact. El Dockerfile solo copia .dist/ sobre distroless/nodejs.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio con package.json."
+    required: false
+    default: "."
+  build-dir:
+    description: "Carpeta generada por el build (ej. dist)."
+    required: false
+    default: "dist"
+  artifact-name:
+    description: "Nombre del artifact (lo consume platform-container)."
+    required: false
+    default: "app-dist"
+
+outputs:
+  artifact-name:
+    description: "Nombre del artifact publicado."
+    value: ${{ inputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Paquete de runtime
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BUILD_DIR: ${{ inputs.build-dir }}
+      run: |
+        set -euo pipefail
+        [[ "$BUILD_DIR" =~ ^[A-Za-z0-9._-]+$ && -d "$BUILD_DIR" ]] || { echo "::error::No existe el build '$BUILD_DIR' (ejecutar build-test antes)"; exit 1; }
+        rm -rf .dist && mkdir -p .dist
+        cp -r "$BUILD_DIR" package.json package-lock.json .dist/
+        (cd .dist && npm ci --omit=dev --ignore-scripts --no-audit --no-fund && rm -f package-lock.json)
+        find .dist -name '*.map' -delete
+        du -sh .dist
+
+    - name: Publicar artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/.dist/
+        include-hidden-files: true
+        retention-days: 3
+        if-no-files-found: error

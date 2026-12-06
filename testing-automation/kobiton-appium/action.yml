@@ -1,0 +1,113 @@
+name: kobiton-appium
+description: >-
+  Pruebas E2E móviles en dispositivos reales de Kobiton: sube el APK/IPA al App Repository de Kobiton y
+  ejecuta la suite Appium (WebdriverIO) de platform-testing-automation/mobile/<suite> contra esa versión.
+author: DevSecOps
+
+inputs:
+  app-path:
+    description: "Ruta al .apk o .ipa a probar."
+    required: true
+  platform:
+    description: "Plataforma. Valores permitidos: android | ios."
+    required: true
+  suite:
+    description: "Carpeta de la suite en platform-testing-automation/mobile/."
+    required: true
+  devices:
+    description: "Grupo de dispositivos (ej. smoke-android) definido en la suite."
+    required: false
+    default: "default"
+  kobiton-username:
+    description: "Usuario de Kobiton (secret)."
+    required: true
+  kobiton-api-key:
+    description: "API key de Kobiton (secret)."
+    required: true
+  testing-repository:
+    description: "Repositorio de pruebas owner/nombre."
+    required: false
+    default: "mi-org/platform-testing-automation"
+  testing-ref:
+    description: "Tag inmutable del repo de pruebas."
+    required: false
+    default: "v3.0.0"
+  repo-token:
+    description: "Token de GitHub App con contents read sobre el repo de pruebas."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        APP: ${{ inputs.app-path }}
+        PLATFORM: ${{ inputs.platform }}
+        SUITE: ${{ inputs.suite }}
+        DEVICES: ${{ inputs.devices }}
+      run: |
+        set -euo pipefail
+        [[ -f "$APP" && "$APP" =~ \.(apk|ipa)$ ]] || { echo "::error::app-path debe ser .apk o .ipa existente"; exit 1; }
+        [[ "$PLATFORM" =~ ^(android|ios)$ ]] || { echo "::error::platform inválida"; exit 1; }
+        [[ "$SUITE" =~ ^[a-z0-9-]+$ && "$DEVICES" =~ ^[a-z0-9-]+$ ]] || { echo "::error::suite/devices inválidos"; exit 1; }
+
+    - name: Subir app a Kobiton
+      id: upload
+      shell: bash
+      env:
+        APP: ${{ inputs.app-path }}
+        KU: ${{ inputs.kobiton-username }}
+        KK: ${{ inputs.kobiton-api-key }}
+      run: |
+        set -euo pipefail
+        API=https://api.kobiton.com/v1
+        NAME=$(basename "$APP")
+        UP=$(curl -fsS -u "$KU:$KK" -H 'Content-Type: application/json' -d "{\"filename\":\"$NAME\"}" "$API/apps/uploadUrl")
+        curl -fsS -X PUT -H 'Content-Type: application/octet-stream' -H 'x-amz-tagging: unsaved=true' \
+          --upload-file "$APP" "$(jq -r .url <<<"$UP")"
+        RES=$(curl -fsS -u "$KU:$KK" -H 'Content-Type: application/json' \
+          -d "{\"filename\":\"$NAME\",\"appPath\":\"$(jq -r .appPath <<<"$UP")\"}" "$API/apps")
+        VID=$(jq -r '.versionId' <<<"$RES")
+        [[ "$VID" =~ ^[0-9]+$ ]] || { echo "::error::Kobiton no devolvió versionId"; exit 1; }
+        echo "app=kobiton-store:v$VID" >> "$GITHUB_OUTPUT"
+
+    - name: Checkout pruebas
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.testing-repository }}
+        ref: ${{ inputs.testing-ref }}
+        token: ${{ inputs.repo-token }}
+        path: .testing
+        persist-credentials: false
+
+    - name: Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: .testing/mobile/package-lock.json
+
+    - name: Appium (WebdriverIO) en Kobiton
+      shell: bash
+      working-directory: .testing/mobile
+      env:
+        KOBITON_USERNAME: ${{ inputs.kobiton-username }}
+        KOBITON_API_KEY: ${{ inputs.kobiton-api-key }}
+        KOBITON_APP: ${{ steps.upload.outputs.app }}
+        PLATFORM: ${{ inputs.platform }}
+        SUITE: ${{ inputs.suite }}
+        DEVICES: ${{ inputs.devices }}
+      run: |
+        set -euo pipefail
+        npm ci --no-audit --no-fund
+        npx wdio run "wdio.$PLATFORM.conf.ts" --suite "$SUITE"
+
+    - name: Reportes
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kobiton-${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .testing/mobile/reports/
+        retention-days: 14
+        if-no-files-found: warn

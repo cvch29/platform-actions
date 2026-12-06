@@ -1,0 +1,110 @@
+name: helm-validate
+description: >-
+  Valida el contrato de values del servicio contra el chart base de plataforma (values.schema.json),
+  renderiza los manifiestos por ambiente y los evalúa con las políticas Kyverno de la plataforma (shift-left).
+author: DevSecOps
+
+inputs:
+  service-name:
+    description: "Nombre del servicio (kebab-case, ej. ms-products)."
+    required: true
+  service-values:
+    description: "Ruta al values.yaml del servicio (ej. helm/values.yaml)."
+    required: false
+    default: "helm/values.yaml"
+  platform-charts-path:
+    description: "Ruta donde se hizo checkout del repo platform-charts."
+    required: false
+    default: "platform-charts"
+  output-dir:
+    description: "Directorio donde se dejan los manifiestos renderizados."
+    required: false
+    default: "rendered"
+  kyverno-version:
+    description: "Versión del CLI de Kyverno (SemVer con v, ej. v1.20.0)."
+    required: false
+    default: "v1.20.0"
+
+outputs:
+  rendered-dir:
+    description: "Directorio con los manifiestos renderizados por ambiente."
+    value: ${{ inputs.output-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        SVC: ${{ inputs.service-name }}
+        VALUES: ${{ inputs.service-values }}
+        PC: ${{ inputs.platform-charts-path }}
+        KV: ${{ inputs.kyverno-version }}
+      run: |
+        set -euo pipefail
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ "$KV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::kyverno-version debe ser SemVer"; exit 1; }
+        [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
+        [[ -d "$PC/charts/microservice-base" ]] || { echo "::error::No se encontró $PC/charts/microservice-base"; exit 1; }
+
+    - name: Instalar Helm
+      uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+    - name: Lint + render por ambiente
+      shell: bash
+      env:
+        SVC: ${{ inputs.service-name }}
+        VALUES: ${{ inputs.service-values }}
+        PC: ${{ inputs.platform-charts-path }}
+        OUT: ${{ inputs.output-dir }}
+      run: |
+        set -euo pipefail
+        CHART="$PC/charts/microservice-base"
+        mkdir -p "$OUT"
+        for env in dev qa prod; do
+          ENV_VALUES="$PC/envs/$env/$SVC/values.yaml"
+          ARGS=(-f "$VALUES")
+          [[ -f "$ENV_VALUES" ]] && ARGS+=(-f "$ENV_VALUES")
+          echo "::group::Render $env"
+          helm lint --strict "$CHART" "${ARGS[@]}"
+          helm template "$SVC" "$CHART" -n "$SVC" "${ARGS[@]}" > "$OUT/$env.yaml"
+          echo "::endgroup::"
+        done
+
+    - name: Instalar Kyverno CLI (con verificación de checksum)
+      id: kyverno
+      shell: bash
+      env:
+        KV: ${{ inputs.kyverno-version }}
+      run: |
+        set -euo pipefail
+        cd "$RUNNER_TEMP"
+        BASE="https://github.com/kyverno/kyverno/releases/download/${KV}"
+        FILE="kyverno-cli_${KV}_linux_x86_64.tar.gz"
+        curl -fsSLO "$BASE/$FILE"
+        curl -fsSLO "$BASE/checksums.txt"
+        sha256sum --ignore-missing -c checksums.txt
+        tar -xzf "$FILE" kyverno
+        install -m 0755 kyverno "$RUNNER_TEMP/bin-kyverno"
+        echo "bin=$RUNNER_TEMP/bin-kyverno" >> "$GITHUB_OUTPUT"
+
+    - name: Evaluar políticas Kyverno de plataforma
+      shell: bash
+      env:
+        PC: ${{ inputs.platform-charts-path }}
+        OUT: ${{ inputs.output-dir }}
+        KYVERNO_BIN: ${{ steps.kyverno.outputs.bin }}
+      run: |
+        set -euo pipefail
+        POL="$RUNNER_TEMP/policies"
+        mkdir -p "$POL"
+        # verifyImages requiere acceso al registry: se evalúa en admisión (clúster), no aquí.
+        find "$PC/tools/kyverno-policies/policies" -name '*.yaml' ! -name '*verify-images*' -exec cp {} "$POL/" \;
+        for f in "$OUT"/*.yaml; do
+          echo "::group::Kyverno $f"
+          "$KYVERNO_BIN" apply "$POL" --resource "$f" --remove-color 2>&1 | tee "$RUNNER_TEMP/kyverno.log"
+          echo "::endgroup::"
+          if grep -Eq 'fail: [1-9]' "$RUNNER_TEMP/kyverno.log"; then
+            echo "::error::Manifiestos de $f violan políticas de plataforma"; exit 1
+          fi
+        done

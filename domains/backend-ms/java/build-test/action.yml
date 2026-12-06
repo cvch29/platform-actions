@@ -1,0 +1,67 @@
+name: backend-ms-java-build-test
+description: Compila, ejecuta pruebas unitarias y genera cobertura JaCoCo (el umbral lo define el pom con jacoco:check).
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio que contiene el pom.xml."
+    required: false
+    default: "."
+  maven-goals:
+    description: "Goals de Maven. Valores permitidos: verify | package | install."
+    required: false
+    default: "verify"
+  upload-reports:
+    description: "Subir reportes de Surefire y JaCoCo como artifact (true | false)."
+    required: false
+    default: "true"
+
+outputs:
+  project-version:
+    description: "Versión declarada en el pom.xml."
+    value: ${{ steps.meta.outputs.version }}
+  artifact-id:
+    description: "artifactId declarado en el pom.xml."
+    value: ${{ steps.meta.outputs.artifact-id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        GOALS: ${{ inputs.maven-goals }}
+        WD: ${{ inputs.working-directory }}
+        UPLOAD: ${{ inputs.upload-reports }}
+      run: |
+        set -euo pipefail
+        [[ "$GOALS" =~ ^(verify|package|install)$ ]] || { echo "::error::maven-goals inválido"; exit 1; }
+        [[ "$UPLOAD" =~ ^(true|false)$ ]] || { echo "::error::upload-reports debe ser true|false"; exit 1; }
+        [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; }
+
+    - name: Build y pruebas unitarias
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GOALS: ${{ inputs.maven-goals }}
+      run: mvn -B -ntp -Dstyle.color=always clean "$GOALS"
+
+    - name: Metadatos del proyecto
+      id: meta
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        echo "version=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)" >> "$GITHUB_OUTPUT"
+        echo "artifact-id=$(mvn -B -q -ntp help:evaluate -Dexpression=project.artifactId -DforceStdout)" >> "$GITHUB_OUTPUT"
+
+    - name: Subir reportes
+      if: always() && inputs.upload-reports == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ inputs.working-directory }}/target/surefire-reports/
+          ${{ inputs.working-directory }}/target/site/jacoco/
+        retention-days: 7
+        if-no-files-found: warn

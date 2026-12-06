@@ -1,0 +1,63 @@
+name: commit-lint
+description: >-
+  Buenas prácticas de commits del PR: Conventional Commits (commitlint), sin merge commits
+  (exige rebase) y, opcionalmente, commits firmados y verificados.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token con contents read y pull-requests read."
+    required: true
+  config-file:
+    description: "Archivo de configuración de commitlint en el repo del servicio."
+    required: false
+    default: ".commitlintrc.yml"
+  require-signed-commits:
+    description: "Exigir que todos los commits estén firmados y verificados por GitHub (true | false)."
+    required: false
+    default: "true"
+  allow-merge-commits:
+    description: "Permitir merge commits dentro del PR (true | false)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        SIGNED: ${{ inputs.require-signed-commits }}
+        MERGES: ${{ inputs.allow-merge-commits }}
+        CFG: ${{ inputs.config-file }}
+      run: |
+        set -euo pipefail
+        [[ "$SIGNED" =~ ^(true|false)$ && "$MERGES" =~ ^(true|false)$ ]] || { echo "::error::Los flags deben ser true|false"; exit 1; }
+        [[ -f "$CFG" ]] || { echo "::error::No existe $CFG (requiere checkout con fetch-depth 0)"; exit 1; }
+
+    - name: Commitlint
+      uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
+      with:
+        configFile: ${{ inputs.config-file }}
+        failOnWarnings: false
+        token: ${{ inputs.github-token }}
+
+    - name: Firma y merge commits
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        SIGNED: ${{ inputs.require-signed-commits }}
+        MERGES: ${{ inputs.allow-merge-commits }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const commits = await github.paginate(github.rest.pulls.listCommits, {
+            ...context.repo, pull_number: context.payload.pull_request.number, per_page: 100,
+          });
+          const errors = [];
+          for (const c of commits) {
+            const short = c.sha.substring(0, 7);
+            if (process.env.MERGES !== 'true' && c.parents.length > 1) errors.push(`${short}: merge commit no permitido, usa rebase`);
+            if (process.env.SIGNED === 'true' && !c.commit.verification?.verified) errors.push(`${short}: commit sin firma verificada (${c.commit.verification?.reason})`);
+          }
+          core.info(`Commits revisados: ${commits.length}`);
+          if (errors.length) core.setFailed(errors.join('\n'));

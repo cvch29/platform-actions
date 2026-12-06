@@ -1,0 +1,140 @@
+name: litmus-experiment
+description: >-
+  Ejecuta un experimento de chaos engineering (plantilla ChaosEngine de platform-chaos-engineering)
+  contra el servicio y valida la hipótesis de estado estable (probes). Las plantillas son genéricas:
+  __SERVICE__, __NAMESPACE__, __PORT__ y __PROBE_PATH__ se sustituyen aquí. Falla si el verdict no es Pass.
+  Requiere aks-connect previo.
+author: DevSecOps
+
+inputs:
+  experiment:
+    description: "Ruta de la plantilla ChaosEngine (ej. experiments/web-api/pod-delete.yaml)."
+    required: true
+  service-name:
+    description: "Servicio objetivo (label app.kubernetes.io/name y nombre del Service)."
+    required: true
+  service-port:
+    description: "Puerto del Service (1-65535), usado por los probes HTTP."
+    required: false
+    default: "8080"
+  probe-path:
+    description: "Ruta HTTP que valida el probe de disponibilidad (ej. /api/v1/products)."
+    required: false
+    default: "/actuator/health/readiness"
+  target-namespace:
+    description: "Namespace del servicio bajo prueba."
+    required: true
+  chaos-namespace:
+    description: "Namespace de Litmus donde viven ChaosExperiments y el ServiceAccount."
+    required: false
+    default: "litmus"
+  chaos-repository:
+    description: "Repositorio de experimentos owner/nombre."
+    required: false
+    default: "mi-org/platform-chaos-engineering"
+  chaos-ref:
+    description: "Tag inmutable del repo de experimentos."
+    required: false
+    default: "v2.0.0"
+  repo-token:
+    description: "Token de GitHub App con contents read sobre el repo de chaos."
+    required: true
+  timeout-seconds:
+    description: "Tiempo máximo del experimento (60-3600)."
+    required: false
+    default: "900"
+
+outputs:
+  verdict:
+    description: "Verdict del ChaosResult (Pass | Fail | Stopped | Awaited)."
+    value: ${{ steps.wait.outputs.verdict }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        EXP: ${{ inputs.experiment }}
+        NS: ${{ inputs.target-namespace }}
+        CNS: ${{ inputs.chaos-namespace }}
+        TO: ${{ inputs.timeout-seconds }}
+        SVC: ${{ inputs.service-name }}
+        PORT: ${{ inputs.service-port }}
+        PROBE_PATH: ${{ inputs.probe-path }}
+      run: |
+        set -euo pipefail
+        [[ "$PROBE_PATH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::probe-path inválido"; exit 1; }
+        [[ "$EXP" =~ ^experiments/[a-z0-9-]+/[a-z0-9-]+\.yaml$ ]] || { echo "::error::experiment debe ser experiments/<perfil>/<nombre>.yaml"; exit 1; }
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || { echo "::error::service-port fuera de rango"; exit 1; }
+        for v in "$NS" "$CNS"; do [[ "$v" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace inválido: $v"; exit 1; }; done
+        [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 60 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
+
+    - name: Checkout experimentos
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.chaos-repository }}
+        ref: ${{ inputs.chaos-ref }}
+        token: ${{ inputs.repo-token }}
+        path: .chaos
+        persist-credentials: false
+
+    - name: Lanzar ChaosEngine
+      id: engine
+      shell: bash
+      working-directory: .chaos
+      env:
+        EXP: ${{ inputs.experiment }}
+        NS: ${{ inputs.target-namespace }}
+        CNS: ${{ inputs.chaos-namespace }}
+        SVC: ${{ inputs.service-name }}
+        PORT: ${{ inputs.service-port }}
+        PROBE_PATH: ${{ inputs.probe-path }}
+        RUN_ID: ${{ github.run_id }}
+        ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        RENDERED="$RUNNER_TEMP/engine.yaml"
+        sed -e "s#__PROBE_PATH__#$PROBE_PATH#g" -e "s/__SERVICE__/$SVC/g" -e "s/__NAMESPACE__/$NS/g" -e "s/__PORT__/$PORT/g" "$EXP" > "$RENDERED"
+        ! grep -qE '__[A-Z_]+__' "$RENDERED" || { echo "::error::Quedaron placeholders sin sustituir en $EXP"; exit 1; }
+        EXP="$RENDERED"
+        BASE=$(yq -r '.metadata.name' "$EXP")
+        NAME="${BASE}-${RUN_ID}-${ATTEMPT}"; NAME="${NAME:0:50}"
+        EXP_NAME=$(yq -r '.spec.experiments[0].name' "$EXP")
+        yq ".metadata.name = \"$NAME\" | .metadata.namespace = \"$CNS\" | .spec.appinfo.appns = \"$NS\" | .spec.engineState = \"active\"" "$EXP" \
+          | kubectl apply -f -
+        { echo "name=$NAME"; echo "result=${NAME}-${EXP_NAME}"; } >> "$GITHUB_OUTPUT"
+
+    - name: Esperar resultado
+      id: wait
+      shell: bash
+      env:
+        NAME: ${{ steps.engine.outputs.name }}
+        RESULT: ${{ steps.engine.outputs.result }}
+        CNS: ${{ inputs.chaos-namespace }}
+        TO: ${{ inputs.timeout-seconds }}
+      run: |
+        set -uo pipefail
+        deadline=$(( $(date +%s) + TO ))
+        while :; do
+          STATUS=$(kubectl -n "$CNS" get chaosengine "$NAME" -o jsonpath='{.status.engineStatus}')
+          echo "$(date +%T) engine=$STATUS"
+          [[ "$STATUS" == "completed" || "$STATUS" == "stopped" ]] && break
+          (( $(date +%s) < deadline )) || { echo "::error::Timeout del experimento"; kubectl -n "$CNS" patch chaosengine "$NAME" --type merge -p '{"spec":{"engineState":"stop"}}'; exit 1; }
+          sleep 15
+        done
+        VERDICT=$(kubectl -n "$CNS" get chaosresult "$RESULT" -o jsonpath='{.status.experimentStatus.verdict}')
+        PROBES=$(kubectl -n "$CNS" get chaosresult "$RESULT" -o jsonpath='{.status.experimentStatus.probeSuccessPercentage}')
+        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+        kubectl -n "$CNS" get chaosresult "$RESULT" -o yaml | yq '.status'
+        echo "### Chaos $RESULT: verdict=$VERDICT probes=${PROBES}%" >> "$GITHUB_STEP_SUMMARY"
+        [[ "$VERDICT" == "Pass" ]] || { echo "::error::Hipótesis de estado estable no se cumplió (verdict=$VERDICT)"; exit 1; }
+
+    - name: Limpiar
+      if: always() && steps.engine.outputs.name != ''
+      shell: bash
+      env:
+        NAME: ${{ steps.engine.outputs.name }}
+        CNS: ${{ inputs.chaos-namespace }}
+      run: kubectl -n "$CNS" delete chaosengine "$NAME" --ignore-not-found --wait=false

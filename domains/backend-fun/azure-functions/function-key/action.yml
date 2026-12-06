@@ -1,0 +1,48 @@
+name: azure-functions-function-key
+description: >-
+  Obtiene la llave "default" de nivel función de una Function App (o de un slot) para las pruebas
+  Karate con authLevel FUNCTION. La llave se enmascara antes de exponerla como output del step;
+  no la propagues a outputs de job (GitHub los descarta por contener secretos) ni a artifacts.
+  Requiere azure-login previo con rol que permita listKeys (p. ej. Website Contributor sobre la app).
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group de la Function App."
+    required: true
+  app-name:
+    description: "Nombre de la Function App (func-<servicio>-<ambiente>)."
+    required: true
+  slot:
+    description: "Slot de despliegue (vacío = producción del sitio)."
+    required: false
+    default: ""
+
+outputs:
+  key:
+    description: "Llave de función enmascarada (usar solo dentro del mismo job)."
+    value: ${{ steps.key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Obtener llave de función
+      id: key
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.app-name }}
+        SLOT: ${{ inputs.slot }}
+      run: |
+        set -euo pipefail
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$ ]] || { echo "::error::app-name inválido"; exit 1; }
+        args=(-g "$RG" -n "$APP")
+        if [[ -n "$SLOT" ]]; then
+          [[ "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }
+          args+=(--slot "$SLOT")
+        fi
+        key="$(az functionapp keys list "${args[@]}" --query 'functionKeys.default' -o tsv)"
+        [[ -n "$key" && "$key" != "None" ]] || { echo "::error::La Function App no tiene la llave functionKeys.default"; exit 1; }
+        echo "::add-mask::$key"
+        echo "key=$key" >> "$GITHUB_OUTPUT"

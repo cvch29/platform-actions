@@ -1,0 +1,49 @@
+name: backend-api-breaking-changes
+description: >-
+  Detecta cambios incompatibles en el contrato OpenAPI respecto a la rama base del PR (oasdiff).
+  Un breaking change exige versión MAJOR en el CHANGELOG o una nueva versión de ruta (/api/v2).
+  Requiere checkout con fetch-depth 0.
+author: DevSecOps
+
+inputs:
+  spec-path:
+    description: "Ruta al contrato OpenAPI."
+    required: true
+  base-ref:
+    description: "Rama/commit base contra la que se compara (vacío = rama base del PR)."
+    required: false
+    default: ""
+  allow-breaking:
+    description: "Permitir breaking changes (true solo con versión MAJOR planificada)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Contrato base
+      id: base
+      shell: bash
+      env:
+        SPEC: ${{ inputs.spec-path }}
+        BASE: ${{ inputs.base-ref || github.base_ref }}
+        ALLOW: ${{ inputs.allow-breaking }}
+      run: |
+        set -euo pipefail
+        [[ "$ALLOW" =~ ^(true|false)$ ]] || { echo "::error::allow-breaking debe ser true|false"; exit 1; }
+        [[ "$BASE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::base-ref inválido"; exit 1; }
+        git fetch --quiet origin "$BASE"
+        if git cat-file -e "origin/$BASE:$SPEC" 2>/dev/null; then
+          git show "origin/$BASE:$SPEC" > "$RUNNER_TEMP/base-openapi.yaml"
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "Contrato nuevo: no hay base para comparar"; echo "exists=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: oasdiff breaking
+      if: steps.base.outputs.exists == 'true'
+      uses: oasdiff/oasdiff-action/breaking@4f50425ca28af94d3ece0bd23d5a59bc321eacd8 # v0.2.4
+      with:
+        base: ${{ runner.temp }}/base-openapi.yaml
+        revision: ${{ inputs.spec-path }}
+        fail-on: ${{ inputs.allow-breaking == 'true' && 'NONE' || 'ERR' }}

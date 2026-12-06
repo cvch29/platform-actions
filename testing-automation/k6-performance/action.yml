@@ -1,0 +1,176 @@
+name: k6-performance
+description: >-
+  Prueba de rendimiento distribuida dentro de AKS con k6-operator (TestRun). Toma el script de
+  platform-testing-automation, apunta al Service interno y falla si algún threshold no se cumple (exit 99).
+  Requiere aks-connect previo.
+author: DevSecOps
+
+inputs:
+  service-name:
+    description: "Servicio objetivo (kebab-case)."
+    required: true
+  namespace:
+    description: "Namespace del servicio objetivo."
+    required: true
+  service-port:
+    description: "Puerto del Service (1-65535)."
+    required: false
+    default: "8080"
+  target-url:
+    description: "URL objetivo explícita (ej. Function App). Vacío = Service interno <servicio>.<namespace>:<puerto>."
+    required: false
+    default: ""
+  script:
+    description: "Ruta del script dentro del repo de pruebas (ej. performance/ms-products/load-test.js)."
+    required: true
+  profile:
+    description: "Perfil de carga expuesto al script como K6_PROFILE. Valores permitidos: smoke | load | stress | spike."
+    required: false
+    default: "load"
+  parallelism:
+    description: "Número de runners k6 en paralelo (1-10)."
+    required: false
+    default: "2"
+  k6-namespace:
+    description: "Namespace donde corre k6-operator y los TestRun."
+    required: false
+    default: "k6"
+  testing-repository:
+    description: "Repositorio de pruebas owner/nombre."
+    required: false
+    default: "mi-org/platform-testing-automation"
+  testing-ref:
+    description: "Tag inmutable del repo de pruebas."
+    required: false
+    default: "v3.0.0"
+  repo-token:
+    description: "Token de GitHub App con contents read sobre el repo de pruebas."
+    required: true
+  timeout-seconds:
+    description: "Tiempo máximo de la prueba (60-3600)."
+    required: false
+    default: "1500"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        SVC: ${{ inputs.service-name }}
+        NS: ${{ inputs.namespace }}
+        PORT: ${{ inputs.service-port }}
+        SCRIPT: ${{ inputs.script }}
+        PROFILE: ${{ inputs.profile }}
+        PAR: ${{ inputs.parallelism }}
+        TO: ${{ inputs.timeout-seconds }}
+      run: |
+        set -euo pipefail
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace inválido"; exit 1; }
+        [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || { echo "::error::service-port fuera de rango"; exit 1; }
+        [[ "$SCRIPT" =~ ^performance/[a-z0-9/_-]+\.js$ ]] || { echo "::error::script debe estar bajo performance/ y ser .js"; exit 1; }
+        [[ "$PROFILE" =~ ^(smoke|load|stress|spike)$ ]] || { echo "::error::profile inválido"; exit 1; }
+        [[ "$PAR" =~ ^([1-9]|10)$ ]] || { echo "::error::parallelism debe estar entre 1 y 10"; exit 1; }
+        [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 60 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
+
+    - name: Checkout pruebas
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.testing-repository }}
+        ref: ${{ inputs.testing-ref }}
+        token: ${{ inputs.repo-token }}
+        path: .testing
+        persist-credentials: false
+
+    - name: Crear TestRun
+      id: run
+      shell: bash
+      working-directory: .testing
+      env:
+        SVC: ${{ inputs.service-name }}
+        NS: ${{ inputs.namespace }}
+        PORT: ${{ inputs.service-port }}
+        SCRIPT: ${{ inputs.script }}
+        PROFILE: ${{ inputs.profile }}
+        PAR: ${{ inputs.parallelism }}
+        K6NS: ${{ inputs.k6-namespace }}
+        TARGET: ${{ inputs.target-url }}
+        RUN_ID: ${{ github.run_id }}
+        ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        NAME="${SVC}-${PROFILE}-${RUN_ID}-${ATTEMPT}"
+        NAME="${NAME:0:52}"
+        [[ -z "$TARGET" || "$TARGET" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || { echo "::error::target-url inválida"; exit 1; }
+        URL="${TARGET:-http://${SVC}.${NS}.svc.cluster.local:${PORT}}"
+        # Scripts autocontenidos (sin imports locales) para montarlos como un único archivo.
+        kubectl -n "$K6NS" create configmap "$NAME" --from-file=test.js="$SCRIPT" \
+          --dry-run=client -o yaml | kubectl apply -f -
+        cat <<EOF | kubectl apply -f -
+        apiVersion: k6.io/v1alpha1
+        kind: TestRun
+        metadata:
+          name: ${NAME}
+          namespace: ${K6NS}
+          labels: {app.kubernetes.io/part-of: platform-performance, service: ${SVC}}
+        spec:
+          parallelism: ${PAR}
+          arguments: --tag testid=${NAME} --out experimental-prometheus-rw
+          script:
+            configMap:
+              name: ${NAME}
+              file: test.js
+          runner:
+            image: grafana/k6:2.4.0 # fijar por digest vía Renovate
+            env:
+              - {name: TARGET_URL, value: "${URL}"}
+              - {name: K6_PROFILE, value: "${PROFILE}"}
+              - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://kube-prometheus-stack-prometheus.monitoring.svc:9090/api/v1/write"}
+              - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(95),p(99),avg,max"}
+            resources:
+              requests: {cpu: 250m, memory: 256Mi}
+              limits: {cpu: "1", memory: 512Mi}
+            securityContext:
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              capabilities: {drop: [ALL]}
+              seccompProfile: {type: RuntimeDefault}
+        EOF
+        echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+    - name: Esperar y evaluar thresholds
+      shell: bash
+      env:
+        NAME: ${{ steps.run.outputs.name }}
+        K6NS: ${{ inputs.k6-namespace }}
+        TO: ${{ inputs.timeout-seconds }}
+      run: |
+        set -uo pipefail
+        deadline=$(( $(date +%s) + TO ))
+        while :; do
+          STAGE=$(kubectl -n "$K6NS" get testrun "$NAME" -o jsonpath='{.status.stage}')
+          echo "$(date +%T) stage=$STAGE"
+          [[ "$STAGE" == "finished" || "$STAGE" == "error" ]] && break
+          (( $(date +%s) < deadline )) || { echo "::error::Timeout del TestRun"; exit 1; }
+          sleep 20
+        done
+        FAILED=0
+        for pod in $(kubectl -n "$K6NS" get pods -l "k6_cr=$NAME,runner=true" -o name); do
+          echo "::group::$pod"; kubectl -n "$K6NS" logs "$pod" --tail=80; echo "::endgroup::"
+          CODE=$(kubectl -n "$K6NS" get "$pod" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}')
+          [[ "$CODE" == "0" ]] || { echo "::error::$pod terminó con código $CODE (99 = thresholds incumplidos)"; FAILED=1; }
+        done
+        [[ "$STAGE" != "error" ]] || FAILED=1
+        echo "### k6 $NAME: $([[ $FAILED == 0 ]] && echo OK || echo FALLÓ)" >> "$GITHUB_STEP_SUMMARY"
+        exit $FAILED
+
+    - name: Limpiar TestRun
+      if: always() && steps.run.outputs.name != ''
+      shell: bash
+      env:
+        NAME: ${{ steps.run.outputs.name }}
+        K6NS: ${{ inputs.k6-namespace }}
+      run: |
+        kubectl -n "$K6NS" delete testrun "$NAME" --ignore-not-found --wait=false
+        kubectl -n "$K6NS" delete configmap "$NAME" --ignore-not-found

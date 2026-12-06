@@ -1,0 +1,39 @@
+name: mobile-sast
+description: >-
+  SAST específico móvil con mobsfscan (reglas OWASP MASVS: almacenamiento inseguro, criptografía débil,
+  WebViews, logging de datos sensibles, red sin TLS) para Kotlin/Java, Swift/ObjC y JS de React Native.
+  Publica SARIF en Code Scanning. Complementa a CodeQL.
+author: DevSecOps
+
+inputs:
+  source-path:
+    description: "Carpeta de código fuente a analizar."
+    required: false
+    default: "."
+  mobsfscan-version:
+    description: "Versión de mobsfscan."
+    required: false
+    default: "1.2.0"
+
+runs:
+  using: composite
+  steps:
+    - name: mobsfscan
+      shell: bash
+      env:
+        SRC: ${{ inputs.source-path }}
+        V: ${{ inputs.mobsfscan-version }}
+      run: |
+        set -euo pipefail
+        [[ -d "$SRC" ]] || { echo "::error::source-path no existe"; exit 1; }
+        [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::mobsfscan-version inválida"; exit 1; }
+        python3 -m venv "$RUNNER_TEMP/mobsf" && "$RUNNER_TEMP/mobsf/bin/pip" install --quiet "mobsfscan==$V"
+        "$RUNNER_TEMP/mobsf/bin/mobsfscan" "$SRC" --sarif -o mobsfscan.sarif || true
+        "$RUNNER_TEMP/mobsf/bin/mobsfscan" "$SRC" --exit-warning
+
+    - name: Publicar SARIF
+      if: always()
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: mobsfscan.sarif
+        category: mobsfscan

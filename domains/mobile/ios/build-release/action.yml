@@ -1,0 +1,137 @@
+name: mobile-ios-build-release
+description: >-
+  Archive + export de la IPA firmada (App Store / Ad Hoc) con certificado y perfil desde secrets en un
+  keychain temporal que se destruye al final. Inyecta CFBundleShortVersionString y CFBundleVersion.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio del proyecto iOS."
+    required: false
+    default: "."
+  scheme:
+    description: "Scheme de release."
+    required: true
+  bundle-id:
+    description: "Bundle identifier (ej. com.miorg.products)."
+    required: true
+  team-id:
+    description: "Apple Team ID."
+    required: true
+  export-method:
+    description: "Método de exportación. Valores permitidos: app-store-connect | release-testing."
+    required: false
+    default: "app-store-connect"
+  version-name:
+    description: "CFBundleShortVersionString (X.Y.Z)."
+    required: true
+  build-number:
+    description: "CFBundleVersion entero creciente."
+    required: true
+  certificate-p12-base64:
+    description: "Certificado de distribución .p12 en base64 (secret)."
+    required: true
+  certificate-password:
+    description: "Password del .p12 (secret)."
+    required: true
+  provisioning-profile-base64:
+    description: "Perfil de aprovisionamiento en base64 (secret)."
+    required: true
+  artifact-name:
+    description: "Nombre del artifact con la IPA."
+    required: false
+    default: "ios-release"
+
+outputs:
+  ipa-path:
+    description: "Ruta a la IPA firmada."
+    value: ${{ steps.build.outputs.ipa }}
+
+runs:
+  using: composite
+  steps:
+    - name: Keychain temporal + perfil
+      id: sign
+      shell: bash
+      env:
+        P12: ${{ inputs.certificate-p12-base64 }}
+        P12_PASS: ${{ inputs.certificate-password }}
+        PROFILE: ${{ inputs.provisioning-profile-base64 }}
+      run: |
+        set -euo pipefail
+        KC="$RUNNER_TEMP/build.keychain-db"; KC_PASS=$(openssl rand -hex 24)
+        echo "::add-mask::$KC_PASS"
+        security create-keychain -p "$KC_PASS" "$KC"
+        security set-keychain-settings -lut 3600 "$KC"
+        security unlock-keychain -p "$KC_PASS" "$KC"
+        echo "$P12" | base64 -d > "$RUNNER_TEMP/cert.p12"
+        security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASS" -A -t cert -f pkcs12 -k "$KC"
+        security set-key-partition-list -S apple-tool:,apple: -k "$KC_PASS" "$KC" >/dev/null
+        security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+        rm -f "$RUNNER_TEMP/cert.p12"
+        mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+        echo "$PROFILE" | base64 -d > "$RUNNER_TEMP/app.mobileprovision"
+        UUID=$(security cms -D -i "$RUNNER_TEMP/app.mobileprovision" | plutil -extract UUID raw -)
+        NAME=$(security cms -D -i "$RUNNER_TEMP/app.mobileprovision" | plutil -extract Name raw -)
+        cp "$RUNNER_TEMP/app.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+        { echo "keychain=$KC"; echo "profile-name=$NAME"; } >> "$GITHUB_OUTPUT"
+
+    - name: Archive + export IPA
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SCHEME: ${{ inputs.scheme }}
+        BUNDLE_ID: ${{ inputs.bundle-id }}
+        TEAM_ID: ${{ inputs.team-id }}
+        METHOD: ${{ inputs.export-method }}
+        VNAME: ${{ inputs.version-name }}
+        BUILD: ${{ inputs.build-number }}
+        PROFILE_NAME: ${{ steps.sign.outputs.profile-name }}
+        WD: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        [[ "$SCHEME" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::scheme inválido"; exit 1; }
+        [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::bundle-id inválido"; exit 1; }
+        [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::team-id inválido"; exit 1; }
+        [[ "$METHOD" =~ ^(app-store-connect|release-testing)$ ]] || { echo "::error::export-method inválido"; exit 1; }
+        [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version-name debe ser X.Y.Z (App Store)"; exit 1; }
+        [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "::error::build-number debe ser entero"; exit 1; }
+        WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
+        if [[ -n "$WS" ]]; then TARGET=(-workspace "$WS"); else TARGET=(-project "$(ls -d *.xcodeproj | head -1)"); fi
+        xcodebuild archive "${TARGET[@]}" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
+          -archivePath build/App.xcarchive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" \
+          PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" CODE_SIGN_IDENTITY="Apple Distribution" \
+          MARKETING_VERSION="$VNAME" CURRENT_PROJECT_VERSION="$BUILD" | tail -20
+        cat > build/ExportOptions.plist <<EOF
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+          <key>method</key><string>${METHOD}</string>
+          <key>teamID</key><string>${TEAM_ID}</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>provisioningProfiles</key><dict><key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string></dict>
+          <key>uploadSymbols</key><true/>
+        </dict></plist>
+        EOF
+        xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/ipa | tail -10
+        IPA=$(ls build/ipa/*.ipa | head -1)
+        echo "ipa=$WD/$IPA" >> "$GITHUB_OUTPUT"
+        shasum -a 256 "$IPA" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Destruir keychain
+      if: always()
+      shell: bash
+      env:
+        KC: ${{ steps.sign.outputs.keychain }}
+      run: |
+        [[ -n "$KC" ]] && security delete-keychain "$KC" || true
+        rm -f "$RUNNER_TEMP/app.mobileprovision"
+
+    - name: Publicar artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.build.outputs.ipa }}
+        retention-days: 30
+        if-no-files-found: error

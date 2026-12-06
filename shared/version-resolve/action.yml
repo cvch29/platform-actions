@@ -1,0 +1,79 @@
+name: version-resolve
+description: >-
+  Calcula la versión desde el primer encabezado versionado de CHANGELOG.md (## [X.Y.Z]).
+  dev   -> vX.Y.Z-dev.<run_number> (si X.Y.Z ya fue liberada, usa la siguiente minor). Sin tag Git.
+  rc    -> siguiente vX.Y.Z-rc.N.
+  final -> vX.Y.Z y el último rc que se promoverá.
+  Requiere checkout con fetch-depth 0 (tags).
+author: DevSecOps
+
+inputs:
+  mode:
+    description: "Tipo de versión. Valores permitidos: dev | rc | final."
+    required: true
+  expected-version:
+    description: "GitFlow: versión X.Y.Z que exige el nombre de la rama release/X.Y.Z o hotfix/X.Y.Z (vacío = no validar)."
+    required: false
+    default: ""
+  changelog:
+    description: "Ruta al CHANGELOG.md."
+    required: false
+    default: "CHANGELOG.md"
+
+outputs:
+  version:
+    description: "Versión SemVer sin prefijo (X.Y.Z)."
+    value: ${{ steps.calc.outputs.version }}
+  tag:
+    description: "Tag calculado (vX.Y.Z-dev.N, vX.Y.Z-rc.N o vX.Y.Z)."
+    value: ${{ steps.calc.outputs.tag }}
+  rc-tag:
+    description: "En mode final: último rc de la versión (fuente de la promoción)."
+    value: ${{ steps.calc.outputs.rc-tag }}
+  build-number:
+    description: "Número de build entero y monótono entre workflows (versionCode Android / CFBundleVersion iOS)."
+    value: ${{ steps.calc.outputs.build-number }}
+
+runs:
+  using: composite
+  steps:
+    - name: Calcular versión
+      id: calc
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        EXPECTED: ${{ inputs.expected-version }}
+        CHANGELOG: ${{ inputs.changelog }}
+        RUN_NUMBER: ${{ github.run_number }}
+      run: |
+        set -euo pipefail
+        [[ "$MODE" =~ ^(dev|rc|final)$ ]] || { echo "::error::mode debe ser dev|rc|final"; exit 1; }
+        [[ -z "$EXPECTED" || "$EXPECTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::expected-version debe ser X.Y.Z"; exit 1; }
+        [[ -f "$CHANGELOG" ]] || { echo "::error::No existe $CHANGELOG"; exit 1; }
+        VERSION=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$CHANGELOG" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+        [[ -n "$VERSION" ]] || { echo "::error::CHANGELOG sin encabezado versionado '## [X.Y.Z]'"; exit 1; }
+        git fetch --tags --force --quiet
+        RELEASED=false
+        git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && RELEASED=true
+        RC_TAG=""
+        case "$MODE" in
+          dev)
+            if $RELEASED; then IFS=. read -r MA MI _ <<<"$VERSION"; VERSION="$MA.$((MI + 1)).0"; fi
+            TAG="v$VERSION-dev.$RUN_NUMBER" ;;
+          rc|final)
+            if [[ -n "$EXPECTED" && "$EXPECTED" != "$VERSION" ]]; then
+              echo "::error::La rama indica $EXPECTED pero CHANGELOG.md declara $VERSION"; exit 1
+            fi
+            $RELEASED && { echo "::error::v$VERSION ya fue liberada. Agrega una nueva versión en CHANGELOG.md"; exit 1; }
+            LAST_RC=$(git tag -l "v$VERSION-rc.*" | sed -E 's/.*-rc\.//' | sort -n | tail -1)
+            if [[ "$MODE" == "rc" ]]; then
+              TAG="v$VERSION-rc.$(( ${LAST_RC:-0} + 1 ))"
+            else
+              [[ -n "$LAST_RC" ]] || { echo "::error::No existe ningún rc de v$VERSION para promover"; exit 1; }
+              TAG="v$VERSION"; RC_TAG="v$VERSION-rc.$LAST_RC"
+            fi ;;
+        esac
+        # minutos desde 2024-01-01: crece en cualquier workflow y cabe en versionCode (< 2.1e9)
+        BUILD_NUMBER=$(( ( $(date -u +%s) - 1704067200 ) / 60 ))
+        { echo "version=$VERSION"; echo "tag=$TAG"; echo "rc-tag=$RC_TAG"; echo "build-number=$BUILD_NUMBER"; } >> "$GITHUB_OUTPUT"
+        echo "### Versión: \`$TAG\` ${RC_TAG:+(desde $RC_TAG)}" >> "$GITHUB_STEP_SUMMARY"

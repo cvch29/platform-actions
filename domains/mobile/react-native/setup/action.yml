@@ -1,0 +1,57 @@
+name: mobile-react-native-setup
+description: >-
+  Node.js + dependencias de una app React Native (Expo, Continuous Native Generation) y, opcionalmente,
+  genera los proyectos nativos (expo prebuild) para reutilizar las actions de mobile/android y mobile/ios.
+author: DevSecOps
+
+inputs:
+  node-version:
+    description: "Versión LTS de Node.js. Valores permitidos: 22 | 24."
+    required: false
+    default: "24"
+  working-directory:
+    description: "Directorio de la app (package.json, app.json)."
+    required: false
+    default: "."
+  prebuild-platform:
+    description: "Generar proyecto nativo. Valores permitidos: none | android | ios."
+    required: false
+    default: "none"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        NV: ${{ inputs.node-version }}
+        P: ${{ inputs.prebuild-platform }}
+        WD: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        [[ "$NV" =~ ^(22|24)$ ]] || { echo "::error::node-version debe ser 22 o 24"; exit 1; }
+        [[ "$P" =~ ^(none|android|ios)$ ]] || { echo "::error::prebuild-platform inválido"; exit 1; }
+        [[ -f "$WD/package-lock.json" ]] || { echo "::error::package-lock.json es obligatorio"; exit 1; }
+
+    - name: Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+    - name: Dependencias
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        npm ci --no-audit --no-fund
+        npm audit signatures
+
+    - name: Expo prebuild (proyecto nativo efímero)
+      if: inputs.prebuild-platform != 'none'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        P: ${{ inputs.prebuild-platform }}
+      run: npx expo prebuild --platform "$P" --clean --no-install && { [[ "$P" != "ios" ]] || (cd ios && pod install); }

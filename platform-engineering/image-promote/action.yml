@@ -1,0 +1,50 @@
+name: image-promote
+description: >-
+  Promueve la imagen del rc al tag final SIN recompilar: importa el mismo manifiesto en ACR y verifica
+  que el digest sea idéntico. Firma y attestations (por digest) se conservan. Requiere azure-login previo.
+author: DevSecOps
+
+inputs:
+  registry:
+    description: "Login server de ACR (ej. miacr.azurecr.io)."
+    required: true
+  image-name:
+    description: "Nombre de la imagen (ej. ms-products)."
+    required: true
+  source-tag:
+    description: "Tag rc de origen (vX.Y.Z-rc.N)."
+    required: true
+  target-tag:
+    description: "Tag final (vX.Y.Z)."
+    required: true
+
+outputs:
+  digest:
+    description: "Digest común de rc y final."
+    value: ${{ steps.promote.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - name: Promover
+      id: promote
+      shell: bash
+      env:
+        REG: ${{ inputs.registry }}
+        NAME: ${{ inputs.image-name }}
+        SRC: ${{ inputs.source-tag }}
+        DST: ${{ inputs.target-tag }}
+      run: |
+        set -euo pipefail
+        [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry inválido"; exit 1; }
+        [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
+        [[ "$SRC" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "::error::source-tag debe ser vX.Y.Z-rc.N"; exit 1; }
+        [[ "$DST" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$SRC" == "$DST"-rc.* ]] || { echo "::error::target-tag no corresponde al rc"; exit 1; }
+        ACR="${REG%%.*}"
+        SRC_DIGEST=$(az acr repository show -n "$ACR" --image "$NAME:$SRC" --query digest -o tsv)
+        az acr import --name "$ACR" --source "$REG/$NAME@$SRC_DIGEST" --image "$NAME:$DST" --force --only-show-errors
+        DST_DIGEST=$(az acr repository show -n "$ACR" --image "$NAME:$DST" --query digest -o tsv)
+        [[ "$SRC_DIGEST" == "$DST_DIGEST" ]] || { echo "::error::Digest distinto tras promoción ($SRC_DIGEST != $DST_DIGEST)"; exit 1; }
+        az acr repository update -n "$ACR" --image "$NAME:$DST" --write-enabled false --delete-enabled false --only-show-errors >/dev/null
+        echo "digest=$DST_DIGEST" >> "$GITHUB_OUTPUT"
+        echo "Promovida $NAME:$SRC -> $NAME:$DST ($DST_DIGEST), tag bloqueado (inmutable)" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,85 @@
+name: release-tag
+description: >-
+  Crea el tag Git del pipeline vía API (sin credenciales persistidas). rc: sobre el commit actual.
+  final: sobre el MISMO commit del último rc y publica el GitHub Release con las notas del CHANGELOG.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token con contents write."
+    required: true
+  tag:
+    description: "Tag a crear (vX.Y.Z-rc.N o vX.Y.Z)."
+    required: true
+  source-rc-tag:
+    description: "Solo para tag final: rc cuyo commit se libera (vX.Y.Z-rc.N)."
+    required: false
+    default: ""
+  changelog:
+    description: "Ruta al CHANGELOG.md para las notas del release."
+    required: false
+    default: "CHANGELOG.md"
+  assets-dir:
+    description: "Carpeta con binarios a adjuntar (paquete de Function, AAB/IPA). rc: pre-release; final: release. Vacío = sin assets."
+    required: false
+    default: ""
+
+outputs:
+  commit-sha:
+    description: "Commit sobre el que se creó el tag."
+    value: ${{ steps.tag.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - name: Crear tag
+      id: tag
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TAG: ${{ inputs.tag }}
+        RC: ${{ inputs.source-rc-tag }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+          TARGET="$SHA"
+        elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          [[ "$RC" =~ ^${TAG}-rc\.[0-9]+$ ]] || { echo "::error::source-rc-tag debe ser ${TAG}-rc.N"; exit 1; }
+          TARGET=$(gh api "repos/$REPO/commits/$RC" --jq .sha)
+        else
+          echo "::error::tag inválido"; exit 1
+        fi
+        gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" >/dev/null
+        echo "sha=$TARGET" >> "$GITHUB_OUTPUT"
+        echo "Tag $TAG creado sobre $TARGET" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: GitHub pre-release con assets (rc)
+      if: ${{ contains(inputs.tag, '-rc.') && inputs.assets-dir != '' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TAG: ${{ inputs.tag }}
+        ASSETS: ${{ inputs.assets-dir }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        [[ -d "$ASSETS" ]] || { echo "::error::assets-dir no existe"; exit 1; }
+        gh release create "$TAG" --repo "$REPO" --title "$TAG" --notes "Release candidate $TAG" --prerelease --verify-tag "$ASSETS"/*
+
+    - name: GitHub Release (final)
+      if: ${{ !contains(inputs.tag, '-rc.') }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TAG: ${{ inputs.tag }}
+        CHANGELOG: ${{ inputs.changelog }}
+        ASSETS: ${{ inputs.assets-dir }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        V="${TAG#v}"
+        awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ && f {exit} f' "$CHANGELOG" > "$RUNNER_TEMP/notes.md"
+        FILES=(); [[ -n "$ASSETS" && -d "$ASSETS" ]] && FILES=("$ASSETS"/*)
+        gh release create "$TAG" --repo "$REPO" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag "${FILES[@]}"

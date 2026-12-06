@@ -1,0 +1,53 @@
+name: gitflow-backmerge
+description: >-
+  GitFlow: tras liberar en main abre (o reutiliza) un PR main -> develop para devolver la versión,
+  el CHANGELOG y los fixes de release/hotfix. El PR pasa por los checks normales de develop.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token con contents read y pull-requests write."
+    required: true
+  release-tag:
+    description: "Tag liberado (vX.Y.Z)."
+    required: true
+  source-branch:
+    description: "Rama origen."
+    required: false
+    default: "main"
+  target-branch:
+    description: "Rama destino."
+    required: false
+    default: "develop"
+
+outputs:
+  pr-url:
+    description: "URL del PR de back-merge (vacío si no hay diferencias)."
+    value: ${{ steps.pr.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: PR de back-merge
+      id: pr
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TAG: ${{ inputs.release-tag }}
+        SRC: ${{ inputs.source-branch }}
+        DST: ${{ inputs.target-branch }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::release-tag debe ser vX.Y.Z"; exit 1; }
+        for b in "$SRC" "$DST"; do [[ "$b" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::rama inválida: $b"; exit 1; }; done
+        AHEAD=$(gh api "repos/$REPO/compare/$DST...$SRC" --jq .ahead_by)
+        if [[ "$AHEAD" == "0" ]]; then echo "Sin cambios para back-merge"; echo "url=" >> "$GITHUB_OUTPUT"; exit 0; fi
+        EXISTING=$(gh pr list --repo "$REPO" --base "$DST" --head "$SRC" --state open --json url --jq '.[0].url // ""')
+        if [[ -n "$EXISTING" ]]; then URL="$EXISTING"; else
+          URL=$(gh pr create --repo "$REPO" --base "$DST" --head "$SRC" \
+            --title "chore(release): back-merge $TAG a $DST" \
+            --body "$(printf '## Descripción\nBack-merge automático de %s (%s -> %s).\n\n## Tipo de cambio\n- [x] chore\n\n## Evidencia\nRelease %s publicado por el pipeline.\n' "$TAG" "$SRC" "$DST" "$TAG")")
+        fi
+        echo "url=$URL" >> "$GITHUB_OUTPUT"
+        echo "Back-merge: $URL" >> "$GITHUB_STEP_SUMMARY"

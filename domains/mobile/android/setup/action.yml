@@ -1,0 +1,60 @@
+name: mobile-android-setup
+description: JDK, Android SDK y Gradle (con caché de configuración y dependencias) para apps Android nativas.
+author: DevSecOps
+
+inputs:
+  java-version:
+    description: "JDK para AGP. Valores permitidos: 17 | 21."
+    required: false
+    default: "21"
+  gradle-version:
+    description: "Versión de Gradle si el repo no trae wrapper (con wrapper se ignora)."
+    required: false
+    default: "9.9.3"
+  working-directory:
+    description: "Directorio raíz del proyecto Gradle (settings.gradle.kts)."
+    required: false
+    default: "."
+
+outputs:
+  gradle:
+    description: "Comando Gradle a usar (./gradlew si existe el wrapper, gradle en otro caso)."
+    value: ${{ steps.gradle-cmd.outputs.cmd }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        JV: ${{ inputs.java-version }}
+        GV: ${{ inputs.gradle-version }}
+        WD: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        [[ "$JV" =~ ^(17|21)$ ]] || { echo "::error::java-version debe ser 17 o 21"; exit 1; }
+        [[ "$GV" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::gradle-version inválida"; exit 1; }
+        [[ -f "$WD/settings.gradle.kts" || -f "$WD/settings.gradle" ]] || { echo "::error::No es un proyecto Gradle: $WD"; exit 1; }
+
+    - name: JDK
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Android SDK
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+    - name: Comando Gradle
+      id: gradle-cmd
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        if [[ -x ./gradlew ]]; then echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"; echo "wrapper=true" >> "$GITHUB_OUTPUT"
+        else echo "::warning::Sin Gradle wrapper: se usa la versión fijada por la plataforma. Recomendado: commitear el wrapper."; echo "cmd=gradle" >> "$GITHUB_OUTPUT"; echo "wrapper=false" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      with:
+        gradle-version: ${{ steps.gradle-cmd.outputs.wrapper == 'true' && 'wrapper' || inputs.gradle-version }}
+        cache-read-only: ${{ github.ref_name != 'main' && github.ref_name != 'develop' }}

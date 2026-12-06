@@ -1,0 +1,75 @@
+name: mobile-ios-build-test
+description: >-
+  Compila y ejecuta las pruebas unitarias en simulador con cobertura (xcresult) y exporta la cobertura
+  en formato genérico de SonarQube. Ejecutar después de mobile/ios/setup.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio del proyecto iOS."
+    required: false
+    default: "."
+  scheme:
+    description: "Scheme de Xcode con las pruebas."
+    required: true
+  destination:
+    description: "Destino de xcodebuild (auto = primer iPhone disponible en el Xcode del runner)."
+    required: false
+    default: "auto"
+
+runs:
+  using: composite
+  steps:
+    - name: xcodebuild test
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SCHEME: ${{ inputs.scheme }}
+        DEST: ${{ inputs.destination }}
+      run: |
+        set -euo pipefail
+        [[ "$SCHEME" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::scheme inválido"; exit 1; }
+        [[ "$DEST" =~ ^[A-Za-z0-9=,\ ._()-]+$ ]] || { echo "::error::destination inválido"; exit 1; }
+        if [[ "$DEST" == "auto" ]]; then
+          SIM=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          DEST="platform=iOS Simulator,id=$SIM"
+        fi
+        WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
+        if [[ -n "$WS" ]]; then TARGET=(-workspace "$WS"); else TARGET=(-project "$(ls -d *.xcodeproj | head -1)"); fi
+        rm -rf build/TestResults.xcresult
+        set -o pipefail
+        xcodebuild test "${TARGET[@]}" -scheme "$SCHEME" -destination "$DEST" \
+          -enableCodeCoverage YES -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO | tail -50
+
+    - name: Cobertura -> formato genérico Sonar
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import json, subprocess, xml.sax.saxutils as s
+        files = json.loads(subprocess.check_output(["xcrun", "xccov", "view", "--report", "--files-for-target", "--json", "build/TestResults.xcresult"]) or "[]")
+        out = ['<coverage version="1">']
+        for target in files:
+            for f in target.get("files", []):
+                path = f["path"]
+                lines = json.loads(subprocess.check_output(["xcrun", "xccov", "view", "--archive", "--file", path, "--json", "build/TestResults.xcresult"]))
+                out.append(f'<file path="{s.escape(path)}">')
+                for ln in lines.get(path, []):
+                    if ln.get("isExecutable"):
+                        out.append(f'<lineToCover lineNumber="{ln["line"]}" covered="{str(ln.get("executionCount", 0) > 0).lower()}"/>')
+                out.append('</file>')
+        out.append('</coverage>')
+        open("build/sonar-coverage.xml", "w").write("\n".join(out))
+        PY
+
+    - name: Reportes
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ios-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ inputs.working-directory }}/build/TestResults.xcresult
+          ${{ inputs.working-directory }}/build/sonar-coverage.xml
+        retention-days: 7
+        if-no-files-found: warn

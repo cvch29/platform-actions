@@ -1,0 +1,106 @@
+name: mobile-distribute-google-play
+description: >-
+  Google Play Console vía fastlane supply:
+    upload  -> sube el AAB a un track (internal | alpha | beta | production) con rollout escalonado opcional
+    promote -> promueve un versionCode existente de un track a otro (mismo binario probado)
+    halt    -> detiene el rollout escalonado en producción (rollback móvil)
+author: DevSecOps
+
+inputs:
+  operation:
+    description: "Operación. Valores permitidos: upload | promote | halt."
+    required: true
+  package-name:
+    description: "applicationId (ej. com.miorg.products)."
+    required: true
+  service-account-json:
+    description: "JSON de la service account de Play Console (secret; Play no soporta OIDC)."
+    required: true
+  track:
+    description: "Track destino. Valores permitidos: internal | alpha | beta | production."
+    required: true
+  aab-path:
+    description: "Ruta al AAB (solo upload)."
+    required: false
+    default: ""
+  from-track:
+    description: "Track origen (solo promote)."
+    required: false
+    default: ""
+  version-code:
+    description: "versionCode a promover o detener (promote / halt)."
+    required: false
+    default: ""
+  rollout:
+    description: "Fracción de usuarios en producción (0.01-1.0). 1.0 = completo."
+    required: false
+    default: "1.0"
+  fastlane-version:
+    description: "Versión de fastlane."
+    required: false
+    default: "2.242.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        OP: ${{ inputs.operation }}
+        PKG: ${{ inputs.package-name }}
+        TRACK: ${{ inputs.track }}
+        FROM: ${{ inputs.from-track }}
+        AAB: ${{ inputs.aab-path }}
+        VC: ${{ inputs.version-code }}
+        ROLLOUT: ${{ inputs.rollout }}
+        FV: ${{ inputs.fastlane-version }}
+      run: |
+        set -euo pipefail
+        [[ "$OP" =~ ^(upload|promote|halt)$ ]] || { echo "::error::operation inválida"; exit 1; }
+        [[ "$PKG" =~ ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$ ]] || { echo "::error::package-name inválido"; exit 1; }
+        [[ "$TRACK" =~ ^(internal|alpha|beta|production)$ ]] || { echo "::error::track inválido"; exit 1; }
+        [[ "$ROLLOUT" =~ ^(0\.[0-9]{1,2}|1\.0)$ ]] || { echo "::error::rollout debe estar entre 0.01 y 1.0"; exit 1; }
+        [[ "$FV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::fastlane-version inválida"; exit 1; }
+        case "$OP" in
+          upload)  [[ -f "$AAB" ]] || { echo "::error::aab-path requerido"; exit 1; } ;;
+          promote) [[ "$FROM" =~ ^(internal|alpha|beta)$ && "$VC" =~ ^[0-9]+$ ]] || { echo "::error::promote requiere from-track y version-code"; exit 1; } ;;
+          halt)    [[ "$TRACK" == "production" && "$VC" =~ ^[0-9]+$ ]] || { echo "::error::halt requiere track production y version-code"; exit 1; } ;;
+        esac
+
+    - name: fastlane
+      uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+      with:
+        ruby-version: "3.4"
+
+    - name: supply
+      shell: bash
+      env:
+        OP: ${{ inputs.operation }}
+        PKG: ${{ inputs.package-name }}
+        TRACK: ${{ inputs.track }}
+        FROM: ${{ inputs.from-track }}
+        AAB: ${{ inputs.aab-path }}
+        VC: ${{ inputs.version-code }}
+        ROLLOUT: ${{ inputs.rollout }}
+        FV: ${{ inputs.fastlane-version }}
+        JSON: ${{ inputs.service-account-json }}
+        FASTLANE_SKIP_UPDATE_CHECK: "1"
+        FASTLANE_HIDE_CHANGELOG: "1"
+      run: |
+        set -euo pipefail
+        gem install fastlane -v "$FV" --no-document --silent
+        COMMON=(package_name:"$PKG" json_key_data:"$JSON" skip_upload_metadata:true skip_upload_images:true skip_upload_screenshots:true skip_upload_changelogs:true)
+        STATUS=completed; [[ "$TRACK" == "production" && "$ROLLOUT" != "1.0" ]] && STATUS=inProgress
+        case "$OP" in
+          upload)
+            fastlane run upload_to_play_store "${COMMON[@]}" track:"$TRACK" aab:"$AAB" release_status:"$STATUS" \
+              $( [[ "$STATUS" == "inProgress" ]] && echo "rollout:$ROLLOUT" ) ;;
+          promote)
+            fastlane run upload_to_play_store "${COMMON[@]}" track:"$FROM" track_promote_to:"$TRACK" version_code:"$VC" \
+              skip_upload_aab:true skip_upload_apk:true release_status:"$STATUS" \
+              $( [[ "$STATUS" == "inProgress" ]] && echo "rollout:$ROLLOUT" ) ;;
+          halt)
+            fastlane run upload_to_play_store "${COMMON[@]}" track:production version_code:"$VC" release_status:halted \
+              skip_upload_aab:true skip_upload_apk:true ;;
+        esac
+        echo "### Google Play $OP: $PKG track=$TRACK ${VC:+versionCode=$VC} rollout=$ROLLOUT" >> "$GITHUB_STEP_SUMMARY"

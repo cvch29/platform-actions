@@ -1,0 +1,44 @@
+name: mobile-android-build-test
+description: >-
+  Android Lint, pruebas unitarias (JVM) con reporte de cobertura JaCoCo y build debug.
+  Ejecutar después de mobile/android/setup.
+author: DevSecOps
+
+inputs:
+  gradle:
+    description: "Comando Gradle (salida de mobile/android/setup)."
+    required: true
+  working-directory:
+    description: "Directorio raíz del proyecto Gradle."
+    required: false
+    default: "."
+  module:
+    description: "Módulo de la app (ej. app)."
+    required: false
+    default: "app"
+
+runs:
+  using: composite
+  steps:
+    - name: Lint + unit tests + cobertura + debug build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GRADLE: ${{ inputs.gradle }}
+        MODULE: ${{ inputs.module }}
+      run: |
+        set -euo pipefail
+        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
+        [[ "$MODULE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "::error::module inválido"; exit 1; }
+        "$GRADLE" --no-daemon ":$MODULE:lintDebug" ":$MODULE:testDebugUnitTest" ":$MODULE:jacocoTestReport" ":$MODULE:assembleDebug"
+
+    - name: Reportes
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: android-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ inputs.working-directory }}/${{ inputs.module }}/build/reports/
+          ${{ inputs.working-directory }}/${{ inputs.module }}/build/test-results/
+        retention-days: 7
+        if-no-files-found: warn

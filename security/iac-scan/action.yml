@@ -1,0 +1,75 @@
+name: iac-scan
+description: Buenas prácticas de Dockerfile (Hadolint) y misconfiguraciones IaC/Kubernetes (Trivy config) sobre manifiestos renderizados.
+author: DevSecOps
+
+inputs:
+  dockerfile:
+    description: "Ruta al Dockerfile."
+    required: false
+    default: "Dockerfile"
+  manifests-dir:
+    description: "Directorio con manifiestos renderizados (salida de helm-validate). Vacío = solo Dockerfile."
+    required: false
+    default: "rendered"
+  severity:
+    description: "Severidades que bloquean. Valores permitidos: CRITICAL | CRITICAL,HIGH | CRITICAL,HIGH,MEDIUM."
+    required: false
+    default: "CRITICAL,HIGH"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        DF: ${{ inputs.dockerfile }}
+        SEVERITY: ${{ inputs.severity }}
+      run: |
+        set -euo pipefail
+        [[ -f "$DF" ]] || { echo "::error::No existe $DF"; exit 1; }
+        [[ "$SEVERITY" =~ ^(CRITICAL|CRITICAL,HIGH|CRITICAL,HIGH,MEDIUM)$ ]] || { echo "::error::severity inválido"; exit 1; }
+
+    - name: Hadolint
+      uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+      with:
+        dockerfile: ${{ inputs.dockerfile }}
+        failure-threshold: warning
+
+    - name: Preparar objetivos
+      id: targets
+      shell: bash
+      env:
+        DF: ${{ inputs.dockerfile }}
+        MD: ${{ inputs.manifests-dir }}
+      run: |
+        set -euo pipefail
+        T="$RUNNER_TEMP/iac"
+        mkdir -p "$T"
+        cp "$DF" "$T/Dockerfile"
+        if [[ -n "$MD" && -d "$MD" ]]; then cp "$MD"/*.yaml "$T/"; fi
+        echo "dir=$T" >> "$GITHUB_OUTPUT"
+
+    - name: Trivy config (SARIF)
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: config
+        scan-ref: ${{ steps.targets.outputs.dir }}
+        format: sarif
+        output: trivy-iac.sarif
+        exit-code: "0"
+
+    - name: Publicar SARIF
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: trivy-iac.sarif
+        category: trivy-iac
+
+    - name: Gate IaC
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: config
+        scan-ref: ${{ steps.targets.outputs.dir }}
+        severity: ${{ inputs.severity }}
+        format: table
+        exit-code: "1"
+        skip-setup-trivy: true

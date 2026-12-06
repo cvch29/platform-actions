@@ -1,0 +1,56 @@
+name: backend-ms-golang-dist
+description: >-
+  Compila un binario estático reproducible (CGO_ENABLED=0, -trimpath) en .dist/app con la versión embebida
+  y lo publica como artifact. El Dockerfile solo copia .dist/app sobre distroless/static.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio con go.mod."
+    required: false
+    default: "."
+  main-package:
+    description: "Paquete main a compilar (ej. ./cmd/server)."
+    required: false
+    default: "./cmd/server"
+  version:
+    description: "Versión a embeber (main.version)."
+    required: false
+    default: "dev"
+  artifact-name:
+    description: "Nombre del artifact (lo consume platform-container)."
+    required: false
+    default: "app-dist"
+
+outputs:
+  artifact-name:
+    description: "Nombre del artifact publicado."
+    value: ${{ inputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Binario estático
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PKG: ${{ inputs.main-package }}
+        VERSION: ${{ inputs.version }}
+        CGO_ENABLED: "0"
+        GOOS: linux
+        GOARCH: amd64
+      run: |
+        set -euo pipefail
+        [[ "$PKG" =~ ^\./[A-Za-z0-9/_-]+$ ]] || { echo "::error::main-package inválido"; exit 1; }
+        [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::version inválida"; exit 1; }
+        rm -rf .dist && mkdir -p .dist
+        go build -trimpath -buildvcs=true -ldflags "-s -w -X main.version=$VERSION" -o .dist/app "$PKG"
+        sha256sum .dist/app | tee .dist/app.sha256
+
+    - name: Publicar artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/.dist/
+        retention-days: 3
+        if-no-files-found: error

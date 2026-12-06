@@ -1,0 +1,36 @@
+name: backend-api-openapi-lint
+description: >-
+  Gobierno de APIs: valida el contrato OpenAPI con Spectral (reglas de la plataforma + las del repo si existen):
+  versionado en la ruta, operationId, descripciones, esquemas de error, seguridad declarada.
+author: DevSecOps
+
+inputs:
+  spec-path:
+    description: "Ruta al contrato OpenAPI (yaml/json)."
+    required: true
+  ruleset:
+    description: "Ruleset Spectral del repo (vacío = ruleset de plataforma incluido en esta action)."
+    required: false
+    default: ""
+  fail-severity:
+    description: "Severidad que bloquea. Valores permitidos: error | warn."
+    required: false
+    default: "error"
+
+runs:
+  using: composite
+  steps:
+    - name: Spectral
+      shell: bash
+      env:
+        SPEC: ${{ inputs.spec-path }}
+        RULESET: ${{ inputs.ruleset }}
+        SEV: ${{ inputs.fail-severity }}
+        DEFAULT_RULESET: ${{ github.action_path }}/spectral.yaml
+      run: |
+        set -euo pipefail
+        [[ -f "$SPEC" && "$SPEC" =~ \.(ya?ml|json)$ ]] || { echo "::error::spec-path debe ser un archivo OpenAPI existente"; exit 1; }
+        [[ "$SEV" =~ ^(error|warn)$ ]] || { echo "::error::fail-severity debe ser error|warn"; exit 1; }
+        RS="${RULESET:-$DEFAULT_RULESET}"
+        [[ -f "$RS" ]] || { echo "::error::No existe el ruleset $RS"; exit 1; }
+        npx --yes "@stoplight/spectral-cli@6.17.1" lint "$SPEC" --ruleset "$RS" --fail-severity "$SEV" --format github-actions --format stylish

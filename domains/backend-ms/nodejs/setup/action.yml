@@ -1,0 +1,61 @@
+name: backend-ms-nodejs-setup
+description: Node.js LTS con caché de npm y registry corporativo opcional (Nexus npm group).
+author: DevSecOps
+
+inputs:
+  node-version:
+    description: "Versión LTS de Node.js. Valores permitidos: 22 | 24."
+    required: false
+    default: "24"
+  working-directory:
+    description: "Directorio con package.json y package-lock.json."
+    required: false
+    default: "."
+  npm-registry:
+    description: "URL https del grupo npm en Nexus (vacío = registry público)."
+    required: false
+    default: ""
+  npm-token:
+    description: "Token del registry npm (pasar desde secrets). Requerido si npm-registry no está vacío."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        NODE_VERSION: ${{ inputs.node-version }}
+        WD: ${{ inputs.working-directory }}
+        REG: ${{ inputs.npm-registry }}
+        TOKEN: ${{ inputs.npm-token }}
+      run: |
+        set -euo pipefail
+        [[ "$NODE_VERSION" =~ ^(22|24)$ ]] || { echo "::error::node-version debe ser 22 o 24"; exit 1; }
+        [[ -f "$WD/package-lock.json" ]] || { echo "::error::$WD/package-lock.json es obligatorio (builds reproducibles con npm ci)"; exit 1; }
+        if [[ -n "$REG" ]]; then
+          [[ "$REG" =~ ^https://[A-Za-z0-9./_-]+/$ ]] || { echo "::error::npm-registry debe ser https y terminar en /"; exit 1; }
+          [[ -n "$TOKEN" ]] || { echo "::error::npm-token requerido con npm-registry"; exit 1; }
+        fi
+
+    - name: Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+    - name: Registry corporativo
+      if: inputs.npm-registry != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        REG: ${{ inputs.npm-registry }}
+        TOKEN: ${{ inputs.npm-token }}
+      run: |
+        set -euo pipefail
+        echo "::add-mask::$TOKEN"
+        HOST="${REG#https:}"
+        umask 077
+        { echo "registry=$REG"; echo "${HOST}:_authToken=$TOKEN"; echo "always-auth=true"; } > "$HOME/.npmrc"

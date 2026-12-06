@@ -1,0 +1,125 @@
+name: container-build
+description: >-
+  Construye la imagen SOLO de runtime con Buildx a partir del binario ya compilado y probado en el runner
+  (artifact de domains/backend-ms/<stack>/dist descargado en dist-path: target/extracted en Java, .dist en Node.js/Go). No compila dentro del Dockerfile.
+  En PR la carga localmente para escanearla; en CI la publica en ACR (requiere azure-login previo).
+author: DevSecOps
+
+inputs:
+  image-name:
+    description: "Nombre de la imagen (kebab-case, ej. ms-products)."
+    required: true
+  registry:
+    description: "Login server de ACR (ej. miacr.azurecr.io). Requerido si push es true."
+    required: false
+    default: ""
+  tag:
+    description: "Tag de la imagen (vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N o pr-N). Nunca latest."
+    required: true
+  dist-path:
+    description: "Ruta con la app ya construida (coincide con los COPY del Dockerfile: Java target/extracted, Node/Go .dist)."
+    required: false
+    default: "target/extracted"
+  push:
+    description: "Publicar en el registry (true) o solo cargar localmente para escaneo (false)."
+    required: false
+    default: "false"
+  context:
+    description: "Contexto de build."
+    required: false
+    default: "."
+  dockerfile:
+    description: "Ruta al Dockerfile."
+    required: false
+    default: "Dockerfile"
+
+outputs:
+  image:
+    description: "Repositorio completo de la imagen (registry/nombre)."
+    value: ${{ steps.ref.outputs.image }}
+  digest:
+    description: "Digest sha256 de la imagen publicada (vacío si push es false)."
+    value: ${{ steps.build.outputs.digest }}
+  image-ref:
+    description: "Referencia para escanear/firmar: image@digest si se publicó, image:tag si es local."
+    value: ${{ steps.final.outputs.image-ref }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        NAME: ${{ inputs.image-name }}
+        REG: ${{ inputs.registry }}
+        TAG: ${{ inputs.tag }}
+        PUSH: ${{ inputs.push }}
+        DIST: ${{ inputs.dist-path }}
+      run: |
+        set -euo pipefail
+        [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
+        [[ "$PUSH" =~ ^(true|false)$ ]] || { echo "::error::push debe ser true|false"; exit 1; }
+        [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?|pr-[0-9]+)$ ]] || { echo "::error::tag debe ser vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N o pr-N"; exit 1; }
+        [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: descargar el artifact de runtime (domains/*/dist) antes del build"; exit 1; }
+        if [[ "$PUSH" == "true" ]]; then
+          [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry debe ser un login server de ACR"; exit 1; }
+          [[ "$TAG" != pr-* ]] || { echo "::error::No se publican imágenes pr-N"; exit 1; }
+        fi
+
+    - name: Referencia
+      id: ref
+      shell: bash
+      env:
+        NAME: ${{ inputs.image-name }}
+        REG: ${{ inputs.registry }}
+        PUSH: ${{ inputs.push }}
+      run: |
+        if [[ "$PUSH" == "true" ]]; then echo "image=$REG/$NAME" >> "$GITHUB_OUTPUT"; else echo "image=local/$NAME" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Login ACR
+      if: inputs.push == 'true'
+      shell: bash
+      env:
+        REG: ${{ inputs.registry }}
+      run: az acr login --name "${REG%%.*}"
+
+    - name: Setup Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Metadatos OCI
+      id: meta
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      with:
+        images: ${{ steps.ref.outputs.image }}
+        tags: type=raw,value=${{ inputs.tag }}
+        labels: |
+          org.opencontainers.image.title=${{ inputs.image-name }}
+          org.opencontainers.image.version=${{ inputs.tag }}
+
+    - name: Build (y push)
+      id: build
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.dockerfile }}
+        push: ${{ inputs.push == 'true' }}
+        load: ${{ inputs.push != 'true' }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        provenance: ${{ inputs.push == 'true' && 'mode=max' || 'false' }}
+        sbom: ${{ inputs.push == 'true' }}
+        cache-from: type=gha,scope=${{ inputs.image-name }}
+        cache-to: type=gha,mode=max,scope=${{ inputs.image-name }}
+
+    - name: Resultado
+      id: final
+      shell: bash
+      env:
+        IMAGE: ${{ steps.ref.outputs.image }}
+        DIGEST: ${{ steps.build.outputs.digest }}
+        TAG: ${{ inputs.tag }}
+        PUSH: ${{ inputs.push }}
+      run: |
+        if [[ "$PUSH" == "true" ]]; then REF="$IMAGE@$DIGEST"; else REF="$IMAGE:$TAG"; fi
+        echo "image-ref=$REF" >> "$GITHUB_OUTPUT"
+        echo "### Imagen: \`$REF\`" >> "$GITHUB_STEP_SUMMARY"

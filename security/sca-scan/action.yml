@@ -1,0 +1,61 @@
+name: sca-scan
+description: SCA de dependencias y licencias con Trivy (filesystem). Publica SARIF en Code Scanning y bloquea por severidad.
+author: DevSecOps
+
+inputs:
+  scan-ref:
+    description: "Ruta a analizar (raíz del repo por defecto)."
+    required: false
+    default: "."
+  severity:
+    description: "Severidades que bloquean. Valores permitidos: CRITICAL | CRITICAL,HIGH | CRITICAL,HIGH,MEDIUM."
+    required: false
+    default: "CRITICAL,HIGH"
+  ignore-unfixed:
+    description: "Ignorar vulnerabilidades sin fix disponible (true | false)."
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        SEVERITY: ${{ inputs.severity }}
+        UNFIXED: ${{ inputs.ignore-unfixed }}
+        REF: ${{ inputs.scan-ref }}
+      run: |
+        set -euo pipefail
+        [[ "$SEVERITY" =~ ^(CRITICAL|CRITICAL,HIGH|CRITICAL,HIGH,MEDIUM)$ ]] || { echo "::error::severity inválido"; exit 1; }
+        [[ "$UNFIXED" =~ ^(true|false)$ ]] || { echo "::error::ignore-unfixed debe ser true|false"; exit 1; }
+        [[ -e "$REF" ]] || { echo "::error::scan-ref no existe"; exit 1; }
+
+    - name: Trivy FS (SARIF completo)
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: fs
+        scan-ref: ${{ inputs.scan-ref }}
+        scanners: vuln,license
+        format: sarif
+        output: trivy-sca.sarif
+        exit-code: "0"
+
+    - name: Publicar SARIF
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: trivy-sca.sarif
+        category: trivy-sca
+
+    - name: Gate SCA
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: fs
+        scan-ref: ${{ inputs.scan-ref }}
+        scanners: vuln
+        format: table
+        severity: ${{ inputs.severity }}
+        ignore-unfixed: ${{ inputs.ignore-unfixed }}
+        trivyignores: .trivyignore
+        exit-code: "1"
+        skip-setup-trivy: true

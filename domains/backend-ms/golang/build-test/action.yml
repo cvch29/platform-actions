@@ -1,0 +1,64 @@
+name: backend-ms-golang-build-test
+description: >-
+  go mod verify, go vet, pruebas con race detector y cobertura (coverage.out), umbral mínimo de cobertura (sin cmd/)
+  y govulncheck (vulnerabilidades alcanzables desde el código).
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio con go.mod."
+    required: false
+    default: "."
+  coverage-min:
+    description: "Cobertura mínima de sentencias en % (0-100)."
+    required: false
+    default: "80"
+  govulncheck-version:
+    description: "Versión de govulncheck (SemVer con v)."
+    required: false
+    default: "v1.10.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        MIN: ${{ inputs.coverage-min }}
+        GV: ${{ inputs.govulncheck-version }}
+      run: |
+        set -euo pipefail
+        [[ "$MIN" =~ ^[0-9]{1,3}$ ]] && (( MIN <= 100 )) || { echo "::error::coverage-min fuera de rango"; exit 1; }
+        [[ "$GV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::govulncheck-version inválida"; exit 1; }
+
+    - name: Verificar módulos + vet
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        go mod verify
+        test -z "$(gofmt -l .)" || { echo "::error::Archivos sin gofmt:"; gofmt -l .; exit 1; }
+        go vet ./...
+
+    - name: Pruebas + cobertura
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MIN: ${{ inputs.coverage-min }}
+      run: |
+        set -euo pipefail
+        go test -race -covermode=atomic -coverprofile=coverage.out ./...
+        # Los entrypoints (cmd/*) solo cablean dependencias: se excluyen del umbral (igual que en Sonar)
+        grep -v '/cmd/' coverage.out > coverage.gate.out
+        TOTAL=$(go tool cover -func=coverage.gate.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+        echo "Cobertura: ${TOTAL}% (mínimo ${MIN}%)" | tee -a "$GITHUB_STEP_SUMMARY"
+        awk -v t="$TOTAL" -v m="$MIN" 'BEGIN { exit (t + 0 >= m + 0) ? 0 : 1 }' || { echo "::error::Cobertura ${TOTAL}% < ${MIN}%"; exit 1; }
+
+    - name: govulncheck
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GV: ${{ inputs.govulncheck-version }}
+      run: |
+        set -euo pipefail
+        go run "golang.org/x/vuln/cmd/govulncheck@$GV" ./...

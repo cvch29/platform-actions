@@ -1,0 +1,40 @@
+name: aks-connect
+description: Obtiene credenciales de AKS (Entra ID + kubelogin) usando la sesión de azure-login. Ejecutar después de azure-login.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group del clúster AKS."
+    required: true
+  cluster-name:
+    description: "Nombre del clúster AKS."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        CL: ${{ inputs.cluster-name }}
+      run: |
+        set -euo pipefail
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$CL" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ ]] || { echo "::error::cluster-name inválido"; exit 1; }
+
+    - name: Instalar kubectl
+      uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+
+    - name: Credenciales AKS + kubelogin
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        CL: ${{ inputs.cluster-name }}
+      run: |
+        set -euo pipefail
+        command -v kubelogin >/dev/null || sudo az aks install-cli --only-kubelogin >/dev/null
+        az aks get-credentials --resource-group "$RG" --name "$CL" --overwrite-existing --only-show-errors
+        kubelogin convert-kubeconfig -l azurecli
+        kubectl version --client=true
+        kubectl auth can-i get pods -n default >/dev/null && echo "Conectado a $CL"

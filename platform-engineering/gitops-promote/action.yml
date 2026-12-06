@@ -1,0 +1,111 @@
+name: gitops-promote
+description: >-
+  Actualiza image.tag (values.yaml) y sourceRevision (app.yaml) del servicio en platform-charts/envs/<ambiente>/<servicio>/ y hace push
+  con reintentos. Argo CD reconcilia el cambio. Devuelve el commit GitOps para verificar el sync.
+author: DevSecOps
+
+inputs:
+  gitops-repository:
+    description: "Repositorio GitOps owner/nombre (ej. mi-org/platform-charts)."
+    required: true
+  gitops-token:
+    description: "Token de GitHub App con contents write SOLO sobre el repo GitOps."
+    required: true
+  environment:
+    description: "Ambiente. Valores permitidos: dev | qa | prod."
+    required: true
+  service-name:
+    description: "Nombre del servicio (kebab-case)."
+    required: true
+  image-tag:
+    description: "Tag a desplegar. dev: vX.Y.Z-dev.N o vX.Y.Z-rc.N. qa: vX.Y.Z-rc.N. prod: vX.Y.Z."
+    required: true
+  source-revision:
+    description: "sourceRevision explícito para app.yaml (rollback). Vacío = tag, o commit actual en tags -dev."
+    required: false
+    default: ""
+  change-type:
+    description: "Tipo de cambio para el commit GitOps. Valores permitidos: deploy | rollback."
+    required: false
+    default: "deploy"
+
+outputs:
+  gitops-revision:
+    description: "SHA del commit en el repo GitOps con el cambio."
+    value: ${{ steps.push.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        REPO: ${{ inputs.gitops-repository }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        SVC: ${{ inputs.service-name }}
+        TAG: ${{ inputs.image-tag }}
+        SRC_REV: ${{ inputs.source-revision }}
+        CHANGE: ${{ inputs.change-type }}
+      run: |
+        set -euo pipefail
+        [[ "$CHANGE" =~ ^(deploy|rollback)$ ]] || { echo "::error::change-type debe ser deploy|rollback"; exit 1; }
+        [[ -z "$SRC_REV" || "$SRC_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::source-revision inválido"; exit 1; }
+        [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::gitops-repository inválido"; exit 1; }
+        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        case "$ENVIRONMENT" in
+          prod) RE='^v[0-9]+\.[0-9]+\.[0-9]+$' ;;
+          qa)   RE='^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' ;;
+          dev)  RE='^v[0-9]+\.[0-9]+\.[0-9]+-(rc|dev)\.[0-9]+$' ;;
+        esac
+        [[ "$TAG" =~ $RE ]] || { echo "::error::Tag $TAG no permitido en $ENVIRONMENT"; exit 1; }
+
+    - name: Checkout GitOps
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.gitops-repository }}
+        token: ${{ inputs.gitops-token }}
+        path: .gitops
+        persist-credentials: true # necesario para el push del commit GitOps
+
+    - name: Actualizar image.tag y push
+      id: push
+      shell: bash
+      working-directory: .gitops
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        SVC: ${{ inputs.service-name }}
+        TAG: ${{ inputs.image-tag }}
+        SOURCE: ${{ github.repository }}@${{ github.sha }}
+        COMMIT: ${{ github.sha }}
+        SRC_REV: ${{ inputs.source-revision }}
+        CHANGE: ${{ inputs.change-type }}
+      run: |
+        set -euo pipefail
+        FILE="envs/$ENVIRONMENT/$SVC/values.yaml"
+        APP="envs/$ENVIRONMENT/$SVC/app.yaml" # sourceRevision: values del servicio en el mismo tag
+        [[ -f "$FILE" && -f "$APP" ]] || { echo "::error::No existen $FILE / $APP en el repo GitOps"; exit 1; }
+        git config user.name "platform-gitops-bot"
+        git config user.email "platform-gitops-bot@users.noreply.github.com"
+        for attempt in 1 2 3 4 5; do
+          git pull --rebase --quiet
+          CURRENT=$(yq -r '.image.tag' "$FILE")
+          if [[ "$CURRENT" == "$TAG" ]]; then echo "Ya estaba en $TAG"; break; fi
+          yq -i ".image.tag = \"$TAG\"" "$FILE"
+          # tags dev (GitFlow develop) no tienen tag Git: el helm/values del servicio se fija al commit
+          if [[ -n "$SRC_REV" ]]; then REV="$SRC_REV"
+          elif [[ "$TAG" == *-dev.* ]]; then REV="$COMMIT"; else REV="$TAG"; fi
+          yq -i ".sourceRevision = \"$REV\"" "$APP"
+          git add "$FILE" "$APP"
+          git commit -q -m "$CHANGE($ENVIRONMENT): $SVC $TAG" -m "Origen: $SOURCE"
+          if git push -q; then break; fi
+          echo "Push rechazado (intento $attempt), reintentando..."; git reset -q --hard HEAD~1; sleep $(( attempt * 3 ))
+          [[ $attempt -lt 5 ]] || { echo "::error::No se pudo hacer push al repo GitOps"; exit 1; }
+        done
+        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        echo "GitOps: $FILE -> $TAG" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Limpiar
+      if: always()
+      shell: bash
+      run: rm -rf .gitops

@@ -1,0 +1,92 @@
+name: sonar-scan
+description: >-
+  Análisis de calidad con SonarQube esperando el Quality Gate (falla el job si no pasa), para cualquier stack:
+  scanner maven (Java) o cli (Node.js, Go, Python, Kotlin/Android, Swift/iOS, React Native).
+  Detecta PR vs rama automáticamente.
+author: DevSecOps
+
+inputs:
+  sonar-host-url:
+    description: "URL https de SonarQube."
+    required: true
+  sonar-token:
+    description: "Token de análisis (pasar desde secrets)."
+    required: true
+  project-key:
+    description: "Clave del proyecto en SonarQube."
+    required: true
+  scanner:
+    description: "Scanner. Valores permitidos: maven | cli."
+    required: false
+    default: "cli"
+  working-directory:
+    description: "Directorio base del análisis."
+    required: false
+    default: "."
+  extra-properties:
+    description: "Propiedades sonar.* adicionales, una por línea (key=value), ej. cobertura por lenguaje."
+    required: false
+    default: ""
+  quality-gate-timeout:
+    description: "Segundos máximos de espera del Quality Gate (60-1800)."
+    required: false
+    default: "300"
+
+runs:
+  using: composite
+  steps:
+    - name: Construir argumentos
+      id: args
+      shell: bash
+      env:
+        HOST: ${{ inputs.sonar-host-url }}
+        KEY: ${{ inputs.project-key }}
+        SCANNER: ${{ inputs.scanner }}
+        TIMEOUT: ${{ inputs.quality-gate-timeout }}
+        EXTRA: ${{ inputs.extra-properties }}
+        EVENT_NAME: ${{ github.event_name }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_HEAD: ${{ github.head_ref }}
+        PR_BASE: ${{ github.base_ref }}
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https"; exit 1; }
+        [[ "$KEY" =~ ^[A-Za-z0-9_.:-]{3,100}$ ]] || { echo "::error::project-key inválido"; exit 1; }
+        [[ "$SCANNER" =~ ^(maven|cli)$ ]] || { echo "::error::scanner debe ser maven|cli"; exit 1; }
+        [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::quality-gate-timeout fuera de rango"; exit 1; }
+        ARGS="-Dsonar.projectKey=$KEY -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=$TIMEOUT"
+        if [[ "$EVENT_NAME" == "pull_request" ]]; then
+          ARGS="$ARGS -Dsonar.pullrequest.key=$PR_NUMBER -Dsonar.pullrequest.branch=$PR_HEAD -Dsonar.pullrequest.base=$PR_BASE"
+        else
+          ARGS="$ARGS -Dsonar.branch.name=$BRANCH"
+        fi
+        while IFS= read -r line; do
+          line="$(echo "$line" | xargs)"; [[ -z "$line" ]] && continue
+          [[ "$line" =~ ^sonar\.[A-Za-z0-9._-]+=[A-Za-z0-9./*,_:-]+$ ]] || { echo "::error::Propiedad inválida: $line"; exit 1; }
+          ARGS="$ARGS -D$line"
+        done <<< "$EXTRA"
+        echo "args=$ARGS" >> "$GITHUB_OUTPUT"
+
+    - name: Sonar (maven)
+      if: inputs.scanner == 'maven'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+        ARGS: ${{ steps.args.outputs.args }}
+      run: |
+        # La versión del plugin se fija en pluginManagement del pom del servicio.
+        # shellcheck disable=SC2086
+        mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar $ARGS
+
+    - name: Sonar (cli)
+      if: inputs.scanner == 'cli'
+      uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+      env:
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+      with:
+        projectBaseDir: ${{ inputs.working-directory }}
+        args: ${{ steps.args.outputs.args }}

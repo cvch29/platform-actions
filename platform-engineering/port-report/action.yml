@@ -1,0 +1,75 @@
+name: port-report
+description: >-
+  Registra el estado del pipeline en Port (portal interno de desarrolladores): hace UPSERT de una entidad
+  (service, release, deployment...) con sus propiedades y relaciones. Alimenta catálogo, scorecards y
+  trazabilidad de despliegues por ambiente. No falla el pipeline si Port no responde (fail-on-error false).
+author: DevSecOps
+
+inputs:
+  client-id:
+    description: "Client ID de Port (pasar desde secrets)."
+    required: true
+  client-secret:
+    description: "Client secret de Port (pasar desde secrets)."
+    required: true
+  base-url:
+    description: "API de Port. Valores permitidos: https://api.getport.io | https://api.us.getport.io."
+    required: false
+    default: "https://api.getport.io"
+  blueprint:
+    description: "Blueprint destino. Valores permitidos: service | release | deployment."
+    required: true
+  identifier:
+    description: "Identificador único de la entidad (minúsculas, números, - . _)."
+    required: true
+  title:
+    description: "Título legible de la entidad."
+    required: true
+  properties:
+    description: "Propiedades en JSON (objeto)."
+    required: false
+    default: "{}"
+  relations:
+    description: "Relaciones en JSON (objeto)."
+    required: false
+    default: "{}"
+  fail-on-error:
+    description: "Fallar el job si Port no responde (true | false)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      id: validate
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.base-url }}
+        BLUEPRINT: ${{ inputs.blueprint }}
+        IDENTIFIER: ${{ inputs.identifier }}
+        PROPS: ${{ inputs.properties }}
+        RELS: ${{ inputs.relations }}
+        FAIL: ${{ inputs.fail-on-error }}
+      run: |
+        set -euo pipefail
+        [[ "$BASE_URL" =~ ^https://api(\.us)?\.getport\.io$ ]] || { echo "::error::base-url inválida"; exit 1; }
+        [[ "$BLUEPRINT" =~ ^(service|release|deployment)$ ]] || { echo "::error::blueprint inválido"; exit 1; }
+        [[ "$IDENTIFIER" =~ ^[a-z0-9][a-z0-9._-]{1,99}$ ]] || { echo "::error::identifier inválido"; exit 1; }
+        [[ "$FAIL" =~ ^(true|false)$ ]] || { echo "::error::fail-on-error debe ser true|false"; exit 1; }
+        jq -e 'type == "object"' <<<"$PROPS" >/dev/null || { echo "::error::properties debe ser un objeto JSON"; exit 1; }
+        jq -e 'type == "object"' <<<"$RELS" >/dev/null || { echo "::error::relations debe ser un objeto JSON"; exit 1; }
+
+    - name: UPSERT en Port
+      uses: port-labs/port-github-action@a230604a39ea11eda597c3ddf616336ff90d40d0 # v1.7.12
+      continue-on-error: ${{ inputs.fail-on-error != 'true' }}
+      with:
+        clientId: ${{ inputs.client-id }}
+        clientSecret: ${{ inputs.client-secret }}
+        baseUrl: ${{ inputs.base-url }}
+        operation: UPSERT
+        blueprint: ${{ inputs.blueprint }}
+        identifier: ${{ inputs.identifier }}
+        title: ${{ inputs.title }}
+        properties: ${{ inputs.properties }}
+        relations: ${{ inputs.relations }}

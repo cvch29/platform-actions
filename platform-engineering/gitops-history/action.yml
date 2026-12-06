@@ -1,0 +1,75 @@
+name: gitops-history
+description: >-
+  Resuelve la versión destino de un rollback a partir del historial Git del repo GitOps
+  (envs/<ambiente>/<servicio>/values.yaml). Solo permite volver a versiones que YA estuvieron
+  desplegadas en ese ambiente y devuelve también el sourceRevision que tenían. Requiere checkout
+  del repo GitOps con fetch-depth 0.
+author: DevSecOps
+
+inputs:
+  gitops-path:
+    description: "Ruta del checkout del repo GitOps."
+    required: false
+    default: "platform-charts"
+  environment:
+    description: "Ambiente. Valores permitidos: dev | qa | prod."
+    required: true
+  service-name:
+    description: "Nombre del servicio (kebab-case)."
+    required: true
+  target-version:
+    description: "Tag destino (vacío = la versión anterior más reciente y menor que la actual)."
+    required: false
+    default: ""
+
+outputs:
+  current-tag:
+    description: "Tag desplegado actualmente."
+    value: ${{ steps.resolve.outputs.current-tag }}
+  target-tag:
+    description: "Tag al que se hará rollback."
+    value: ${{ steps.resolve.outputs.target-tag }}
+  source-revision:
+    description: "sourceRevision (helm/values del servicio) que acompañaba a target-tag."
+    value: ${{ steps.resolve.outputs.source-revision }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolver versión destino
+      id: resolve
+      shell: bash
+      working-directory: ${{ inputs.gitops-path }}
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        SVC: ${{ inputs.service-name }}
+        TARGET: ${{ inputs.target-version }}
+      run: |
+        set -euo pipefail
+        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ -z "$TARGET" || "$TARGET" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::target-version inválido"; exit 1; }
+        VALUES="envs/$ENVIRONMENT/$SVC/values.yaml"; APP="envs/$ENVIRONMENT/$SVC/app.yaml"
+        [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
+        CURRENT=$(yq -r '.image.tag' "$VALUES")
+        FOUND=""; SRC=""
+        # Recorre el historial del archivo del ambiente (más reciente primero)
+        while read -r C; do
+          T=$(git show "$C:$VALUES" 2>/dev/null | yq -r '.image.tag' 2>/dev/null || true)
+          [[ -z "$T" || "$T" == "null" || "$T" == "$CURRENT" ]] && continue
+          # Por defecto solo hacia atrás (SemVer menor): tras un rollback no se "vuelve" a la versión que falló
+          LOWER=$(printf '%s\n%s\n' "$T" "$CURRENT" | sort -V | head -1)
+          if [[ ( -z "$TARGET" && "$LOWER" == "$T" ) || "$T" == "$TARGET" ]]; then
+            FOUND="$T"
+            SRC=$(git show "$C:$APP" 2>/dev/null | yq -r '.sourceRevision' 2>/dev/null || true)
+            break
+          fi
+        done < <(git log --format=%H -- "$VALUES")
+        if [[ -z "$FOUND" ]]; then
+          if [[ -n "$TARGET" ]]; then echo "::error::$TARGET nunca estuvo desplegada en $ENVIRONMENT (o es la actual): rollback no permitido"
+          else echo "::error::No hay una versión anterior desplegada en $ENVIRONMENT"; fi
+          exit 1
+        fi
+        [[ -n "$SRC" && "$SRC" != "null" ]] || SRC="$FOUND"
+        { echo "current-tag=$CURRENT"; echo "target-tag=$FOUND"; echo "source-revision=$SRC"; } >> "$GITHUB_OUTPUT"
+        echo "### Rollback $SVC@$ENVIRONMENT: \`$CURRENT\` → \`$FOUND\` (sourceRevision $SRC)" >> "$GITHUB_STEP_SUMMARY"

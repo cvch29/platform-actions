@@ -1,0 +1,75 @@
+name: backend-ms-nodejs-build-test
+description: >-
+  npm ci (con verificación de firmas del registry), type-check/lint, pruebas unitarias con cobertura (lcov)
+  y build. El umbral de cobertura lo define jest.config (coverageThreshold).
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio con package.json."
+    required: false
+    default: "."
+  lint-script:
+    description: "Script npm de lint/type-check (vacío = omitir)."
+    required: false
+    default: "lint"
+  test-script:
+    description: "Script npm de pruebas con cobertura."
+    required: false
+    default: "test:ci"
+  build-script:
+    description: "Script npm de build."
+    required: false
+    default: "build"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        L: ${{ inputs.lint-script }}
+        T: ${{ inputs.test-script }}
+        B: ${{ inputs.build-script }}
+      run: |
+        set -euo pipefail
+        for s in "$L" "$T" "$B"; do [[ -z "$s" || "$s" =~ ^[a-z0-9:_-]+$ ]] || { echo "::error::nombre de script inválido: $s"; exit 1; }; done
+
+    - name: Dependencias
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm audit signatures
+
+    - name: Lint / type-check
+      if: inputs.lint-script != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        L: ${{ inputs.lint-script }}
+      run: npm run "$L"
+
+    - name: Pruebas + cobertura
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        T: ${{ inputs.test-script }}
+      run: npm run "$T"
+
+    - name: Build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        B: ${{ inputs.build-script }}
+      run: npm run "$B"
+
+    - name: Reportes
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ inputs.working-directory }}/coverage/
+        retention-days: 7
+        if-no-files-found: warn

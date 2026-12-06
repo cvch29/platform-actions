@@ -1,0 +1,140 @@
+name: karate-tests
+description: >-
+  Ejecuta pruebas funcionales (Karate) de platform-testing-automation contra el servicio desplegado.
+  suite=smoke corre @smoke (post-deploy, rápido) y suite=regression corre @regression.
+  target-mode=port-forward llega al Service interno vía kubectl (requiere aks-connect previo).
+author: DevSecOps
+
+inputs:
+  suite:
+    description: "Suite a ejecutar. Valores permitidos: smoke | regression."
+    required: true
+  service-name:
+    description: "Nombre del Service de Kubernetes a probar."
+    required: true
+  test-suite:
+    description: "Carpeta de features en el repo de pruebas (services/<test-suite>). Vacío = service-name."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente (karate.env). Valores permitidos: dev | qa | prod."
+    required: true
+  namespace:
+    description: "Namespace del servicio (solo port-forward)."
+    required: false
+    default: ""
+  service-port:
+    description: "Puerto del Service (1-65535, solo port-forward)."
+    required: false
+    default: "8080"
+  target-mode:
+    description: "Cómo llegar al servicio. Valores permitidos: port-forward | url."
+    required: false
+    default: "port-forward"
+  base-url:
+    description: "URL https del servicio cuando target-mode es url."
+    required: false
+    default: ""
+  testing-repository:
+    description: "Repositorio de pruebas owner/nombre."
+    required: false
+    default: "mi-org/platform-testing-automation"
+  testing-ref:
+    description: "Tag inmutable del repo de pruebas (ej. v1.0.0)."
+    required: false
+    default: "v3.0.0"
+  repo-token:
+    description: "Token de GitHub App con contents read sobre el repo de pruebas."
+    required: true
+  function-key:
+    description: "Llave de Azure Functions (authLevel FUNCTION) obtenida con azure-functions/function-key. Vacío = no aplica."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        SVC: ${{ inputs.service-name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        MODE: ${{ inputs.target-mode }}
+        URL: ${{ inputs.base-url }}
+        PORT: ${{ inputs.service-port }}
+        NS: ${{ inputs.namespace }}
+      run: |
+        set -euo pipefail
+        [[ "$SUITE" =~ ^(smoke|regression)$ ]] || { echo "::error::suite debe ser smoke|regression"; exit 1; }
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment inválido"; exit 1; }
+        [[ "$MODE" =~ ^(port-forward|url)$ ]] || { echo "::error::target-mode inválido"; exit 1; }
+        if [[ "$MODE" == "url" ]]; then [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/.*)?$ ]] || { echo "::error::base-url debe ser https"; exit 1; }; fi
+        if [[ "$MODE" == "port-forward" ]]; then
+          [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || { echo "::error::service-port fuera de rango"; exit 1; }
+          [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace requerido con port-forward"; exit 1; }
+        fi
+
+    - name: Checkout pruebas
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.testing-repository }}
+        ref: ${{ inputs.testing-ref }}
+        token: ${{ inputs.repo-token }}
+        path: .testing
+        persist-credentials: false
+
+    - name: JDK
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+        cache: maven
+        cache-dependency-path: .testing/pom.xml
+
+    - name: Port-forward al Service
+      id: pf
+      if: inputs.target-mode == 'port-forward'
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        SVC: ${{ inputs.service-name }}
+        PORT: ${{ inputs.service-port }}
+      run: |
+        set -euo pipefail
+        nohup kubectl -n "$NS" port-forward "svc/$SVC" 18080:"$PORT" > "$RUNNER_TEMP/pf.log" 2>&1 &
+        echo "pid=$!" >> "$GITHUB_OUTPUT"
+        for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:18080/actuator/health/readiness && break; sleep 2; done
+        echo "url=http://127.0.0.1:18080" >> "$GITHUB_OUTPUT"
+
+    - name: Ejecutar Karate
+      shell: bash
+      working-directory: .testing
+      env:
+        SUITE: ${{ inputs.suite }}
+        SVC: ${{ inputs.test-suite || inputs.service-name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        BASE_URL: ${{ inputs.target-mode == 'url' && inputs.base-url || steps.pf.outputs.url }}
+        # La llave viaja por entorno (no por -D) para que no quede en la línea de comandos del proceso.
+        FUNCTION_KEY: ${{ inputs.function-key }}
+      run: |
+        set -euo pipefail
+        mvn -B -ntp test -Dtest=KarateRunnerTest \
+          -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL"
+
+    - name: Reportes
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: karate-${{ inputs.suite }}-${{ inputs.environment }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .testing/target/karate-reports/
+        retention-days: 14
+        if-no-files-found: warn
+
+    - name: Cerrar port-forward
+      if: always() && steps.pf.outputs.pid != ''
+      shell: bash
+      env:
+        PID: ${{ steps.pf.outputs.pid }}
+      run: kill "$PID" 2>/dev/null || true

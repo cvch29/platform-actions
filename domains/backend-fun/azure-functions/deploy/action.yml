@@ -1,0 +1,68 @@
+name: backend-fun-azure-functions-deploy
+description: >-
+  Despliega un paquete zip (Run-From-Package) en una Function App o en su slot de staging, fija APP_VERSION
+  y espera que el host responda. En prod se despliega al slot "staging" y luego se hace swap (blue/green).
+  Requiere azure-login previo.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group de la Function App."
+    required: true
+  app-name:
+    description: "Nombre de la Function App."
+    required: true
+  slot:
+    description: "Slot destino (vacío = producción del app; prod usa 'staging')."
+    required: false
+    default: ""
+  package-path:
+    description: "Ruta al zip a desplegar."
+    required: true
+  version:
+    description: "Versión del paquete (tag) que se registra en APP_VERSION."
+    required: true
+  health-path:
+    description: "Ruta HTTP de salud de la función."
+    required: false
+    default: "/api/health"
+
+outputs:
+  url:
+    description: "URL base del app/slot desplegado."
+    value: ${{ steps.deploy.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Desplegar zip
+      id: deploy
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.app-name }}
+        SLOT: ${{ inputs.slot }}
+        PKG: ${{ inputs.package-path }}
+        VERSION: ${{ inputs.version }}
+        HEALTH: ${{ inputs.health-path }}
+      run: |
+        set -euo pipefail
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$ ]] || { echo "::error::app-name inválido"; exit 1; }
+        [[ -z "$SLOT" || "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }
+        [[ -f "$PKG" && "$PKG" == *.zip ]] || { echo "::error::package-path debe ser un .zip existente"; exit 1; }
+        [[ "$HEALTH" =~ ^/[A-Za-z0-9/_-]*$ ]] || { echo "::error::health-path inválido"; exit 1; }
+        SLOT_ARGS=(); [[ -n "$SLOT" ]] && SLOT_ARGS=(--slot "$SLOT")
+        az functionapp config appsettings set -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --only-show-errors \
+          --settings "APP_VERSION=$VERSION" "WEBSITE_RUN_FROM_PACKAGE=1" "SCM_DO_BUILD_DURING_DEPLOYMENT=false" >/dev/null
+        az functionapp deployment source config-zip -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --src "$PKG" --timeout 600 --only-show-errors >/dev/null
+        HOST=$(az functionapp show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query defaultHostName -o tsv)
+        URL="https://$HOST"
+        for i in $(seq 1 30); do
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL$HEALTH" || true)
+          [[ "$CODE" == "200" ]] && break
+          sleep 10
+        done
+        [[ "$CODE" == "200" ]] || { echo "::error::$URL$HEALTH no respondió 200 (último: $CODE)"; exit 1; }
+        echo "url=$URL" >> "$GITHUB_OUTPUT"
+        echo "### $APP${SLOT:+/$SLOT} → $VERSION ($URL)" >> "$GITHUB_STEP_SUMMARY"

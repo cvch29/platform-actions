@@ -1,0 +1,55 @@
+name: codeql-scan
+description: SAST con GitHub Advanced Security (CodeQL). Publica los hallazgos en Code Scanning.
+author: DevSecOps
+
+inputs:
+  language:
+    description: "Lenguaje CodeQL. Valores permitidos: java-kotlin | javascript-typescript | python | csharp | go."
+    required: false
+    default: "java-kotlin"
+  build-mode:
+    description: "Modo de build de CodeQL. Valores permitidos: manual | autobuild | none."
+    required: false
+    default: "manual"
+  build-command:
+    description: "Comando de compilación cuando build-mode es manual."
+    required: false
+    default: "mvn -B -ntp -DskipTests package"
+  queries:
+    description: "Suite de queries. Valores permitidos: security-extended | security-and-quality."
+    required: false
+    default: "security-extended"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        LANG_IN: ${{ inputs.language }}
+        MODE: ${{ inputs.build-mode }}
+        QUERIES: ${{ inputs.queries }}
+      run: |
+        set -euo pipefail
+        [[ "$LANG_IN" =~ ^(java-kotlin|javascript-typescript|python|csharp|go)$ ]] || { echo "::error::language inválido"; exit 1; }
+        [[ "$MODE" =~ ^(manual|autobuild|none)$ ]] || { echo "::error::build-mode inválido"; exit 1; }
+        [[ "$QUERIES" =~ ^(security-extended|security-and-quality)$ ]] || { echo "::error::queries inválido"; exit 1; }
+
+    - name: Inicializar CodeQL
+      uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        languages: ${{ inputs.language }}
+        build-mode: ${{ inputs.build-mode }}
+        queries: ${{ inputs.queries }}
+
+    - name: Compilar
+      if: inputs.build-mode == 'manual'
+      shell: bash
+      env:
+        BUILD_COMMAND: ${{ inputs.build-command }}
+      run: bash -c "$BUILD_COMMAND"
+
+    - name: Analizar
+      uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        category: "/language:${{ inputs.language }}"

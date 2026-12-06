@@ -1,0 +1,81 @@
+name: changed-files
+description: >-
+  Clasifica los archivos cambiados del PR (o del push) para ejecutar solo los análisis que aplican.
+  Si solo cambia .github/ no se compila ni se escanea la app: se corren secretos y linters de workflows.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token con contents read y pull-requests read."
+    required: true
+  app-pattern:
+    description: "Regex de rutas que afectan a la aplicación (build, imagen, despliegue)."
+    required: false
+    default: '^(src/|pom\.xml$|Dockerfile$|\.dockerignore$|helm/|\.trivyignore$|CHANGELOG\.md$)'
+  workflows-pattern:
+    description: "Regex de rutas de CI/CD y gobierno del repositorio."
+    required: false
+    default: '^(\.github/|\.commitlintrc|renovate\.json$|\.hadolint\.yaml$)'
+  docs-pattern:
+    description: "Regex de rutas de documentación."
+    required: false
+    default: '(\.md$|^docs/)'
+
+outputs:
+  app:
+    description: "true si cambió código, dependencias, Dockerfile o helm."
+    value: ${{ steps.classify.outputs.app }}
+  workflows:
+    description: "true si cambiaron workflows/configuración de CI."
+    value: ${{ steps.classify.outputs.workflows }}
+  docs-only:
+    description: "true si solo cambió documentación."
+    value: ${{ steps.classify.outputs.docs-only }}
+  ci-only:
+    description: "true si solo cambiaron archivos de CI/gobierno (y/o docs)."
+    value: ${{ steps.classify.outputs.ci-only }}
+
+runs:
+  using: composite
+  steps:
+    - name: Clasificar cambios
+      id: classify
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        APP_PATTERN: ${{ inputs.app-pattern }}
+        WF_PATTERN: ${{ inputs.workflows-pattern }}
+        DOCS_PATTERN: ${{ inputs.docs-pattern }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          let files = [];
+          if (context.eventName === 'pull_request') {
+            const list = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo, pull_number: context.payload.pull_request.number, per_page: 100,
+            });
+            files = list.map(f => f.filename);
+          } else if (context.payload.before && !/^0+$/.test(context.payload.before)) {
+            const cmp = await github.rest.repos.compareCommitsWithBasehead({
+              ...context.repo, basehead: `${context.payload.before}...${context.sha}`,
+            });
+            files = (cmp.data.files || []).map(f => f.filename);
+          }
+          // Sin información (primer push, workflow_dispatch): se asume que cambió todo.
+          const unknown = files.length === 0;
+          const app = new RegExp(process.env.APP_PATTERN);
+          const wf = new RegExp(process.env.WF_PATTERN);
+          const docs = new RegExp(process.env.DOCS_PATTERN);
+          const isApp = unknown || files.some(f => app.test(f));
+          const isWf = unknown || files.some(f => wf.test(f));
+          const other = files.filter(f => !app.test(f) && !wf.test(f) && !docs.test(f));
+          const docsOnly = !unknown && files.every(f => docs.test(f));
+          const ciOnly = !unknown && !isApp && other.length === 0 && files.some(f => wf.test(f));
+          core.setOutput('app', String(isApp || other.length > 0));
+          core.setOutput('workflows', String(isWf));
+          core.setOutput('docs-only', String(docsOnly));
+          core.setOutput('ci-only', String(ciOnly));
+          await core.summary.addHeading('Cambios detectados', 3).addTable([
+            [{data: 'Categoría', header: true}, {data: 'Valor', header: true}],
+            ['Archivos', String(files.length)], ['App', String(isApp || other.length > 0)],
+            ['CI/.github', String(isWf)], ['Solo docs', String(docsOnly)], ['Solo CI', String(ciOnly)],
+          ]).write();

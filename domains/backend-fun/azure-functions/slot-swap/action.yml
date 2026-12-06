@@ -1,0 +1,48 @@
+name: backend-fun-azure-functions-slot-swap
+description: >-
+  Intercambia el slot de staging con producción (blue/green) y verifica la versión resultante.
+  El mismo swap en sentido inverso es el rollback inmediato: la versión anterior queda en staging.
+  Requiere azure-login previo.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group de la Function App."
+    required: true
+  app-name:
+    description: "Nombre de la Function App."
+    required: true
+  expected-version:
+    description: "Versión que debe quedar en producción tras el swap (vacío = no validar)."
+    required: false
+    default: ""
+
+outputs:
+  production-version:
+    description: "APP_VERSION en producción tras el swap."
+    value: ${{ steps.swap.outputs.prod }}
+  staging-version:
+    description: "APP_VERSION que quedó en staging (destino de un rollback por swap)."
+    value: ${{ steps.swap.outputs.staging }}
+
+runs:
+  using: composite
+  steps:
+    - name: Swap staging <-> production
+      id: swap
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.app-name }}
+        EXPECTED: ${{ inputs.expected-version }}
+      run: |
+        set -euo pipefail
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$ ]] || { echo "::error::app-name inválido"; exit 1; }
+        ver() { az functionapp config appsettings list -g "$RG" -n "$APP" "$@" --query "[?name=='APP_VERSION'].value | [0]" -o tsv; }
+        echo "Antes: prod=$(ver) staging=$(ver --slot staging)"
+        az functionapp deployment slot swap -g "$RG" -n "$APP" --slot staging --target-slot production --only-show-errors
+        PROD=$(ver); STAGING=$(ver --slot staging)
+        [[ -z "$EXPECTED" || "$PROD" == "$EXPECTED" ]] || { echo "::error::Tras el swap prod=$PROD, se esperaba $EXPECTED"; exit 1; }
+        { echo "prod=$PROD"; echo "staging=$STAGING"; } >> "$GITHUB_OUTPUT"
+        echo "### Swap $APP: producción=$PROD · staging=$STAGING" >> "$GITHUB_STEP_SUMMARY"

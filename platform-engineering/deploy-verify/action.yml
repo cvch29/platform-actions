@@ -1,0 +1,104 @@
+name: deploy-verify
+description: >-
+  Verifica el despliegue GitOps: espera que la Application de Argo CD esté Synced en la revisión esperada
+  y Healthy, y que el Rollout (canary con análisis) termine Healthy con el tag esperado.
+  Si trigger-sync es true (prod, sin auto-sync) dispara el sync tras la aprobación del environment.
+  Requiere aks-connect previo.
+author: DevSecOps
+
+inputs:
+  application:
+    description: "Nombre de la Application de Argo CD (ej. ms-products-dev)."
+    required: true
+  argocd-namespace:
+    description: "Namespace de Argo CD."
+    required: false
+    default: "argocd"
+  namespace:
+    description: "Namespace del servicio."
+    required: true
+  rollout:
+    description: "Nombre del Rollout (normalmente el service-name)."
+    required: true
+  gitops-revision:
+    description: "SHA esperado del repo GitOps (salida de gitops-promote)."
+    required: true
+  image-tag:
+    description: "Tag de imagen esperado en el Rollout."
+    required: true
+  trigger-sync:
+    description: "Disparar sync manual (true en prod sin auto-sync) (true | false)."
+    required: false
+    default: "false"
+  timeout-seconds:
+    description: "Tiempo máximo de espera (120-3600)."
+    required: false
+    default: "1200"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        REV: ${{ inputs.gitops-revision }}
+        TS: ${{ inputs.trigger-sync }}
+        TO: ${{ inputs.timeout-seconds }}
+        APP: ${{ inputs.application }}
+        NS: ${{ inputs.namespace }}
+        RO: ${{ inputs.rollout }}
+      run: |
+        set -euo pipefail
+        [[ "$REV" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::gitops-revision debe ser un SHA de 40 caracteres"; exit 1; }
+        [[ "$TS" =~ ^(true|false)$ ]] || { echo "::error::trigger-sync debe ser true|false"; exit 1; }
+        [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 120 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
+        for v in "$APP" "$NS" "$RO"; do [[ "$v" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::Nombre k8s inválido: $v"; exit 1; }; done
+
+    - name: Sync / refresh Argo CD
+      shell: bash
+      env:
+        APP: ${{ inputs.application }}
+        ANS: ${{ inputs.argocd-namespace }}
+        REV: ${{ inputs.gitops-revision }}
+        TS: ${{ inputs.trigger-sync }}
+      run: |
+        set -euo pipefail
+        kubectl -n "$ANS" annotate application "$APP" argocd.argoproj.io/refresh=normal --overwrite
+        if [[ "$TS" == "true" ]]; then
+          # Application multi-source: sincroniza a las targetRevisions declaradas (main del repo GitOps incluye $REV).
+          kubectl -n "$ANS" patch application "$APP" --type merge -p \
+            '{"operation":{"initiatedBy":{"username":"github-actions"},"sync":{"syncStrategy":{"hook":{}}}}}'
+          echo "Sync disparado en $APP (esperado GitOps $REV)"
+        fi
+
+    - name: Esperar Argo CD + Rollout
+      shell: bash
+      env:
+        APP: ${{ inputs.application }}
+        ANS: ${{ inputs.argocd-namespace }}
+        NS: ${{ inputs.namespace }}
+        RO: ${{ inputs.rollout }}
+        REV: ${{ inputs.gitops-revision }}
+        TAG: ${{ inputs.image-tag }}
+        TO: ${{ inputs.timeout-seconds }}
+      run: |
+        set -uo pipefail
+        deadline=$(( $(date +%s) + TO ))
+        while :; do
+          read -r SYNC HEALTH <<<"$(kubectl -n "$ANS" get application "$APP" -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null)"
+          # multi-source: .status.sync.revisions es una lista; basta con que incluya el commit GitOps
+          SREVS=$(kubectl -n "$ANS" get application "$APP" -o jsonpath='{.status.sync.revisions[*]} {.status.sync.revision}' 2>/dev/null)
+          [[ " $SREVS " == *" $REV "* ]] && SREV="$REV" || SREV="pending"
+          PHASE=$(kubectl -n "$NS" get rollout "$RO" -o jsonpath='{.status.phase}' 2>/dev/null)
+          IMG=$(kubectl -n "$NS" get rollout "$RO" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
+          echo "$(date +%T) argocd=$SYNC/$HEALTH rev=${SREV:0:7} rollout=$PHASE image=${IMG##*/}"
+          if [[ "$PHASE" == "Degraded" ]]; then
+            kubectl -n "$NS" get analysisrun -l rollouts-pod-template-hash --sort-by=.metadata.creationTimestamp 2>/dev/null | tail -3
+            echo "::error::Rollout Degraded: el análisis canary falló y se hizo rollback automático"; exit 1
+          fi
+          if [[ "$SREV" == "$REV" && "$SYNC" == "Synced" && "$HEALTH" == "Healthy" && "$PHASE" == "Healthy" && "$IMG" == *":$TAG"* ]]; then
+            echo "### Despliegue OK: $RO $TAG" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          (( $(date +%s) < deadline )) || { echo "::error::Timeout esperando el despliegue"; kubectl -n "$NS" describe rollout "$RO" | tail -40; exit 1; }
+          sleep 15
+        done

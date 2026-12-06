@@ -1,0 +1,56 @@
+name: backend-api-apim-publish
+description: >-
+  Publica (importa/actualiza) el contrato OpenAPI del servicio en Azure API Management del ambiente,
+  apuntando al backend interno y aplicando la política base de plataforma. Requiere azure-login previo.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group de APIM."
+    required: true
+  apim-name:
+    description: "Nombre de la instancia de APIM."
+    required: true
+  api-id:
+    description: "Identificador de la API en APIM (kebab-case, ej. ms-orders-v1)."
+    required: true
+  api-path:
+    description: "Sufijo de URL pública en APIM (ej. orders)."
+    required: true
+  spec-path:
+    description: "Ruta al contrato OpenAPI."
+    required: true
+  service-url:
+    description: "URL del backend (Service interno o gateway de Istio)."
+    required: true
+  version-label:
+    description: "Versión desplegada (se registra en la descripción de la revisión)."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Importar en APIM
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APIM: ${{ inputs.apim-name }}
+        API_ID: ${{ inputs.api-id }}
+        API_PATH: ${{ inputs.api-path }}
+        SPEC: ${{ inputs.spec-path }}
+        URL: ${{ inputs.service-url }}
+        VER: ${{ inputs.version-label }}
+        POLICY: ${{ github.action_path }}/policy.xml
+      run: |
+        set -euo pipefail
+        [[ "$API_ID" =~ ^[a-z0-9-]{3,80}$ ]] || { echo "::error::api-id inválido"; exit 1; }
+        [[ "$API_PATH" =~ ^[a-z0-9/-]{1,80}$ ]] || { echo "::error::api-path inválido"; exit 1; }
+        [[ "$URL" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || { echo "::error::service-url inválida"; exit 1; }
+        [[ -f "$SPEC" ]] || { echo "::error::No existe $SPEC"; exit 1; }
+        az apim api import -g "$RG" --service-name "$APIM" --api-id "$API_ID" --path "$API_PATH" \
+          --specification-format OpenApi --specification-path "$SPEC" --service-url "$URL" \
+          --protocols https --subscription-required true --only-show-errors >/dev/null
+        az rest --method put \
+          --url "$(az apim show -g "$RG" -n "$APIM" --query id -o tsv)/apis/$API_ID/policies/policy?api-version=2022-08-01" \
+          --body "$(jq -n --rawfile v "$POLICY" '{properties:{format:"rawxml", value:$v}}')" --only-show-errors >/dev/null
+        echo "### APIM $APIM: API $API_ID (/$API_PATH) → $URL · $VER" >> "$GITHUB_STEP_SUMMARY"

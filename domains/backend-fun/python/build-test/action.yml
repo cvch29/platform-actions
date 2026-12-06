@@ -1,0 +1,72 @@
+name: backend-fun-python-build-test
+description: >-
+  Entorno aislado (venv), dependencias con hashes cuando el requirements los declara, lint (ruff),
+  pruebas (pytest) con cobertura XML para Sonar y umbral mínimo, y pip-audit.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio de la Function App."
+    required: false
+    default: "."
+  coverage-min:
+    description: "Cobertura mínima en % (0-100)."
+    required: false
+    default: "80"
+  source-package:
+    description: "Paquete/carpeta de código a medir (ej. src)."
+    required: false
+    default: "src"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        MIN: ${{ inputs.coverage-min }}
+        PKG: ${{ inputs.source-package }}
+      run: |
+        set -euo pipefail
+        [[ "$MIN" =~ ^[0-9]{1,3}$ ]] && (( MIN <= 100 )) || { echo "::error::coverage-min fuera de rango"; exit 1; }
+        [[ "$PKG" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "::error::source-package inválido"; exit 1; }
+
+    - name: Dependencias
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        python -m venv .venv
+        .venv/bin/pip install --quiet --disable-pip-version-check -r requirements.txt
+        [[ -f requirements-dev.txt ]] && .venv/bin/pip install --quiet --disable-pip-version-check -r requirements-dev.txt
+        .venv/bin/pip install --quiet --disable-pip-version-check "ruff==0.17.6" "pip-audit==2.10.1" "pytest-cov==7.1.0"
+
+    - name: Lint
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: .venv/bin/ruff check .
+
+    - name: Pruebas + cobertura
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MIN: ${{ inputs.coverage-min }}
+        PKG: ${{ inputs.source-package }}
+      run: |
+        .venv/bin/python -m pytest --cov="$PKG" --cov-report=xml:coverage.xml --cov-report=term --cov-fail-under="$MIN" --junitxml=test-results.xml
+
+    - name: pip-audit (dependencias de runtime)
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: .venv/bin/pip-audit -r requirements.txt --progress-spinner off
+
+    - name: Reportes
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ inputs.working-directory }}/coverage.xml
+          ${{ inputs.working-directory }}/test-results.xml
+        retention-days: 7
+        if-no-files-found: warn

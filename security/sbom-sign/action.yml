@@ -1,0 +1,41 @@
+name: sbom-sign
+description: >-
+  Genera SBOM (SPDX) con Syft, firma la imagen con Cosign keyless (Sigstore/OIDC) y adjunta la SBOM como attestation.
+  Kyverno verifica la firma en admisión. Requiere permissions id-token write y azure-login previo.
+author: DevSecOps
+
+inputs:
+  image-ref:
+    description: "Imagen inmutable a firmar (registry/nombre@sha256:...)."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        REF: ${{ inputs.image-ref }}
+      run: |
+        [[ "$REF" =~ ^[a-z0-9]+\.azurecr\.io/[a-z0-9/-]+@sha256:[a-f0-9]{64}$ ]] || { echo "::error::image-ref debe ser una imagen de ACR por digest"; exit 1; }
+
+    - name: SBOM (Syft)
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      with:
+        image: ${{ inputs.image-ref }}
+        format: spdx-json
+        output-file: sbom.spdx.json
+        upload-artifact-retention: 30
+
+    - name: Instalar Cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+    - name: Firmar y adjuntar SBOM
+      shell: bash
+      env:
+        REF: ${{ inputs.image-ref }}
+      run: |
+        set -euo pipefail
+        cosign sign --yes "$REF"
+        cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
+        echo "Imagen firmada y SBOM atestada: $REF" >> "$GITHUB_STEP_SUMMARY"

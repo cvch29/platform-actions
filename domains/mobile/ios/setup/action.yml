@@ -1,0 +1,46 @@
+name: mobile-ios-setup
+description: >-
+  Xcode fijado, XcodeGen (si el repo define project.yml) y CocoaPods (si hay Podfile). Solo en runners macOS.
+author: DevSecOps
+
+inputs:
+  xcode-version:
+    description: "Versión de Xcode instalada en el runner (ej. 26.1 o latest-stable)."
+    required: false
+    default: "latest-stable"
+  working-directory:
+    description: "Directorio del proyecto iOS (project.yml / *.xcodeproj / Podfile)."
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Validar runner
+      shell: bash
+      env:
+        XV: ${{ inputs.xcode-version }}
+      run: |
+        set -euo pipefail
+        [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::mobile/ios requiere un runner macOS"; exit 1; }
+        [[ "$XV" =~ ^(latest-stable|[0-9]+(\.[0-9]+){0,2})$ ]] || { echo "::error::xcode-version inválida"; exit 1; }
+
+    - name: Xcode
+      uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+      with:
+        xcode-version: ${{ inputs.xcode-version }}
+
+    - name: Generar proyecto (XcodeGen) / Pods
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        if [[ -f project.yml ]]; then
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --quiet
+        fi
+        if [[ -f Podfile ]]; then
+          command -v pod >/dev/null || sudo gem install cocoapods --no-document
+          pod install --deployment
+        fi
+        xcodebuild -version

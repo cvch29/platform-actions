@@ -1,0 +1,60 @@
+name: mobile-distribute-firebase
+description: >-
+  Distribuye un APK/AAB/IPA a grupos de testers con Firebase App Distribution (dev / qa), autenticando por
+  Workload Identity Federation (OIDC, sin llaves). Requiere permissions id-token write.
+author: DevSecOps
+
+inputs:
+  app-id:
+    description: "Firebase App ID (ej. 1:1234567890:android:abc123)."
+    required: true
+  file:
+    description: "Ruta al binario (.apk, .aab o .ipa)."
+    required: true
+  groups:
+    description: "Grupos de testers separados por coma (ej. dev-team o qa-team)."
+    required: true
+  release-notes:
+    description: "Notas de la versión."
+    required: false
+    default: ""
+  workload-identity-provider:
+    description: "Proveedor WIF de GCP (projects/N/locations/global/workloadIdentityPools/P/providers/X)."
+    required: true
+  service-account:
+    description: "Service account de GCP con rol Firebase App Distribution Admin."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        APP: ${{ inputs.app-id }}
+        FILE: ${{ inputs.file }}
+        GROUPS: ${{ inputs.groups }}
+      run: |
+        set -euo pipefail
+        [[ "$APP" =~ ^1:[0-9]+:(android|ios):[a-f0-9]+$ ]] || { echo "::error::app-id inválido"; exit 1; }
+        [[ -f "$FILE" && "$FILE" =~ \.(apk|aab|ipa)$ ]] || { echo "::error::file debe ser .apk, .aab o .ipa existente"; exit 1; }
+        [[ "$GROUPS" =~ ^[a-z0-9,-]+$ ]] || { echo "::error::groups inválido"; exit 1; }
+
+    - name: Auth GCP (OIDC)
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: ${{ inputs.workload-identity-provider }}
+        service_account: ${{ inputs.service-account }}
+
+    - name: App Distribution
+      shell: bash
+      env:
+        APP: ${{ inputs.app-id }}
+        FILE: ${{ inputs.file }}
+        GROUPS: ${{ inputs.groups }}
+        NOTES: ${{ inputs.release-notes }}
+      run: |
+        set -euo pipefail
+        npx --yes "firebase-tools@15.38.1" appdistribution:distribute "$FILE" \
+          --app "$APP" --groups "$GROUPS" --release-notes "${NOTES:-Build ${GITHUB_SHA::7}}"
+        echo "### Firebase App Distribution: $(basename "$FILE") → $GROUPS" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,97 @@
+name: mobile-distribute-app-store
+description: >-
+  App Store Connect vía fastlane / Spaceship con API key (sin usuario/contraseña):
+    testflight -> sube la IPA a TestFlight (grupo interno de QA)
+    submit     -> envía un build ya probado a revisión con lanzamiento por fases (phased release)
+    pause      -> pausa el phased release en producción (rollback móvil)
+author: DevSecOps
+
+inputs:
+  operation:
+    description: "Operación. Valores permitidos: testflight | submit | pause."
+    required: true
+  bundle-id:
+    description: "Bundle identifier."
+    required: true
+  api-key-id:
+    description: "App Store Connect API Key ID (secret)."
+    required: true
+  api-issuer-id:
+    description: "App Store Connect Issuer ID (secret)."
+    required: true
+  api-key-p8-base64:
+    description: "Llave .p8 en base64 (secret)."
+    required: true
+  ipa-path:
+    description: "Ruta a la IPA (solo testflight)."
+    required: false
+    default: ""
+  version-name:
+    description: "Versión de la app (submit / pause)."
+    required: false
+    default: ""
+  build-number:
+    description: "Build a enviar a revisión (submit)."
+    required: false
+    default: ""
+  fastlane-version:
+    description: "Versión de fastlane."
+    required: false
+    default: "2.242.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        OP: ${{ inputs.operation }}
+        BID: ${{ inputs.bundle-id }}
+        IPA: ${{ inputs.ipa-path }}
+        VN: ${{ inputs.version-name }}
+        BN: ${{ inputs.build-number }}
+        FV: ${{ inputs.fastlane-version }}
+      run: |
+        set -euo pipefail
+        [[ "$OP" =~ ^(testflight|submit|pause)$ ]] || { echo "::error::operation inválida"; exit 1; }
+        [[ "$BID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::bundle-id inválido"; exit 1; }
+        [[ "$FV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::fastlane-version inválida"; exit 1; }
+        case "$OP" in
+          testflight) [[ -f "$IPA" ]] || { echo "::error::ipa-path requerido"; exit 1; } ;;
+          submit) [[ "$VN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BN" =~ ^[0-9]+$ ]] || { echo "::error::submit requiere version-name y build-number"; exit 1; } ;;
+          pause)  [[ "$VN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::pause requiere version-name"; exit 1; } ;;
+        esac
+
+    - name: Ruby
+      uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+      with:
+        ruby-version: "3.4"
+
+    - name: App Store Connect
+      shell: bash
+      env:
+        OP: ${{ inputs.operation }}
+        BID: ${{ inputs.bundle-id }}
+        IPA: ${{ inputs.ipa-path }}
+        VN: ${{ inputs.version-name }}
+        BN: ${{ inputs.build-number }}
+        FV: ${{ inputs.fastlane-version }}
+        KEY_ID: ${{ inputs.api-key-id }}
+        ISSUER: ${{ inputs.api-issuer-id }}
+        P8: ${{ inputs.api-key-p8-base64 }}
+        SCRIPT: ${{ github.action_path }}/asc.rb
+        FASTLANE_SKIP_UPDATE_CHECK: "1"
+      run: |
+        set -euo pipefail
+        gem install fastlane -v "$FV" --no-document --silent
+        umask 077
+        KEY_JSON="$RUNNER_TEMP/asc-key.json"
+        jq -n --arg k "$KEY_ID" --arg i "$ISSUER" --arg p "$(echo "$P8" | base64 -d)" \
+          '{key_id:$k, issuer_id:$i, key:$p, in_house:false}' > "$KEY_JSON"
+        if [[ "$OP" == "testflight" ]]; then
+          fastlane run upload_to_testflight api_key_path:"$KEY_JSON" ipa:"$IPA" skip_waiting_for_build_processing:false distribute_external:false
+        else
+          ruby "$SCRIPT" "$OP" "$KEY_JSON" "$BID" "$VN" "${BN:-0}"
+        fi
+        rm -f "$KEY_JSON"
+        echo "### App Store Connect $OP: $BID ${VN} ${BN:+($BN)}" >> "$GITHUB_STEP_SUMMARY"

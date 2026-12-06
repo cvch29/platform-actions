@@ -1,0 +1,59 @@
+name: container-scan
+description: Escaneo de la imagen (SO + librerías + secretos embebidos) con Trivy. Publica SARIF y bloquea por severidad.
+author: DevSecOps
+
+inputs:
+  image-ref:
+    description: "Referencia de imagen a escanear (image@sha256:... o local/image:tag)."
+    required: true
+  severity:
+    description: "Severidades que bloquean. Valores permitidos: CRITICAL | CRITICAL,HIGH | CRITICAL,HIGH,MEDIUM."
+    required: false
+    default: "CRITICAL,HIGH"
+  ignore-unfixed:
+    description: "Ignorar vulnerabilidades sin fix (true | false)."
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        REF: ${{ inputs.image-ref }}
+        SEVERITY: ${{ inputs.severity }}
+        UNFIXED: ${{ inputs.ignore-unfixed }}
+      run: |
+        set -euo pipefail
+        [[ "$REF" =~ ^[a-z0-9./-]+(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$ ]] || { echo "::error::image-ref inválido"; exit 1; }
+        [[ "$SEVERITY" =~ ^(CRITICAL|CRITICAL,HIGH|CRITICAL,HIGH,MEDIUM)$ ]] || { echo "::error::severity inválido"; exit 1; }
+        [[ "$UNFIXED" =~ ^(true|false)$ ]] || { echo "::error::ignore-unfixed debe ser true|false"; exit 1; }
+
+    - name: Trivy image (SARIF)
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image-ref }}
+        scanners: vuln,secret
+        format: sarif
+        output: trivy-image.sarif
+        exit-code: "0"
+
+    - name: Publicar SARIF
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: trivy-image.sarif
+        category: trivy-image
+
+    - name: Gate imagen
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image-ref }}
+        scanners: vuln,secret
+        severity: ${{ inputs.severity }}
+        ignore-unfixed: ${{ inputs.ignore-unfixed }}
+        format: table
+        exit-code: "1"
+        skip-setup-trivy: true

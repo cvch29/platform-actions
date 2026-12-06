@@ -1,0 +1,62 @@
+name: backend-ms-java-dist
+description: >-
+  Empaqueta el binario ya compilado y probado en el runner (target/*.jar) en capas de Spring Boot
+  (dependencies, spring-boot-loader, snapshot-dependencies, application) y lo publica como artifact.
+  El Dockerfile solo copia estas capas: la imagen contiene exactamente el jar que pasó las pruebas.
+author: DevSecOps
+
+inputs:
+  jar-name:
+    description: "Nombre del jar ejecutable en target/ (finalName de Maven, ej. ms-products.jar)."
+    required: true
+  artifact-name:
+    description: "Nombre del artifact a publicar (lo consume el workflow de imagen)."
+    required: false
+    default: "app-dist"
+  working-directory:
+    description: "Directorio del proyecto Maven."
+    required: false
+    default: "."
+
+outputs:
+  artifact-name:
+    description: "Nombre del artifact publicado."
+    value: ${{ inputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        JAR: ${{ inputs.jar-name }}
+        WD: ${{ inputs.working-directory }}
+        ART: ${{ inputs.artifact-name }}
+      run: |
+        set -euo pipefail
+        [[ "$JAR" =~ ^[A-Za-z0-9._-]+\.jar$ ]] || { echo "::error::jar-name inválido"; exit 1; }
+        [[ "$ART" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::artifact-name inválido"; exit 1; }
+        [[ -f "$WD/target/$JAR" ]] || { echo "::error::No existe $WD/target/$JAR (ejecutar maven-verify antes)"; exit 1; }
+
+    - name: Extraer capas
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        JAR: ${{ inputs.jar-name }}
+      run: |
+        set -euo pipefail
+        rm -rf target/extracted
+        java -Djarmode=tools -jar "target/$JAR" extract --layers --launcher --destination target/extracted
+        # Garantiza las 4 capas aunque alguna esté vacía (el Dockerfile copia las 4)
+        mkdir -p target/extracted/{dependencies,spring-boot-loader,snapshot-dependencies,application}
+        sha256sum "target/$JAR" | tee target/extracted/application/.jar.sha256
+        du -sh target/extracted/*
+
+    - name: Publicar artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/target/extracted/
+        include-hidden-files: true
+        retention-days: 3
+        if-no-files-found: error
