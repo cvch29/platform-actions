@@ -38,13 +38,14 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 |---|---|---|---|---|---|---|---|
 | `setup` | Temurin + Maven + Nexus | Node + npm + Nexus | Go + GOPROXY Nexus | Python + pip Nexus | JDK + SDK + Gradle | Xcode + XcodeGen + Pods | Node + `expo prebuild` |
 | `build-test` (`run-tests: false` = solo compilar) | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
-| artefacto | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
+| artefacto (`dist`: `upload: false` cuando la imagen se construye en el mismo job) | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
 
 ## Catálogo
 
 | Dominio | Action | Qué hace |
 |---|---|---|
-| **shared** | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
+| **shared** | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → squad dueño (custom properties o topics) o plataforma; bots de confianza (nunca en prod/rollback) |
+| | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
 | | `release-tag` | Tag rc / final vía API + GitHub Release (con assets para Functions/móvil) |
 | | `gitflow-backmerge` | PR automático `main → develop` tras liberar |
@@ -61,9 +62,9 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
 | | `kobiton-appium` | Sube el binario a Kobiton y corre WebdriverIO en dispositivos reales |
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
-| **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime / rc → final con el mismo digest |
+| **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime con el binario ya construido en el runner / rc → final con el mismo digest |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout Healthy |
-| | `helm-validate` | `values.schema.json` + render + Kyverno CLI |
+| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI |
 | | `release-readiness` | Último rc, no liberado, integrado en la rama, gates en verde |
 | | `port-report` | UPSERT en Port sin bloquear |
 | **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |

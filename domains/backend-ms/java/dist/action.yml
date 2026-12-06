@@ -9,8 +9,12 @@ inputs:
   jar-name:
     description: "Nombre del jar ejecutable en target/ (finalName de Maven, ej. ms-products.jar)."
     required: true
+  upload:
+    description: "Publicar el runtime como artifact (false cuando la imagen se construye en el mismo job)."
+    required: false
+    default: "true"
   artifact-name:
-    description: "Nombre del artifact a publicar (lo consume el workflow de imagen)."
+    description: "Nombre del artifact a publicar (evidencia del runtime probado)."
     required: false
     default: "app-dist"
   working-directory:
@@ -53,6 +57,7 @@ runs:
         du -sh target/extracted/*
 
     - name: Publicar artifact
+      if: inputs.upload == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-name }}

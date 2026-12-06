@@ -1,7 +1,7 @@
 name: container-build
 description: >-
   Construye la imagen SOLO de runtime con Buildx a partir del binario ya compilado y probado en el runner
-  (artifact de domains/backend-ms/<stack>/dist descargado en dist-path: target/extracted en Java, .dist en Node.js/Go). No compila dentro del Dockerfile.
+  (generado por domains/backend-ms/<stack>/dist en dist-path: target/extracted en Java, .dist en Node.js/Go). No compila dentro del Dockerfile.
   En PR la carga localmente para escanearla; en CI la publica en ACR (requiere azure-login previo).
 author: DevSecOps
 
@@ -60,7 +60,7 @@ runs:
         [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
         [[ "$PUSH" =~ ^(true|false)$ ]] || { echo "::error::push debe ser true|false"; exit 1; }
         [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?|(pr|nightly|manual)-[0-9]+)$ ]] || { echo "::error::tag debe ser vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N, pr-N, nightly-N o manual-N"; exit 1; }
-        [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: descargar el artifact de runtime (domains/*/dist) antes del build"; exit 1; }
+        [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: generar el runtime (domains/*/dist) antes del build"; exit 1; }
         if [[ "$PUSH" == "true" ]]; then
           [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry debe ser un login server de ACR"; exit 1; }
           [[ ! "$TAG" =~ ^(pr|nightly|manual)- ]] || { echo "::error::No se publican imágenes de verificación (pr-N, nightly-N, manual-N)"; exit 1; }

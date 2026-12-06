@@ -17,8 +17,12 @@ inputs:
     description: "Versión a embeber (main.version)."
     required: false
     default: "dev"
+  upload:
+    description: "Publicar el runtime como artifact (false cuando la imagen se construye en el mismo job)."
+    required: false
+    default: "true"
   artifact-name:
-    description: "Nombre del artifact (lo consume platform-container)."
+    description: "Nombre del artifact (evidencia del runtime probado)."
     required: false
     default: "app-dist"
 
@@ -48,6 +52,7 @@ runs:
         sha256sum .dist/app | tee .dist/app.sha256
 
     - name: Publicar artifact
+      if: inputs.upload == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-name }}
