@@ -38,7 +38,7 @@ inputs:
   testing-repository:
     description: "Repositorio de pruebas owner/nombre."
     required: false
-    default: "mi-org/platform-testing-automation"
+    default: "cvch29/platform-testing-automation"
   testing-ref:
     description: "Tag inmutable del repo de pruebas."
     required: false

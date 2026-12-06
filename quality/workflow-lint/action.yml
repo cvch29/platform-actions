@@ -7,13 +7,13 @@ author: DevSecOps
 
 inputs:
   internal-owners:
-    description: "Regex de owners cuyas actions/workflows se permiten por tag inmutable (ej. mi-org/platform-)."
+    description: "Regex de owners cuyas actions/workflows se permiten por tag inmutable (ej. cvch29/platform-)."
     required: false
-    default: "^mi-org/platform-(actions|workflows)/"
+    default: "^cvch29/platform-(actions|workflows)/"
   internal-pin-pattern:
-    description: "Patrón zizmor de owners internos que pueden fijarse por tag inmutable (ej. mi-org/*)."
+    description: "Patrón zizmor de owners internos que pueden fijarse por tag inmutable (ej. cvch29/*)."
     required: false
-    default: "mi-org/*"
+    default: "cvch29/*"
   zizmor-min-severity:
     description: "Severidad mínima que bloquea en zizmor. Valores permitidos: low | medium | high."
     required: false

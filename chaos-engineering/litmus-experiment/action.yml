@@ -31,7 +31,7 @@ inputs:
   chaos-repository:
     description: "Repositorio de experimentos owner/nombre."
     required: false
-    default: "mi-org/platform-chaos-engineering"
+    default: "cvch29/platform-chaos-engineering"
   chaos-ref:
     description: "Tag inmutable del repo de experimentos."
     required: false

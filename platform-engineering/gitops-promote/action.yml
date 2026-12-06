@@ -6,7 +6,7 @@ author: DevSecOps
 
 inputs:
   gitops-repository:
-    description: "Repositorio GitOps owner/nombre (ej. mi-org/platform-charts)."
+    description: "Repositorio GitOps owner/nombre (ej. cvch29/platform-charts)."
     required: true
   gitops-token:
     description: "Token de GitHub App con contents write SOLO sobre el repo GitOps."
