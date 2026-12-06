@@ -15,6 +15,7 @@ platform-actions/
 ├── testing-automation/             Karate, k6, Appium en Kobiton
 ├── chaos-engineering/              Litmus
 ├── platform-engineering/           imagen, GitOps, despliegue, contrato Helm, release readiness, Port
+├── self-service/                   autoservicio (platform-selfservice): equipos tribu/squad, repos, acceso, AKS, Functions
 └── domains/
     ├── backend-ms/                 microservicios en AKS (contenedor)
     │   ├── java/                   setup · build-test · dist
@@ -36,7 +37,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | Paso | Java | Node.js | Go | Python (Functions) | Android | iOS | React Native |
 |---|---|---|---|---|---|---|---|
 | `setup` | Temurin + Maven + Nexus | Node + npm + Nexus | Go + GOPROXY Nexus | Python + pip Nexus | JDK + SDK + Gradle | Xcode + XcodeGen + Pods | Node + `expo prebuild` |
-| `build-test` | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
+| `build-test` (`run-tests: false` = solo compilar) | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
 | artefacto | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
 
 ## Catálogo
@@ -52,7 +53,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `commit-lint` | commitlint, merge commits, commits firmados |
 | | `sonar-scan` | SonarQube (`maven` o scanner CLI con propiedades extra) + Quality Gate |
 | | `workflow-lint` | yamllint, actionlint, zizmor, pinning por SHA |
-| **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs · TruffleHog |
+| **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs · gitleaks (CLI fijado por versión + SHA256; commits del PR o historial completo) |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
 | | `dast-scan` | ZAP baseline / API (Fortify cuando esté licenciado) |
 | | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN) |
@@ -65,6 +66,13 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `helm-validate` | `values.schema.json` + render + Kyverno CLI |
 | | `release-readiness` | Último rc, no liberado, integrado en la rama, gates en verde |
 | | `port-report` | UPSERT en Port sin bloquear |
+| **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |
+| | `ownership-resolve` · `service-resolve` | Tribu/squad y sus equipos (inputs o custom properties/topics del repo) · namespace y Rollout desde `platform-charts/envs` |
+| | `github-team-create` · `github-team-members` | Equipo `tribu-<t>` o `squad-<t>-<s>` (hijo) con maintainers · alta/baja de miembros |
+| | `github-repo-create` · `github-repo-protect` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS · rulesets + environments por TBD/GitFlow |
+| | `github-repo-access` · `github-repo-archive` | Acceso de otro equipo (sin admin) · archivado con confirmación y chequeo GitOps |
+| | `aks-restart-workload` · `aks-diagnostics` | Reinicio de Rollout/Deployment esperando Healthy · diagnóstico de solo lectura |
+| | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
 | **domains/mobile/distribute** | `firebase` · `google-play` · `app-store` | App Distribution (WIF) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |

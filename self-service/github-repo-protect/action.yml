@@ -1,0 +1,127 @@
+name: github-repo-protect
+description: >-
+  Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido +
+  CODEOWNERS + commits firmados en main/develop; sin borrado ni force-push en release/hotfix), ruleset de tags v*
+  inmutables y environments dev, qa, release y prod (reviewers y deployment refs según la estrategia de ramas).
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con administration y environments write sobre el repo y members read."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Nombre del repositorio."
+    required: true
+  branching-strategy:
+    description: "Estrategia de ramas. Valores permitidos: tbd | gitflow."
+    required: true
+  required-check:
+    description: "Check de estado requerido para fusionar."
+    required: false
+    default: "PR / PR gate"
+  required-approvals:
+    description: "Aprobaciones mínimas por PR (1-3)."
+    required: false
+    default: "1"
+  release-reviewers-team:
+    description: "Slug del equipo que firma el environment release (sign-off QA)."
+    required: true
+  prod-reviewers-team:
+    description: "Slug del equipo que aprueba el environment prod."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        CHECK: ${{ inputs.required-check }}
+        APPROVALS: ${{ inputs.required-approvals }}
+        REL: ${{ inputs.release-reviewers-team }}
+        PROD: ${{ inputs.prod-reviewers-team }}
+      run: |
+        set -euo pipefail
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
+        [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow"; exit 1; }
+        [[ "$CHECK" =~ ^[A-Za-z0-9\ ./_()-]{1,100}$ ]] || { echo "::error::required-check inválido"; exit 1; }
+        [[ "$APPROVALS" =~ ^[1-3]$ ]] || { echo "::error::required-approvals entre 1 y 3"; exit 1; }
+        for t in "$REL" "$PROD"; do [[ "$t" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::slug de equipo inválido: $t"; exit 1; }; done
+
+    - name: Rulesets
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        CHECK: ${{ inputs.required-check }}
+        APPROVALS: ${{ inputs.required-approvals }}
+      run: |
+        set -euo pipefail
+        upsert() { # $1 nombre, stdin = JSON del ruleset
+          local body id; body=$(cat)
+          id=$(gh api "repos/$ORG/$REPO/rulesets" --jq ".[] | select(.name == \"$1\") | .id" | head -1)
+          if [[ -n "$id" ]]; then gh api --method PUT "repos/$ORG/$REPO/rulesets/$id" --input - --silent <<<"$body"
+          else gh api --method POST "repos/$ORG/$REPO/rulesets" --input - --silent <<<"$body"; fi
+          echo "- ruleset \`$1\`" >> "$GITHUB_STEP_SUMMARY"
+        }
+        echo "### Gobierno de \`$REPO\` ($BRANCHING)" >> "$GITHUB_STEP_SUMMARY"
+        # strict: el PR debe estar al día con la rama base; dev/release no vuelven a probar lo que se fusiona
+        MAIN='["~DEFAULT_BRANCH"]'; [[ "$BRANCHING" == "tbd" ]] || MAIN='["~DEFAULT_BRANCH", "refs/heads/develop"]'
+        jq -n --argjson inc "$MAIN" --arg check "$CHECK" --argjson n "$APPROVALS" '{
+          name: "platform-integration", target: "branch", enforcement: "active",
+          conditions: {ref_name: {include: $inc, exclude: []}},
+          rules: [
+            {type: "deletion"}, {type: "non_fast_forward"}, {type: "required_signatures"},
+            {type: "pull_request", parameters: {required_approving_review_count: $n, require_code_owner_review: true,
+              dismiss_stale_reviews_on_push: true, require_last_push_approval: true, required_review_thread_resolution: true}},
+            {type: "required_status_checks", parameters: {strict_required_status_checks_policy: true,
+              required_status_checks: [{context: $check}]}}
+          ]}' | upsert platform-integration
+        jq -n '{name: "platform-release-branches", target: "branch", enforcement: "active",
+          conditions: {ref_name: {include: ["refs/heads/release/**", "refs/heads/hotfix/**"], exclude: []}},
+          rules: [{type: "deletion"}, {type: "non_fast_forward"}, {type: "required_signatures"}]}' | upsert platform-release-branches
+        jq -n '{name: "platform-tags", target: "tag", enforcement: "active",
+          conditions: {ref_name: {include: ["refs/tags/v*"], exclude: []}},
+          rules: [{type: "deletion"}, {type: "update"}]}' | upsert platform-tags
+
+    - name: Environments
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        REL: ${{ inputs.release-reviewers-team }}
+        PROD: ${{ inputs.prod-reviewers-team }}
+      run: |
+        set -euo pipefail
+        team_id() { gh api "orgs/$ORG/teams/$1" --jq '.id' 2>/dev/null || { echo "::error::No existe el equipo $1" >&2; exit 1; }; }
+        REL_ID=$(team_id "$REL"); PROD_ID=$(team_id "$PROD")
+        env_put() { # $1 nombre, $2 reviewers JSON, $3 refs (rama:patrón tag:patrón ...) vacío = sin restricción
+          local custom=false; [[ -z "$3" ]] || custom=true
+          jq -n --argjson r "$2" --argjson c "$custom" '{wait_timer: 0, prevent_self_review: ($r | length > 0), reviewers: $r,
+            deployment_branch_policy: (if $c then {protected_branches: false, custom_branch_policies: true} else null end)}' \
+            | gh api --method PUT "repos/$ORG/$REPO/environments/$1" --input - --silent
+          local existing; existing=$(gh api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"' 2>/dev/null) || existing=""
+          for ref in $3; do
+            grep -qxF "$ref" <<<"$existing" && continue
+            jq -n --arg t "${ref%%:*}" --arg n "${ref#*:}" '{type: $t, name: $n}' \
+              | gh api --method POST "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --input - --silent
+          done
+          echo "- environment \`$1\` ${3:+(refs: $3)}" >> "$GITHUB_STEP_SUMMARY"
+        }
+        if [[ "$BRANCHING" == "tbd" ]]; then DEV_REFS="branch:main"; PROD_REFS="branch:main branch:release/* tag:v*"
+        else DEV_REFS="branch:develop"; PROD_REFS="branch:main branch:release/* branch:hotfix/* tag:v*"; fi
+        env_put dev '[]' "$DEV_REFS"
+        env_put qa '[]' "branch:main branch:develop branch:release/* branch:hotfix/* tag:v*"
+        env_put release "$(jq -n --argjson i "$REL_ID" '[{type: "Team", id: $i}]')" "branch:release/* branch:hotfix/* tag:v*"
+        env_put prod "$(jq -n --argjson i "$PROD_ID" '[{type: "Team", id: $i}]')" "$PROD_REFS"

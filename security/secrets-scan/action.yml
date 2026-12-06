@@ -1,12 +1,15 @@
 name: secrets-scan
-description: Detección de secretos en el diff/historial con TruffleHog (complementa GHAS Secret Scanning + Push Protection).
+description: >-
+  Detección de secretos con gitleaks (CLI fijado por versión y SHA256; complementa GHAS Secret Scanning + Push Protection).
+  pull_request: solo los commits del PR · push: commits del push · schedule / workflow_dispatch: historial completo.
+  Usa .gitleaks.toml / .gitleaksignore del repo si existen (CODEOWNERS de DevSecOps). Hallazgos redactados.
 author: DevSecOps
 
 inputs:
-  only-verified:
-    description: "Reportar solo secretos verificados (true) o verificados y desconocidos (false)."
+  scan-mode:
+    description: "Alcance. Valores permitidos: auto (según evento) | diff | full."
     required: false
-    default: "false"
+    default: "auto"
 
 runs:
   using: composite
@@ -14,23 +17,60 @@ runs:
     - name: Validar inputs
       shell: bash
       env:
-        ONLY_VERIFIED: ${{ inputs.only-verified }}
-      run: '[[ "$ONLY_VERIFIED" =~ ^(true|false)$ ]] || { echo "::error::only-verified debe ser true|false"; exit 1; }'
+        MODE: ${{ inputs.scan-mode }}
+      run: |
+        set -euo pipefail
+        [[ "$MODE" =~ ^(auto|diff|full)$ ]] || { echo "::error::scan-mode debe ser auto|diff|full"; exit 1; }
+        git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "::error::Requiere checkout previo (fetch-depth: 0)"; exit 1; }
+        [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0"; exit 1; }
 
-    - name: Resolver flags
-      id: flags
+    - name: Instalar gitleaks (versión y checksum fijados)
+      id: install
       shell: bash
       env:
-        ONLY_VERIFIED: ${{ inputs.only-verified }}
+        VERSION: "8.30.1"
+        SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" # gitleaks_8.30.1_linux_x64.tar.gz
       run: |
-        if [[ "$ONLY_VERIFIED" == "true" ]]; then
-          echo "args=--results=verified --fail" >> "$GITHUB_OUTPUT"
-        else
-          echo "args=--results=verified,unknown --fail" >> "$GITHUB_OUTPUT"
-        fi
+        set -euo pipefail
+        [[ "$RUNNER_OS" == "Linux" && "$RUNNER_ARCH" == "X64" ]] || { echo "::error::secrets-scan requiere runner Linux x64"; exit 1; }
+        DIR="$RUNNER_TEMP/gitleaks"; mkdir -p "$DIR"
+        PKG="gitleaks_${VERSION}_linux_x64.tar.gz"
+        curl -sSfL --retry 3 -o "$DIR/$PKG" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${PKG}"
+        echo "$SHA256  $DIR/$PKG" | sha256sum -c --quiet - || { echo "::error::Checksum de gitleaks no coincide"; exit 1; }
+        tar -xzf "$DIR/$PKG" -C "$DIR" gitleaks
+        echo "bin=$DIR/gitleaks" >> "$GITHUB_OUTPUT"
 
-    # Requiere checkout con fetch-depth: 0. La action calcula base/head en push y pull_request.
-    - name: TruffleHog
-      uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
-      with:
-        extra_args: ${{ steps.flags.outputs.args }}
+    - name: gitleaks
+      shell: bash
+      env:
+        BIN: ${{ steps.install.outputs.bin }}
+        MODE: ${{ inputs.scan-mode }}
+        EVENT: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+        SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        RANGE=""
+        if [[ "$MODE" != "full" ]]; then
+          if [[ "$EVENT" == "pull_request" && -n "$PR_BASE" ]]; then RANGE="$PR_BASE..$PR_HEAD"
+          elif [[ "$EVENT" == "push" && -n "$PUSH_BEFORE" && ! "$PUSH_BEFORE" =~ ^0+$ ]]; then RANGE="$PUSH_BEFORE..$SHA"
+          elif [[ "$MODE" == "diff" ]]; then echo "::error::scan-mode diff sin rango de commits para el evento $EVENT"; exit 1; fi
+        fi
+        ARGS=(git . --redact --no-banner --exit-code 1 --report-format json --report-path "$RUNNER_TEMP/gitleaks.json")
+        [[ -z "$RANGE" ]] || ARGS+=(--log-opts "$RANGE")
+        echo "Alcance: ${RANGE:-historial completo}"
+        RC=0; "$BIN" "${ARGS[@]}" || RC=$?
+        N=$(jq 'length' "$RUNNER_TEMP/gitleaks.json" 2>/dev/null || echo 0)
+        {
+          echo "### gitleaks · ${RANGE:-historial completo} · $N hallazgo(s)"
+          if (( N > 0 )); then
+            echo "| Regla | Archivo | Línea | Commit |"; echo "|---|---|---|---|"
+            jq -r '.[] | "| \(.RuleID) | `\(.File)` | \(.StartLine) | \(.Commit[0:7]) |"' "$RUNNER_TEMP/gitleaks.json" | head -50
+            echo
+            echo "Rotar el secreto (aunque se borre del código sigue en el historial). Falso positivo: agregar su fingerprint a \`.gitleaksignore\` vía PR aprobado por DevSecOps."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        rm -f "$RUNNER_TEMP/gitleaks.json"
+        (( RC == 0 )) || { (( N > 0 )) && echo "::error::gitleaks detectó $N secreto(s) (ver resumen del job)" || echo "::error::gitleaks terminó con código $RC"; exit 1; }

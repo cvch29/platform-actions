@@ -1,0 +1,68 @@
+name: functionapp-restart
+description: >-
+  Reinicia una Azure Function App (o uno de sus slots) sin redeploy y verifica que vuelva a estado Running y, si se
+  indica, que responda el health check. Ejecutar después de azure-login.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group de la Function App."
+    required: true
+  app-name:
+    description: "Nombre de la Function App (func-<servicio>-<ambiente>)."
+    required: true
+  slot:
+    description: "Slot a reiniciar. Vacío = producción del app."
+    required: false
+    default: ""
+  health-path:
+    description: "Ruta del health check (ej. /api/health). Vacío = no verificar HTTP."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.app-name }}
+        SLOT: ${{ inputs.slot }}
+        HEALTH: ${{ inputs.health-path }}
+      run: |
+        set -euo pipefail
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$APP" =~ ^func-[a-z0-9-]{2,50}-(dev|qa|prod)$ ]] || { echo "::error::app-name debe ser func-<servicio>-<ambiente>"; exit 1; }
+        [[ -z "$SLOT" || "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }
+        [[ -z "$HEALTH" || "$HEALTH" =~ ^/[A-Za-z0-9/_-]*$ ]] || { echo "::error::health-path inválido"; exit 1; }
+
+    - name: Reiniciar y verificar
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.app-name }}
+        SLOT: ${{ inputs.slot }}
+        HEALTH: ${{ inputs.health-path }}
+      run: |
+        set -euo pipefail
+        SLOT_ARGS=(); [[ -z "$SLOT" ]] || SLOT_ARGS=(--slot "$SLOT")
+        az functionapp show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query name -o tsv --only-show-errors >/dev/null \
+          || { echo "::error::No existe $APP${SLOT:+/$SLOT} en $RG"; exit 1; }
+        az functionapp restart -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --only-show-errors
+        for i in $(seq 1 30); do
+          STATE=$(az functionapp show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query state -o tsv --only-show-errors)
+          [[ "$STATE" == "Running" ]] && break
+          (( i < 30 )) || { echo "::error::$APP no volvió a Running (estado $STATE)"; exit 1; }
+          sleep 10
+        done
+        if [[ -n "$HEALTH" ]]; then
+          HOST=$(az functionapp show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query defaultHostName -o tsv --only-show-errors)
+          for i in $(seq 1 18); do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$HOST$HEALTH" || true)
+            [[ "$CODE" == "200" ]] && break
+            (( i < 18 )) || { echo "::error::Health check $HEALTH respondió $CODE"; exit 1; }
+            sleep 10
+          done
+        fi
+        echo "### \`$APP${SLOT:+/$SLOT}\` reiniciada · estado Running${HEALTH:+ · health 200}" >> "$GITHUB_STEP_SUMMARY"

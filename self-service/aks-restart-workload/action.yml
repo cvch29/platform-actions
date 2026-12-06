@@ -1,0 +1,99 @@
+name: aks-restart-workload
+description: >-
+  Reinicia los pods de un workload en AKS sin cambiar la versión: Rollout de Argo Rollouts (spec.restartAt, igual que
+  "kubectl argo rollouts restart" / la acción Restart de Argo CD) o Deployment (rollout restart). Rechaza el reinicio si
+  hay un despliegue en curso y espera a que el workload vuelva a estar sano. Ejecutar después de aks-connect.
+author: DevSecOps
+
+inputs:
+  namespace:
+    description: "Namespace del workload."
+    required: true
+  name:
+    description: "Nombre del Rollout o Deployment."
+    required: true
+  kind:
+    description: "Tipo de workload. Valores permitidos: rollout | deployment."
+    required: false
+    default: "rollout"
+  timeout-seconds:
+    description: "Tiempo máximo de espera hasta quedar sano (60-1800)."
+    required: false
+    default: "600"
+
+outputs:
+  restarted-at:
+    description: "Marca de tiempo UTC del reinicio."
+    value: ${{ steps.restart.outputs.at }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        NAME: ${{ inputs.name }}
+        KIND: ${{ inputs.kind }}
+        TIMEOUT: ${{ inputs.timeout-seconds }}
+      run: |
+        set -euo pipefail
+        DNS='^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        [[ "$NS" =~ $DNS && ${#NS} -le 63 ]] || { echo "::error::namespace inválido"; exit 1; }
+        [[ "$NS" =~ ^(kube-.*|default|argocd|argo-rollouts|istio-system|kyverno|litmus|monitoring)$ ]] && { echo "::error::El namespace $NS es de plataforma"; exit 1; }
+        [[ "$NAME" =~ $DNS && ${#NAME} -le 63 ]] || { echo "::error::name inválido"; exit 1; }
+        [[ "$KIND" =~ ^(rollout|deployment)$ ]] || { echo "::error::kind debe ser rollout|deployment"; exit 1; }
+        [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::timeout-seconds entre 60 y 1800"; exit 1; }
+
+    - name: Reiniciar
+      id: restart
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        NAME: ${{ inputs.name }}
+        KIND: ${{ inputs.kind }}
+      run: |
+        set -euo pipefail
+        kubectl -n "$NS" get "$KIND" "$NAME" >/dev/null 2>&1 || { echo "::error::No existe $KIND/$NAME en $NS"; exit 1; }
+        AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+        echo "Pods antes del reinicio:"; kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$NAME" -o wide || true
+        if [[ "$KIND" == "rollout" ]]; then
+          PHASE=$(kubectl -n "$NS" get rollout "$NAME" -o jsonpath='{.status.phase}')
+          [[ "$PHASE" == "Healthy" ]] || { echo "::error::Rollout en fase $PHASE: hay un despliegue en curso o degradado; reiniciar ahora interfiere con el canary"; exit 1; }
+          kubectl -n "$NS" patch rollout "$NAME" --type merge -p "{\"spec\":{\"restartAt\":\"$AT\"}}"
+        else
+          kubectl -n "$NS" rollout status "deployment/$NAME" --timeout=10s >/dev/null || { echo "::error::Deployment con un rollout en curso"; exit 1; }
+          kubectl -n "$NS" rollout restart "deployment/$NAME"
+        fi
+        echo "at=$AT" >> "$GITHUB_OUTPUT"
+
+    - name: Esperar estado sano
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        NAME: ${{ inputs.name }}
+        KIND: ${{ inputs.kind }}
+        TIMEOUT: ${{ inputs.timeout-seconds }}
+        AT: ${{ steps.restart.outputs.at }}
+      run: |
+        set -euo pipefail
+        if [[ "$KIND" == "deployment" ]]; then
+          kubectl -n "$NS" rollout status "deployment/$NAME" --timeout="${TIMEOUT}s"
+        else
+          deadline=$(( $(date +%s) + TIMEOUT ))
+          while :; do
+            read -r PHASE RESTARTED READY REPLICAS <<<"$(kubectl -n "$NS" get rollout "$NAME" \
+              -o jsonpath='{.status.phase} {.status.restartedAt} {.status.readyReplicas} {.spec.replicas}' 2>/dev/null) " || true
+            echo "$(date +%T) phase=$PHASE restartedAt=${RESTARTED:-—} ready=${READY:-0}/${REPLICAS:-?}"
+            if [[ "$RESTARTED" == "$AT" && "$PHASE" == "Healthy" && "${READY:-0}" == "${REPLICAS:-x}" ]]; then break; fi
+            if (( $(date +%s) >= deadline )); then
+              echo "::error::Timeout esperando el reinicio de $NAME"
+              kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$NAME" -o wide || true
+              kubectl -n "$NS" get events --sort-by=.lastTimestamp | tail -20 || true
+              exit 1
+            fi
+            sleep 10
+          done
+        fi
+        echo "Pods después del reinicio:"; kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$NAME" -o wide
+        echo "### Reinicio de \`$KIND/$NAME\` en \`$NS\` completado ($AT)" >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,5 @@
 name: backend-ms-java-build-test
-description: Compila, ejecuta pruebas unitarias y genera cobertura JaCoCo (el umbral lo define el pom con jacoco:check).
+description: Compila, ejecuta pruebas unitarias y genera cobertura JaCoCo (el umbral lo define el pom con jacoco:check). Con run-tests false solo empaqueta.
 author: DevSecOps
 
 inputs:
@@ -13,6 +13,10 @@ inputs:
     default: "verify"
   upload-reports:
     description: "Subir reportes de Surefire y JaCoCo como artifact (true | false)."
+    required: false
+    default: "true"
+  run-tests:
+    description: "Ejecutar pruebas y cobertura (true) o solo compilar/empaquetar (false: dev/release, ya verificado en el PR)."
     required: false
     default: "true"
 
@@ -33,10 +37,12 @@ runs:
         GOALS: ${{ inputs.maven-goals }}
         WD: ${{ inputs.working-directory }}
         UPLOAD: ${{ inputs.upload-reports }}
+        RUN_TESTS: ${{ inputs.run-tests }}
       run: |
         set -euo pipefail
         [[ "$GOALS" =~ ^(verify|package|install)$ ]] || { echo "::error::maven-goals inválido"; exit 1; }
         [[ "$UPLOAD" =~ ^(true|false)$ ]] || { echo "::error::upload-reports debe ser true|false"; exit 1; }
+        [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
         [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; }
 
     - name: Build y pruebas unitarias
@@ -44,7 +50,11 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         GOALS: ${{ inputs.maven-goals }}
-      run: mvn -B -ntp -Dstyle.color=always clean "$GOALS"
+        RUN_TESTS: ${{ inputs.run-tests }}
+      run: |
+        set -euo pipefail
+        SKIP=(); [[ "$RUN_TESTS" == "true" ]] || SKIP=(-DskipTests -Djacoco.skip=true)
+        mvn -B -ntp -Dstyle.color=always "${SKIP[@]}" clean "$GOALS"
 
     - name: Metadatos del proyecto
       id: meta
@@ -56,7 +66,7 @@ runs:
         echo "artifact-id=$(mvn -B -q -ntp help:evaluate -Dexpression=project.artifactId -DforceStdout)" >> "$GITHUB_OUTPUT"
 
     - name: Subir reportes
-      if: always() && inputs.upload-reports == 'true'
+      if: always() && inputs.upload-reports == 'true' && inputs.run-tests == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}

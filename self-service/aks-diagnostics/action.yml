@@ -1,0 +1,91 @@
+name: aks-diagnostics
+description: >-
+  Diagnóstico de solo lectura de un servicio en AKS: estado del Rollout/Deployment, pods (reinicios y último motivo de
+  terminación), consumo (metrics-server), HPA y eventos recientes del namespace. Opcionalmente las últimas líneas de log
+  (solo dev/qa). No ejecuta describe ni lee ConfigMaps/Secrets para no exponer configuración. Ejecutar después de aks-connect.
+author: DevSecOps
+
+inputs:
+  namespace:
+    description: "Namespace del servicio."
+    required: true
+  name:
+    description: "Nombre del servicio (label app.kubernetes.io/name y nombre del Rollout/Deployment)."
+    required: true
+  environment:
+    description: "Ambiente. Valores permitidos: dev | qa | prod (en prod no se recolectan logs)."
+    required: true
+  include-logs:
+    description: "Incluir logs de los pods (true | false). Ignorado en prod."
+    required: false
+    default: "false"
+  tail-lines:
+    description: "Líneas de log por contenedor (10-500)."
+    required: false
+    default: "200"
+  output-dir:
+    description: "Directorio (relativo al workspace) donde dejar el reporte."
+    required: false
+    default: "diagnostics"
+
+outputs:
+  report-dir:
+    description: "Directorio con el reporte generado."
+    value: ${{ steps.collect.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        NAME: ${{ inputs.name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        LOGS: ${{ inputs.include-logs }}
+        TAIL: ${{ inputs.tail-lines }}
+        OUT: ${{ inputs.output-dir }}
+      run: |
+        set -euo pipefail
+        DNS='^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        [[ "$NS" =~ $DNS && "$NAME" =~ $DNS ]] || { echo "::error::namespace/name inválidos"; exit 1; }
+        [[ "$NS" =~ ^(kube-.*|default|argocd|argo-rollouts|istio-system|kyverno|litmus|monitoring)$ ]] && { echo "::error::El namespace $NS es de plataforma"; exit 1; }
+        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
+        [[ "$LOGS" =~ ^(true|false)$ ]] || { echo "::error::include-logs debe ser true|false"; exit 1; }
+        [[ "$TAIL" =~ ^[0-9]+$ ]] && (( TAIL >= 10 && TAIL <= 500 )) || { echo "::error::tail-lines entre 10 y 500"; exit 1; }
+        [[ "$OUT" =~ ^[A-Za-z0-9_-]{1,50}$ ]] || { echo "::error::output-dir inválido"; exit 1; }
+
+    - name: Recolectar
+      id: collect
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        NAME: ${{ inputs.name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        LOGS: ${{ inputs.include-logs }}
+        TAIL: ${{ inputs.tail-lines }}
+        OUT: ${{ inputs.output-dir }}
+      run: |
+        set -uo pipefail
+        mkdir -p "$OUT"; SEL="app.kubernetes.io/name=$NAME"
+        k() { kubectl -n "$NS" "$@" 2>&1; }
+        {
+          echo "== Workload"; k get rollout "$NAME" -o wide || k get deployment "$NAME" -o wide
+          echo; echo "== Pods"; k get pods -l "$SEL" -o wide
+          echo; echo "== Reinicios y última terminación"
+          k get pods -l "$SEL" -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.phase}{"\t"}{range .status.containerStatuses[*]}{.name}: restarts={.restartCount} ready={.ready} last={.lastState.terminated.reason}({.lastState.terminated.exitCode}) {end}{"\n"}{end}'
+          echo; echo "== Consumo"; k top pods -l "$SEL" --containers || echo "(metrics-server no disponible)"
+          echo; echo "== HPA"; k get hpa -l "$SEL" || true
+          echo; echo "== Eventos recientes (namespace)"; k get events --sort-by=.lastTimestamp | tail -40
+        } > "$OUT/status.txt"
+        if [[ "$LOGS" == "true" && "$ENVIRONMENT" != "prod" ]]; then
+          mkdir -p "$OUT/logs"
+          for p in $(kubectl -n "$NS" get pods -l "$SEL" -o jsonpath='{.items[*].metadata.name}'); do
+            k logs "$p" --all-containers --tail="$TAIL" --timestamps > "$OUT/logs/$p.log"
+            k logs "$p" --all-containers --tail="$TAIL" --timestamps --previous > "$OUT/logs/$p.previous.log" || true
+          done
+        elif [[ "$LOGS" == "true" ]]; then
+          echo "::warning::Logs de prod no se recolectan por autoservicio: usar el observability stack (Grafana/Log Analytics)"
+        fi
+        { echo "### Diagnóstico \`$NAME\` · $ENVIRONMENT/$NS"; echo '```'; head -c 60000 "$OUT/status.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        echo "dir=$OUT" >> "$GITHUB_OUTPUT"

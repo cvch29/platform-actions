@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           # transversales: <dominio>/<action> · stacks: domains/<área>/[<stack>/]<action>
-          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering)/[a-z0-9-]+|domains/(backend-ms/(java|nodejs|golang)|backend-fun/(python|azure-functions)|backend-api|mobile/(android|ios|react-native|distribute))/[a-z0-9-]+)/action\.yml$'
+          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|self-service)/[a-z0-9-]+|domains/(backend-ms/(java|nodejs|golang)|backend-fun/(python|azure-functions)|backend-api|mobile/(android|ios|react-native|distribute))/[a-z0-9-]+)/action\.yml$'
           BAD=$(find . -name 'action.y*ml' -not -path './.github/*' | sed 's#^\./##' | grep -vE "$DOMAINS" || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions fuera de un dominio válido:"; echo "$BAD"; exit 1; }
       - name: yamllint

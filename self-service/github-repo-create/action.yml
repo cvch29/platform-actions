@@ -1,0 +1,195 @@
+name: github-repo-create
+description: >-
+  Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su tribu/squad:
+  custom properties tribu, squad, family, stack, branching; topics para Port; permisos de equipos (squad maintain,
+  tribu read, plataforma admin); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
+  y CODEOWNERS generado. Reejecutable: si el repo ya existe y pertenece al mismo squad, reconcilia la configuración.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con administration, contents, members read y repository custom properties write."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Nombre final del repositorio (kebab-case, 3-50)."
+    required: true
+  description:
+    description: "Descripción del repositorio (10-200 caracteres)."
+    required: true
+  visibility:
+    description: "Visibilidad. Valores permitidos: internal | private."
+    required: false
+    default: "internal"
+  template-repository:
+    description: "Template owner/nombre del golden path. Vacío = repositorio vacío con README."
+    required: false
+    default: ""
+  tribu:
+    description: "Tribu dueña."
+    required: true
+  squad:
+    description: "Squad dueño."
+    required: true
+  family:
+    description: "Familia. Valores permitidos: backend-ms | backend-fun | mobile | library | infra."
+    required: true
+  stack:
+    description: "Stack. Valores permitidos: java | nodejs | golang | python | android | ios | react-native | terraform | none."
+    required: true
+  branching-strategy:
+    description: "Estrategia de ramas. Valores permitidos: tbd | gitflow."
+    required: true
+  admin-team:
+    description: "Slug del equipo de plataforma (admin del repo y dueño de .github/ en CODEOWNERS)."
+    required: true
+
+outputs:
+  url:
+    description: "URL del repositorio."
+    value: ${{ steps.create.outputs.url }}
+  created:
+    description: "true si el repositorio se creó en esta ejecución."
+    value: ${{ steps.create.outputs.created }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        DESC: ${{ inputs.description }}
+        VIS: ${{ inputs.visibility }}
+        TPL: ${{ inputs.template-repository }}
+        TRIBU: ${{ inputs.tribu }}
+        SQUAD: ${{ inputs.squad }}
+        FAMILY: ${{ inputs.family }}
+        STACK: ${{ inputs.stack }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        ADMIN: ${{ inputs.admin-team }}
+      run: |
+        set -euo pipefail
+        NAME='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$REPO" =~ ^[a-z][a-z0-9-]{1,48}[a-z0-9]$ ]] || { echo "::error::repository inválido (kebab-case, 3-50)"; exit 1; }
+        [[ "$REPO" != platform-* ]] || { echo "::error::El prefijo platform- está reservado a DevSecOps"; exit 1; }
+        (( ${#DESC} >= 10 && ${#DESC} <= 200 )) && [[ "$DESC" =~ ^[[:print:]]+$ ]] || { echo "::error::description: 10-200 caracteres imprimibles"; exit 1; }
+        [[ "$VIS" =~ ^(internal|private)$ ]] || { echo "::error::visibility debe ser internal|private"; exit 1; }
+        [[ -z "$TPL" || "$TPL" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::template-repository inválido"; exit 1; }
+        [[ "$TRIBU" =~ $NAME && "$SQUAD" =~ $NAME ]] || { echo "::error::tribu/squad inválidos"; exit 1; }
+        [[ "$FAMILY" =~ ^(backend-ms|backend-fun|mobile|library|infra)$ ]] || { echo "::error::family inválida"; exit 1; }
+        [[ "$STACK" =~ ^(java|nodejs|golang|python|android|ios|react-native|terraform|none)$ ]] || { echo "::error::stack inválido"; exit 1; }
+        [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow"; exit 1; }
+        [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
+
+    - name: Crear repositorio
+      id: create
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        DESC: ${{ inputs.description }}
+        VIS: ${{ inputs.visibility }}
+        TPL: ${{ inputs.template-repository }}
+        SQUAD: ${{ inputs.squad }}
+      run: |
+        set -euo pipefail
+        CREATED=false
+        if gh api "repos/$ORG/$REPO" --silent 2>/dev/null; then
+          OWNER_SQUAD=$(gh api "repos/$ORG/$REPO/properties/values" --jq '.[] | select(.property_name == "squad") | .value // empty' 2>/dev/null) || OWNER_SQUAD=""
+          [[ "$OWNER_SQUAD" == "$SQUAD" ]] || { echo "::error::$ORG/$REPO ya existe y no pertenece al squad $SQUAD"; exit 1; }
+          echo "::notice::$REPO ya existe y es del squad $SQUAD: se reconcilia la configuración"
+        elif [[ -n "$TPL" ]]; then
+          IS_TPL=$(gh api "repos/$TPL" --jq '.is_template' 2>/dev/null) || IS_TPL=false
+          [[ "$IS_TPL" == "true" ]] || { echo "::error::$TPL no existe o no está marcado como template"; exit 1; }
+          jq -n --arg o "$ORG" --arg n "$REPO" --arg d "$DESC" '{owner: $o, name: $n, description: $d, private: true, include_all_branches: false}' \
+            | gh api --method POST "repos/$TPL/generate" --input - --silent
+          CREATED=true
+          # La generación desde template es asíncrona: esperar a que exista la rama por defecto
+          for _ in $(seq 1 30); do
+            BR=$(gh api "repos/$ORG/$REPO" --jq '.default_branch' 2>/dev/null) || BR=""
+            [[ -n "$BR" ]] && gh api "repos/$ORG/$REPO/branches/$BR" --silent 2>/dev/null && break
+            sleep 2
+          done
+        else
+          jq -n --arg n "$REPO" --arg d "$DESC" --arg v "$VIS" '{name: $n, description: $d, visibility: $v, auto_init: true}' \
+            | gh api --method POST "orgs/$ORG/repos" --input - --silent
+          CREATED=true
+        fi
+        echo "url=https://github.com/$ORG/$REPO" >> "$GITHUB_OUTPUT"
+        echo "created=$CREATED" >> "$GITHUB_OUTPUT"
+
+    - name: Ajustes, propiedad y equipos
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        VIS: ${{ inputs.visibility }}
+        TRIBU: ${{ inputs.tribu }}
+        SQUAD: ${{ inputs.squad }}
+        FAMILY: ${{ inputs.family }}
+        STACK: ${{ inputs.stack }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        ADMIN: ${{ inputs.admin-team }}
+      run: |
+        set -euo pipefail
+        # Merge: solo squash con el título del PR (convención tipo(scope): asunto [TICKET]); ramas se borran al fusionar
+        jq -n --arg v "$VIS" '{visibility: $v, has_wiki: false, has_projects: false, allow_merge_commit: false, allow_rebase_merge: false,
+          allow_squash_merge: true, squash_merge_commit_title: "PR_TITLE", squash_merge_commit_message: "PR_BODY",
+          delete_branch_on_merge: true, allow_auto_merge: false, web_commit_signoff_required: true}' \
+          | gh api --method PATCH "repos/$ORG/$REPO" --input - --silent
+        jq -n '{security_and_analysis: {secret_scanning: {status: "enabled"}, secret_scanning_push_protection: {status: "enabled"}}}' \
+          | gh api --method PATCH "repos/$ORG/$REPO" --input - --silent 2>/dev/null \
+          || echo "::warning::No se pudo activar secret scanning / push protection (¿licencia GHAS?)"
+        gh api --method PUT "repos/$ORG/$REPO/vulnerability-alerts" --silent || echo "::warning::No se pudieron activar las alertas de Dependabot"
+        # Propiedad: custom properties (gobierno, rulesets de org) + topics (integración GitHub de Port)
+        jq -n --arg t "$TRIBU" --arg s "$SQUAD" --arg f "$FAMILY" --arg k "$STACK" --arg b "$BRANCHING" \
+          '{properties: [{property_name: "tribu", value: $t}, {property_name: "squad", value: $s}, {property_name: "family", value: $f},
+                         {property_name: "stack", value: $k}, {property_name: "branching", value: $b}]}' \
+          | gh api --method PATCH "repos/$ORG/$REPO/properties/values" --input - --silent \
+          || { echo "::error::No se pudieron fijar las custom properties (definirlas en la organización: tribu, squad, family, stack, branching)"; exit 1; }
+        jq -n --arg t "$TRIBU" --arg s "$SQUAD" --arg f "$FAMILY" --arg k "$STACK" --arg b "$BRANCHING" \
+          '{names: ["tribu-\($t)", "squad-\($s)", "family-\($f)", "stack-\($k)", "branching-\($b)"]}' \
+          | gh api --method PUT "repos/$ORG/$REPO/topics" --input - --silent
+        # Permisos: squad mantiene, tribu lee, plataforma administra
+        gh api --method PUT "orgs/$ORG/teams/squad-$TRIBU-$SQUAD/repos/$ORG/$REPO" -f permission=maintain --silent
+        gh api --method PUT "orgs/$ORG/teams/tribu-$TRIBU/repos/$ORG/$REPO" -f permission=pull --silent
+        gh api --method PUT "orgs/$ORG/teams/$ADMIN/repos/$ORG/$REPO" -f permission=admin --silent
+
+    - name: CODEOWNERS
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        TRIBU: ${{ inputs.tribu }}
+        SQUAD: ${{ inputs.squad }}
+        ADMIN: ${{ inputs.admin-team }}
+      run: |
+        set -euo pipefail
+        SQ="@$ORG/squad-$TRIBU-$SQUAD"; PL="@$ORG/$ADMIN"
+        CONTENT=$(printf '%s\n' \
+          "# Generado por platform-selfservice (tribu $TRIBU · squad $SQUAD). Cambios vía PR con aprobación de plataforma." \
+          "*                   $SQ" \
+          "/.github/           $PL" \
+          "/renovate.json      $PL" \
+          "/.trivyignore       $PL" \
+          "/.gitleaks.toml     $PL" \
+          "/.gitleaksignore    $PL" \
+          "/Dockerfile         $PL $SQ" \
+          "/helm/              $PL $SQ")
+        BR=$(gh api "repos/$ORG/$REPO" --jq '.default_branch')
+        # 404 = no existe (gh imprime el error en stdout): se descarta la salida si el comando falla
+        SHA=$(gh api "repos/$ORG/$REPO/contents/.github/CODEOWNERS?ref=$BR" --jq '.sha' 2>/dev/null) || SHA=""
+        CUR=$(gh api -H "Accept: application/vnd.github.raw" "repos/$ORG/$REPO/contents/.github/CODEOWNERS?ref=$BR" 2>/dev/null) || CUR=""
+        if [[ "$CUR" == "$CONTENT" ]]; then echo "CODEOWNERS sin cambios"; exit 0; fi
+        jq -n --arg c "$(printf '%s\n' "$CONTENT" | base64 -w0)" --arg b "$BR" --arg s "$SHA" \
+          '{message: "chore(repo): codeowners de plataforma", content: $c, branch: $b} + (if $s == "" then {} else {sha: $s} end)' \
+          | gh api --method PUT "repos/$ORG/$REPO/contents/.github/CODEOWNERS" --input - --silent \
+          || echo "::warning::No se pudo escribir CODEOWNERS (¿rama protegida por un ruleset previo?)"

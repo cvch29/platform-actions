@@ -1,0 +1,105 @@
+name: authorize
+description: >-
+  Autoriza una operación de autoservicio: quien ejecuta el workflow debe pertenecer (con el rol pedido) a alguno de los
+  equipos dueños (squad / tribu) o al equipo administrador de plataforma. Si el workflow lo dispara un dispatcher de
+  confianza (ej. el bot de Port), la autorización ya la hizo el portal y se registra el solicitante informado.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con members read sobre la organización."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  actor:
+    description: "Login que disparó el workflow (github.actor)."
+    required: true
+  teams:
+    description: "Slugs de equipos autorizados, separados por coma (ej. squad-pagos-checkout,tribu-pagos)."
+    required: true
+  role:
+    description: "Rol mínimo en esos equipos. Valores permitidos: member | maintainer."
+    required: false
+    default: "member"
+  admin-team:
+    description: "Slug del equipo administrador de plataforma (siempre autorizado). Vacío = sin bypass."
+    required: false
+    default: ""
+  trusted-dispatchers:
+    description: "Logins de bots que autorizan en origen (ej. Port), separados por coma. Vacío = ninguno."
+    required: false
+    default: ""
+  requested-by:
+    description: "Solicitante real informado por el dispatcher de confianza (login o email). Se ignora si el actor no es de confianza."
+    required: false
+    default: ""
+
+outputs:
+  requester:
+    description: "Identidad del solicitante usada para auditoría."
+    value: ${{ steps.authz.outputs.requester }}
+  mode:
+    description: "Cómo se autorizó: team | admin | delegated."
+    value: ${{ steps.authz.outputs.mode }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        ORG: ${{ inputs.organization }}
+        ACTOR: ${{ inputs.actor }}
+        TEAMS: ${{ inputs.teams }}
+        ROLE: ${{ inputs.role }}
+        ADMIN: ${{ inputs.admin-team }}
+        REQ: ${{ inputs.requested-by }}
+      run: |
+        set -euo pipefail
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$ACTOR" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$ ]] || { echo "::error::actor inválido"; exit 1; }
+        [[ "$TEAMS" =~ ^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$ ]] || { echo "::error::teams debe ser una lista de slugs separada por coma"; exit 1; }
+        [[ "$ROLE" =~ ^(member|maintainer)$ ]] || { echo "::error::role debe ser member|maintainer"; exit 1; }
+        [[ -z "$ADMIN" || "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
+        [[ -z "$REQ" || "$REQ" =~ ^[A-Za-z0-9._%+@-]{1,100}$ ]] || { echo "::error::requested-by inválido"; exit 1; }
+
+    - name: Verificar pertenencia
+      id: authz
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        ACTOR: ${{ inputs.actor }}
+        TEAMS: ${{ inputs.teams }}
+        ROLE: ${{ inputs.role }}
+        ADMIN: ${{ inputs.admin-team }}
+        TRUSTED: ${{ inputs.trusted-dispatchers }}
+        REQ: ${{ inputs.requested-by }}
+      run: |
+        set -euo pipefail
+        done_ok() { echo "mode=$1" >> "$GITHUB_OUTPUT"; echo "requester=$2" >> "$GITHUB_OUTPUT"
+                    echo "Autorizado ($1): $2" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+        # 1) Dispatcher de confianza (Port): la política (RBAC + aprobación) se aplica en el portal
+        IFS=',' read -ra BOTS <<<"$TRUSTED"
+        for b in "${BOTS[@]}"; do
+          b="${b// /}"
+          if [[ -n "$b" && "$b" == "$ACTOR" ]]; then
+            [[ -n "$REQ" ]] || { echo "::error::$ACTOR es dispatcher de confianza pero no informó requested-by"; exit 1; }
+            done_ok delegated "$REQ (vía $ACTOR)"
+          fi
+        done
+        [[ "$ACTOR" != *"[bot]" ]] || { echo "::error::El bot $ACTOR no está en trusted-dispatchers"; exit 1; }
+        # gh api imprime el cuerpo del error en stdout (404 = no es miembro): solo se acepta un rol válido con exit 0
+        role_in() { local r; r=$(gh api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 0
+                    [[ "$r" =~ ^(member|maintainer)$ ]] && echo "$r"; return 0; }
+        # 2) Equipo administrador de plataforma
+        if [[ -n "$ADMIN" && -n "$(role_in "$ADMIN")" ]]; then done_ok admin "$ACTOR"; fi
+        # 3) Equipos dueños (se consulta cada uno: no se asume herencia padre/hijo)
+        IFS=',' read -ra LIST <<<"$TEAMS"
+        for t in "${LIST[@]}"; do
+          r=$(role_in "$t")
+          if [[ -n "$r" ]] && [[ "$ROLE" == "member" || "$r" == "maintainer" ]]; then done_ok team "$ACTOR"; fi
+        done
+        echo "::error::$ACTOR no es $ROLE de ${TEAMS//,/ ni } (ni del equipo administrador). Solicita acceso a un maintainer del squad."
+        exit 1
