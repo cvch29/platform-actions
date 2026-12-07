@@ -1,13 +1,14 @@
 name: github-repo-protect
 description: >-
   Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido +
-  CODEOWNERS + commits firmados en main/develop; sin borrado ni force-push en release/hotfix), ruleset de tags v*
-  inmutables y environments dev, qa, release y prod (reviewers y deployment refs según la estrategia de ramas).
+  CODEOWNERS + commits firmados en main/develop y en release/hotfix, que además se pueden borrar tras liberar),
+  ruleset de tags v* inmutables, environments dev, qa, release y prod (reviewers y deployment refs según la estrategia
+  de ramas) y, en TBD, el label cherry-pick.
 author: DevSecOps
 
 inputs:
   token:
-    description: "Token de GitHub App con administration y environments write sobre el repo y members read."
+    description: "Token de GitHub App con administration, environments e issues write sobre el repo y members read."
     required: true
   organization:
     description: "Organización de GitHub."
@@ -86,12 +87,25 @@ runs:
             {type: "required_status_checks", parameters: {strict_required_status_checks_policy: true,
               required_status_checks: [{context: $check}]}}
           ]}' | upsert platform-integration
-        jq -n '{name: "platform-release-branches", target: "branch", enforcement: "active",
+        # Estabilización: todo entra por PR revisado con el PR gate en verde (sin push directo); sin regla de borrado
+        # para poder eliminar release/* y hotfix/* tras liberar (delete_branch_on_merge, limpieza)
+        jq -n --arg check "$CHECK" --argjson n "$APPROVALS" '{name: "platform-release-branches", target: "branch", enforcement: "active",
           conditions: {ref_name: {include: ["refs/heads/release/**", "refs/heads/hotfix/**"], exclude: []}},
-          rules: [{type: "deletion"}, {type: "non_fast_forward"}, {type: "required_signatures"}]}' | upsert platform-release-branches
+          rules: [{type: "non_fast_forward"}, {type: "required_signatures"},
+            {type: "pull_request", parameters: {required_approving_review_count: $n, require_code_owner_review: true,
+              dismiss_stale_reviews_on_push: true, require_last_push_approval: true, required_review_thread_resolution: true}},
+            {type: "required_status_checks", parameters: {strict_required_status_checks_policy: true,
+              required_status_checks: [{context: $check}]}}
+          ]}' | upsert platform-release-branches
         jq -n '{name: "platform-tags", target: "tag", enforcement: "active",
           conditions: {ref_name: {include: ["refs/tags/v*"], exclude: []}},
           rules: [{type: "deletion"}, {type: "update"}]}' | upsert platform-tags
+        # TBD: label que dispara el cherry-pick automático del fix a las ramas release/* activas (cherry-pick.yml)
+        if [[ "$BRANCHING" == "tbd" ]]; then
+          gh label create cherry-pick --repo "$ORG/$REPO" --force --color b85450 \
+            --description "TBD: al fusionar en main, abrir PR de cherry-pick a las ramas release/* activas" >/dev/null
+          echo "- label \`cherry-pick\`" >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     - name: Environments
       shell: bash

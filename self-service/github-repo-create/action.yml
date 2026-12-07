@@ -139,10 +139,11 @@ runs:
         ADMIN: ${{ inputs.admin-team }}
       run: |
         set -euo pipefail
-        # Merge: solo squash con el título del PR (convención tipo(scope): asunto [TICKET]); ramas se borran al fusionar
+        # Merge: solo squash con el título del PR (convención tipo(scope): asunto [TICKET]); ramas se borran al fusionar.
+        # Auto-merge: PRs automáticos (cherry-pick TBD), se fusionan solo tras revisión y checks obligatorios.
         jq -n --arg v "$VIS" '{visibility: $v, has_wiki: false, has_projects: false, allow_merge_commit: false, allow_rebase_merge: false,
           allow_squash_merge: true, squash_merge_commit_title: "PR_TITLE", squash_merge_commit_message: "PR_BODY",
-          delete_branch_on_merge: true, allow_auto_merge: false, web_commit_signoff_required: true}' \
+          delete_branch_on_merge: true, allow_auto_merge: true, web_commit_signoff_required: true}' \
           | gh api --method PATCH "repos/$ORG/$REPO" --input - --silent
         jq -n '{security_and_analysis: {secret_scanning: {status: "enabled"}, secret_scanning_push_protection: {status: "enabled"}}}' \
           | gh api --method PATCH "repos/$ORG/$REPO" --input - --silent 2>/dev/null \

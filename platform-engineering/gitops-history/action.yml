@@ -2,8 +2,9 @@ name: gitops-history
 description: >-
   Resuelve la versión destino de un rollback a partir del historial Git del repo GitOps
   (envs/<ambiente>/<servicio>/values.yaml). Solo permite volver a versiones que YA estuvieron
-  desplegadas en ese ambiente y devuelve también el sourceRevision que tenían. Requiere checkout
-  del repo GitOps con fetch-depth 0.
+  desplegadas en ese ambiente y devuelve también el sourceRevision que tenían. En prod, con github-token,
+  descarta las versiones cuyo GitHub Release sigue en pre-release (su despliegue nunca se verificó).
+  Requiere checkout del repo GitOps con fetch-depth 0.
 author: DevSecOps
 
 inputs:
@@ -19,6 +20,10 @@ inputs:
     required: true
   target-version:
     description: "Tag destino (vacío = la versión anterior más reciente y menor que la actual)."
+    required: false
+    default: ""
+  github-token:
+    description: "Solo prod: token con contents read del repo del servicio para descartar versiones cuyo GitHub Release sigue en pre-release (deploy a prod no verificado). Vacío = no filtra."
     required: false
     default: ""
 
@@ -44,6 +49,8 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         SVC: ${{ inputs.service-name }}
         TARGET: ${{ inputs.target-version }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
         [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
@@ -52,7 +59,12 @@ runs:
         VALUES="envs/$ENVIRONMENT/$SVC/values.yaml"; APP="envs/$ENVIRONMENT/$SVC/app.yaml"
         [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
         CURRENT=$(yq -r '.image.tag' "$VALUES")
-        FOUND=""; SRC=""
+        FOUND=""; SRC=""; SKIPPED=""
+        # prod: solo versiones con Release publicado (el tag final se crea antes del deploy y se publica tras verificarlo)
+        published() {
+          [[ "$ENVIRONMENT" == "prod" && -n "$GH_TOKEN" ]] || return 0
+          [[ "$(gh release view "$1" --repo "$REPO" --json isPrerelease,isDraft --jq '.isPrerelease or .isDraft' 2>/dev/null)" == "false" ]]
+        }
         # Recorre el historial del archivo del ambiente (más reciente primero)
         while read -r C; do
           T=$(git show "$C:$VALUES" 2>/dev/null | yq -r '.image.tag' 2>/dev/null || true)
@@ -60,6 +72,10 @@ runs:
           # Por defecto solo hacia atrás (SemVer menor): tras un rollback no se "vuelve" a la versión que falló
           LOWER=$(printf '%s\n%s\n' "$T" "$CURRENT" | sort -V | head -1)
           if [[ ( -z "$TARGET" && "$LOWER" == "$T" ) || "$T" == "$TARGET" ]]; then
+            if ! published "$T"; then
+              [[ -n "$TARGET" ]] && { echo "::error::$TARGET no tiene un Release publicado: su despliegue a prod nunca se verificó"; exit 1; }
+              SKIPPED+="$T "; continue
+            fi
             FOUND="$T"
             SRC=$(git show "$C:$APP" 2>/dev/null | yq -r '.sourceRevision' 2>/dev/null || true)
             break
@@ -70,6 +86,7 @@ runs:
           else echo "::error::No hay una versión anterior desplegada en $ENVIRONMENT"; fi
           exit 1
         fi
+        [[ -z "$SKIPPED" ]] || echo "::notice::Descartadas (Release sin publicar): $SKIPPED"
         [[ -n "$SRC" && "$SRC" != "null" ]] || SRC="$FOUND"
         { echo "current-tag=$CURRENT"; echo "target-tag=$FOUND"; echo "source-revision=$SRC"; } >> "$GITHUB_OUTPUT"
         echo "### Rollback $SVC@$ENVIRONMENT: \`$CURRENT\` → \`$FOUND\` (sourceRevision $SRC)" >> "$GITHUB_STEP_SUMMARY"
