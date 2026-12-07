@@ -11,7 +11,7 @@ inputs:
     description: "Token del workflow (github.token) para consultar el permiso del actor en el repo."
     required: true
   app-token:
-    description: "Token de GitHub App con members read y custom properties read. Obligatorio si require-squad es true."
+    description: "Token de GitHub App con members read y custom properties read. Vacío con require-squad=true: se exige maintain/admin (cuentas personales o instalación sin esos permisos)."
     required: false
     default: ""
   actor:
@@ -56,7 +56,6 @@ runs:
         ALLOW_BOTS: ${{ inputs.allow-bots }}
         TRUSTED: ${{ inputs.trusted-bots }}
         ADMIN: ${{ inputs.admin-team }}
-        HAS_APP: ${{ inputs.app-token != '' }}
       run: |
         set -euo pipefail
         [[ "$ACTOR" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$ ]] || { echo "::error::actor inválido"; exit 1; }
@@ -64,7 +63,6 @@ runs:
         [[ "$REQ_SQUAD" =~ ^(true|false)$ && "$ALLOW_BOTS" =~ ^(true|false)$ ]] || { echo "::error::require-squad y allow-bots deben ser true|false"; exit 1; }
         [[ -z "$TRUSTED" || "$TRUSTED" =~ ^[A-Za-z0-9-]+(\[bot\])?(,[A-Za-z0-9-]+(\[bot\])?)*$ ]] || { echo "::error::trusted-bots inválido"; exit 1; }
         [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
-        [[ "$REQ_SQUAD" == "false" || "$HAS_APP" == "true" ]] || { echo "::error::require-squad necesita app-token"; exit 1; }
 
     - name: Validar ejecutor
       id: check
@@ -97,6 +95,11 @@ runs:
         [[ "$PERM" =~ ^(admin|maintain|write)$ ]] || { echo "::error::$ACTOR no tiene permiso de escritura en $REPO (permiso: ${PERM:-ninguno})"; exit 1; }
         [[ "$REQ_SQUAD" == "true" ]] || ok repo "$ACTOR"
         # 4) Ejecución manual / prod / rollback: squad dueño o plataforma
+        if [[ -z "$APP_TOKEN" ]]; then
+          echo "::warning::Sin token de la App (cuenta personal, o la instalación no tiene Members/Custom properties read): no se puede comprobar el squad; se exige maintain/admin"
+          [[ "$PERM" =~ ^(admin|maintain)$ ]] || { echo "::error::$ACTOR necesita maintain/admin en $REPO para ejecutar esta etapa (tiene $PERM)"; exit 1; }
+          ok maintainer "$ACTOR"
+        fi
         member() { local r; r=$(GH_TOKEN="$APP_TOKEN" gh api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 1
                    [[ "$r" =~ ^(member|maintainer)$ ]]; }
         if member "$ADMIN"; then ok admin "$ACTOR"; fi

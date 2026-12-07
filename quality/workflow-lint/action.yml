@@ -70,7 +70,21 @@ runs:
           CFG="$RUNNER_TEMP/zizmor.yml"
           printf 'rules:\n  unpinned-uses:\n    config:\n      policies:\n        "%s": ref-pin\n        "*": hash-pin\n' "$PIN" > "$CFG"
         fi
-        "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github .github/
+        # Las auditorías online (ref-confusion, impostor-commit, known-vulnerable-actions) consultan la API por cada
+        # repo referenciado. github.token del repo que llama no ve los repos internos privados (platform-workflows,
+        # platform-actions) y zizmor aborta sin auditar: en ese caso se repite solo con las auditorías offline.
+        LOG="$RUNNER_TEMP/zizmor.log"
+        set +e
+        "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github .github/ 2>&1 | tee "$LOG"
+        rc=${PIPESTATUS[0]}
+        set -e
+        (( rc != 0 )) || exit 0
+        if grep -q "no audit was performed" "$LOG" && grep -qiE "no access|couldn't list|not found" "$LOG"; then
+          echo "::warning::zizmor: github.token no puede leer repos internos privados; se auditan sin las reglas online (ref-confusion, impostor-commit, known-vulnerable-actions)"
+          "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github --no-online-audits .github/
+        else
+          exit "$rc"
+        fi
 
     - name: Pinning por SHA
       shell: bash
