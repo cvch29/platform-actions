@@ -1,0 +1,62 @@
+name: codeql-stack
+description: >-
+  CodeQL para el stack del repositorio en un solo paso visible: resuelve lenguaje y modo de build, prepara solo la
+  toolchain del stack (Java, Go, Android, iOS; el resto no compila) y ejecuta codeql-scan.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Stack. Valores permitidos: java | nodejs | golang | python | android | ios | react-native."
+    required: true
+  ios-scheme:
+    description: "Scheme de Xcode a compilar (ios)."
+    required: false
+    default: "App"
+  queries:
+    description: "Suite de queries. Valores permitidos: security-extended | security-and-quality."
+    required: false
+    default: "security-extended"
+
+runs:
+  using: composite
+  steps:
+    - name: Lenguaje y modo de build por stack
+      id: lang
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        SCHEME: ${{ inputs.ios-scheme }}
+      run: |
+        set -euo pipefail
+        [[ "$SCHEME" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::ios-scheme inválido"; exit 1; }
+        case "$STACK" in
+          java)                echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=mvn -B -ntp -DskipTests package" ;;
+          android)             echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=" ;;
+          nodejs|react-native) echo "language=javascript-typescript"; echo "mode=none";     echo "cmd=" ;;
+          golang)              echo "language=go";                   echo "mode=autobuild"; echo "cmd=" ;;
+          python)              echo "language=python";               echo "mode=none";      echo "cmd=" ;;
+          ios)                 echo "language=swift";                echo "mode=manual";    echo "cmd=xcodebuild build -scheme $SCHEME -destination generic/platform=iOS\\ Simulator CODE_SIGNING_ALLOWED=NO" ;;
+          *) echo "::error::stack no soportado: $STACK"; exit 1 ;;
+        esac >> "$GITHUB_OUTPUT"
+
+    - name: Java · setup
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
+    - name: Go · setup
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
+    - name: Android · setup
+      id: android
+      if: inputs.stack == 'android'
+      uses: cvch29/platform-actions/domains/mobile/android/setup@main
+    - name: iOS · setup
+      if: inputs.stack == 'ios'
+      uses: cvch29/platform-actions/domains/mobile/ios/setup@main
+
+    - name: CodeQL
+      uses: cvch29/platform-actions/security/codeql-scan@main
+      with:
+        language: ${{ steps.lang.outputs.language }}
+        build-mode: ${{ steps.lang.outputs.mode }}
+        build-command: ${{ inputs.stack == 'android' && format('{0} --no-daemon assembleDebug', steps.android.outputs.gradle) || steps.lang.outputs.cmd }}
+        queries: ${{ inputs.queries }}

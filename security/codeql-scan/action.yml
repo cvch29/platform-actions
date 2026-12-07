@@ -4,7 +4,7 @@ author: DevSecOps
 
 inputs:
   language:
-    description: "Lenguaje CodeQL. Valores permitidos: java-kotlin | javascript-typescript | python | csharp | go."
+    description: "Lenguaje CodeQL. Valores permitidos: java-kotlin | javascript-typescript | python | csharp | go | swift."
     required: false
     default: "java-kotlin"
   build-mode:
@@ -31,7 +31,7 @@ runs:
         QUERIES: ${{ inputs.queries }}
       run: |
         set -euo pipefail
-        [[ "$LANG_IN" =~ ^(java-kotlin|javascript-typescript|python|csharp|go)$ ]] || { echo "::error::language inválido"; exit 1; }
+        [[ "$LANG_IN" =~ ^(java-kotlin|javascript-typescript|python|csharp|go|swift)$ ]] || { echo "::error::language inválido"; exit 1; }
         [[ "$MODE" =~ ^(manual|autobuild|none)$ ]] || { echo "::error::build-mode inválido"; exit 1; }
         [[ "$QUERIES" =~ ^(security-extended|security-and-quality)$ ]] || { echo "::error::queries inválido"; exit 1; }
 
