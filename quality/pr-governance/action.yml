@@ -134,6 +134,22 @@ runs:
             if (top !== m[2]) errors.push(`La rama ${head} exige '## [${m[2]}]' como primera versión del CHANGELOG (hay ${top})`);
           }
 
+          // 6b. TBD · cherry-pick/* -> release/*: cada commit referencia un commit que ya está en la rama principal
+          //     (git cherry-pick -x o el cherry-pick automático de shared-cherry-pick agregan la marca)
+          if (process.env.STRATEGY === 'tbd' && /^cherry-pick\//.test(head) && /^release\//.test(base)) {
+            const trunk = context.payload.repository.default_branch;
+            const commits = await github.paginate(github.rest.pulls.listCommits, { ...context.repo, pull_number: pr.number, per_page: 100 });
+            for (const c of commits) {
+              const refs = [...c.commit.message.matchAll(/cherry picked from commit ([0-9a-f]{40})/g)].map(x => x[1]);
+              if (!refs.length) { errors.push(`Commit ${c.sha.slice(0, 7)} sin "(cherry picked from commit <sha>)": usa git cherry-pick -x desde ${trunk}`); continue; }
+              for (const sha of refs) {
+                const st = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${trunk}...${sha}`, per_page: 1 })
+                  .then(r => r.data.status).catch(() => 'missing');
+                if (!['behind', 'identical'].includes(st)) errors.push(`${sha.slice(0, 7)} no está en ${trunk}: el fix va primero a ${trunk} (TBD)`);
+              }
+            }
+          }
+
           // 7. Etiqueta de tamaño
           const size = changed <= 50 ? 'XS' : changed <= 200 ? 'S' : changed <= 400 ? 'M' : changed <= 800 ? 'L' : 'XL';
           for (const l of pr.labels.map(x => x.name).filter(n => n.startsWith('size/') && n !== `size/${size}`)) {

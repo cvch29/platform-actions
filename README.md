@@ -47,8 +47,10 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **shared** | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → squad dueño (custom properties o topics) o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
-| | `release-tag` | Tag rc / final vía API + GitHub Release (con assets para Functions/móvil) |
+| | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |
+| | `release-publish` | Publica el Release final (pre-release → Latest) tras verificar prod |
 | | `gitflow-backmerge` | PR automático `main → develop` tras liberar |
+| | `tbd-cherry-pick` | TBD: PR automático `cherry-pick/pr-<N>-<X.Y.Z> → release/X.Y.Z` de un fix fusionado en `main` (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | commitlint, merge commits, commits firmados |
@@ -65,7 +67,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime con el binario ya construido en el runner / rc → final con el mismo digest |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout Healthy |
 | | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
-| | `release-readiness` | Último rc, no liberado, integrado en la rama, gates en verde |
+| | `release-readiness` | Último rc, no publicado (permite reintento si el tag final existe sin publicar), integrado en la rama, gates en verde |
 | | `port-report` | UPSERT en Port sin bloquear |
 | | `terraform` | Root module con state en Azure Storage (Entra ID, sin llaves): init (`-lockfile=readonly`) → validate → plan (resumen en el job) → apply/destroy del mismo plan · `command: output` devuelve los outputs del state |
 | **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |

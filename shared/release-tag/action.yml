@@ -1,12 +1,15 @@
 name: release-tag
 description: >-
   Crea el tag Git del pipeline vía API (sin credenciales persistidas). rc: sobre el commit actual.
-  final: sobre el MISMO commit del último rc y publica el GitHub Release con las notas del CHANGELOG.
+  final: sobre el MISMO commit del último rc y crea el GitHub Release con las notas del CHANGELOG (leído por API en el
+  commit del rc, sin checkout). Con prerelease=true el Release final queda como pre-release (no "Latest") hasta que
+  release-publish lo publique tras verificar prod. Idempotente: si el tag ya existe sobre el mismo commit o el Release
+  ya existe, continúa (re-ejecución de un deploy fallido o dos jobs en paralelo).
 author: DevSecOps
 
 inputs:
   github-token:
-    description: "Token con contents write."
+    description: "Token con contents write sobre el repositorio (GITHUB_TOKEN o token de la App de plataforma)."
     required: true
   tag:
     description: "Tag a crear (vX.Y.Z-rc.N o vX.Y.Z)."
@@ -16,13 +19,21 @@ inputs:
     required: false
     default: ""
   changelog:
-    description: "Ruta al CHANGELOG.md para las notas del release."
+    description: "Ruta del CHANGELOG.md en el repositorio para las notas del release."
     required: false
     default: "CHANGELOG.md"
   assets-dir:
     description: "Carpeta con binarios a adjuntar (paquete de Function, AAB/IPA). rc: pre-release; final: release. Vacío = sin assets."
     required: false
     default: ""
+  copy-rc-assets:
+    description: "Solo final: copia los assets del Release del rc (sha256 verificado) al Release final. Valores: true | false."
+    required: false
+    default: "false"
+  prerelease:
+    description: "Solo final: crear el Release como pre-release (se publica después con release-publish). Valores: true | false."
+    required: false
+    default: "false"
 
 outputs:
   commit-sha:
@@ -41,8 +52,11 @@ runs:
         RC: ${{ inputs.source-rc-tag }}
         REPO: ${{ github.repository }}
         SHA: ${{ github.sha }}
+        COPY: ${{ inputs.copy-rc-assets }}
+        PRE: ${{ inputs.prerelease }}
       run: |
         set -euo pipefail
+        [[ "$COPY" =~ ^(true|false)$ && "$PRE" =~ ^(true|false)$ ]] || { echo "::error::copy-rc-assets y prerelease deben ser true|false"; exit 1; }
         if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
           TARGET="$SHA"
         elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -51,9 +65,19 @@ runs:
         else
           echo "::error::tag inválido"; exit 1
         fi
-        gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" >/dev/null
+        # Idempotente: un tag existente solo se acepta si apunta al mismo commit (los tags v* son inmutables)
+        current() { gh api "repos/$REPO/commits/$TAG" --jq .sha 2>/dev/null || true; }
+        CUR=$(current)
+        if [[ -z "$CUR" ]]; then
+          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" >/dev/null 2>&1 || CUR=$(current)
+        fi
+        if [[ -n "$CUR" && "$CUR" != "$TARGET" ]]; then
+          echo "::error::$TAG ya existe sobre $CUR y no sobre $TARGET: los tags de versión son inmutables"; exit 1
+        fi
+        [[ -n "$(current)" ]] || { echo "::error::No se pudo crear $TAG"; exit 1; }
         echo "sha=$TARGET" >> "$GITHUB_OUTPUT"
-        echo "Tag $TAG creado sobre $TARGET" >> "$GITHUB_STEP_SUMMARY"
+        if [[ -n "$CUR" ]]; then echo "::notice::$TAG ya existía sobre $TARGET (reintento)"; fi
+        echo "Tag $TAG sobre $TARGET" >> "$GITHUB_STEP_SUMMARY"
 
     - name: GitHub pre-release con assets (rc)
       if: ${{ contains(inputs.tag, '-rc.') && inputs.assets-dir != '' }}
@@ -66,7 +90,24 @@ runs:
       run: |
         set -euo pipefail
         [[ -d "$ASSETS" ]] || { echo "::error::assets-dir no existe"; exit 1; }
+        if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El pre-release $TAG ya existe"; exit 0; fi
         gh release create "$TAG" --repo "$REPO" --title "$TAG" --notes "Release candidate $TAG" --prerelease --verify-tag "$ASSETS"/*
+
+    - name: Assets · copiar del rc (sha256 verificado)
+      if: ${{ !contains(inputs.tag, '-rc.') && inputs.copy-rc-assets == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        RC: ${{ inputs.source-rc-tag }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        D="$RUNNER_TEMP/rc-assets"; mkdir -p "$D"
+        gh release download "$RC" --repo "$REPO" --dir "$D" --clobber
+        cd "$D"
+        for f in SHA256SUMS* *.sha256; do [[ -f "$f" ]] && shasum -a 256 -c "$f"; done
+        N=$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')
+        echo "Assets copiados de $RC: $N archivos (sha256 verificado)" >> "$GITHUB_STEP_SUMMARY"
 
     - name: GitHub Release (final)
       if: ${{ !contains(inputs.tag, '-rc.') }}
@@ -76,10 +117,27 @@ runs:
         TAG: ${{ inputs.tag }}
         CHANGELOG: ${{ inputs.changelog }}
         ASSETS: ${{ inputs.assets-dir }}
+        COPY: ${{ inputs.copy-rc-assets }}
+        PRE: ${{ inputs.prerelease }}
+        SHA: ${{ steps.tag.outputs.sha }}
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
+        if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El Release $TAG ya existe"; exit 0; fi
+        [[ "$CHANGELOG" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::changelog inválido"; exit 1; }
         V="${TAG#v}"
-        awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ && f {exit} f' "$CHANGELOG" > "$RUNNER_TEMP/notes.md"
-        FILES=(); [[ -n "$ASSETS" && -d "$ASSETS" ]] && FILES=("$ASSETS"/*)
-        gh release create "$TAG" --repo "$REPO" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag "${FILES[@]}"
+        # Notas desde el CHANGELOG del commit liberado (por API: el job puede no tener checkout)
+        gh api "repos/$REPO/contents/$CHANGELOG?ref=$SHA" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/CHANGELOG.md" 2>/dev/null \
+          || echo "Release $TAG" > "$RUNNER_TEMP/CHANGELOG.md"
+        awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ && f {exit} f' "$RUNNER_TEMP/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
+        [[ -s "$RUNNER_TEMP/notes.md" ]] || echo "Release $TAG" > "$RUNNER_TEMP/notes.md"
+        FILES=()
+        [[ -z "$ASSETS" || ! -d "$ASSETS" ]] || FILES+=("$ASSETS"/*)
+        [[ "$COPY" != "true" ]] || FILES+=("$RUNNER_TEMP/rc-assets"/*)
+        FLAGS=(--title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag)
+        [[ "$PRE" != "true" ]] || FLAGS+=(--prerelease --latest=false)
+        if ! gh release create "$TAG" --repo "$REPO" "${FLAGS[@]}" "${FILES[@]}"; then
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || exit 1
+          echo "::notice::El Release $TAG lo creó otro job en paralelo"
+        fi
+        [[ "$PRE" != "true" ]] || echo "Release $TAG creado como **pre-release**: se publica tras verificar prod" >> "$GITHUB_STEP_SUMMARY"
