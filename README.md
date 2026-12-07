@@ -17,7 +17,7 @@ platform-actions/
 ├── platform-engineering/           imagen, GitOps, despliegue, contrato Helm, release readiness, Port
 ├── self-service/                   autoservicio (platform-selfservice): equipos tribu/squad, repos, acceso, AKS, Functions
 └── domains/
-    ├── backend-ms/                 microservicios en AKS (contenedor)
+    ├── backend-ms/                 microservicios en AKS (contenedor) · build: un solo paso que ejecuta setup · build-test · Sonar · dist del stack
     │   ├── java/                   setup · build-test · dist
     │   ├── nodejs/                 setup · build-test · dist
     │   └── golang/                 setup · build-test · dist
@@ -64,7 +64,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
 | **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime con el binario ya construido en el runner / rc → final con el mismo digest |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout Healthy |
-| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI |
+| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
 | | `release-readiness` | Último rc, no liberado, integrado en la rama, gates en verde |
 | | `port-report` | UPSERT en Port sin bloquear |
 | **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |

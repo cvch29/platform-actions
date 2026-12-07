@@ -109,15 +109,31 @@ runs:
         KYVERNO_BIN: ${{ steps.kyverno.outputs.bin }}
       run: |
         set -euo pipefail
-        POL="$RUNNER_TEMP/policies"
-        mkdir -p "$POL"
-        # verifyImages requiere acceso al registry: se evalúa en admisión (clúster), no aquí.
-        find "$PC/tools/kyverno-policies/policies" -name '*.yaml' ! -name '*verify-images*' -exec cp {} "$POL/" \;
+        POL="$RUNNER_TEMP/policies"; AUDIT="$RUNNER_TEMP/policies-audit"
+        mkdir -p "$POL" "$AUDIT"
+        # Políticas CEL (policies.kyverno.io). ImageValidatingPolicy (firma + SBOM) necesita el registry y Sigstore:
+        # se evalúa solo en admisión. Las Audit se reportan como aviso; el resto bloquea.
+        shopt -s nullglob
+        for p in "$PC"/tools/kyverno-policies/policies/*.yaml; do
+          grep -q '^kind: ImageValidatingPolicy' "$p" && continue
+          if grep -q 'validationActions: \[Audit\]' "$p"; then cp "$p" "$AUDIT/"; else cp "$p" "$POL/"; fi
+        done
+        AUDIT_FILES=("$AUDIT"/*.yaml)
         for f in "$OUT"/*.yaml; do
           echo "::group::Kyverno $f"
+          # kyverno apply sale con 1 tanto si hay violaciones como si no puede cargar las políticas
+          set +e
           "$KYVERNO_BIN" apply "$POL" --resource "$f" --remove-color 2>&1 | tee "$RUNNER_TEMP/kyverno.log"
+          rc=${PIPESTATUS[0]}
+          : > "$RUNNER_TEMP/kyverno-audit.log"
+          (( ${#AUDIT_FILES[@]} == 0 )) || "$KYVERNO_BIN" apply "$AUDIT" --resource "$f" --remove-color 2>&1 | tee "$RUNNER_TEMP/kyverno-audit.log"
+          set -e
           echo "::endgroup::"
-          if grep -Eq 'fail: [1-9]' "$RUNNER_TEMP/kyverno.log"; then
+          if grep -Eq '(fail|error): [1-9]' "$RUNNER_TEMP/kyverno.log"; then
             echo "::error::Manifiestos de $f violan políticas de plataforma"; exit 1
+          fi
+          (( rc == 0 )) || { echo "::error::Kyverno no pudo evaluar las políticas (ver el log del grupo)"; exit "$rc"; }
+          if grep -Eq 'fail: [1-9]' "$RUNNER_TEMP/kyverno-audit.log"; then
+            echo "::warning::$f: $(grep -E '^[0-9]+ - ' "$RUNNER_TEMP/kyverno-audit.log" | sort -u | tr '\n' ' ')"
           fi
         done

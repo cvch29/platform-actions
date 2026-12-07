@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           # transversales: <dominio>/<action> · stacks: domains/<área>/[<stack>/]<action>
-          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|self-service)/[a-z0-9-]+|domains/(backend-ms/(java|nodejs|golang)|backend-fun/(python|azure-functions)|backend-api|mobile/(android|ios|react-native|distribute))/[a-z0-9-]+)/action\.yml$'
+          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|self-service)/[a-z0-9-]+|domains/(backend-ms(/(java|nodejs|golang))?|backend-fun/(python|azure-functions)|backend-api|mobile/(android|ios|react-native|distribute))/[a-z0-9-]+)/action\.yml$'
           BAD=$(find . -name 'action.y*ml' -not -path './.github/*' | sed 's#^\./##' | grep -vE "$DOMAINS" || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions fuera de un dominio válido:"; echo "$BAD"; exit 1; }
       - name: yamllint
@@ -50,5 +50,8 @@ jobs:
       - name: Pinning por SHA
         run: |
           set -euo pipefail
-          BAD=$(grep -hoE 'uses:\s*[^ #]+' $(find . -name action.yml -not -path './.github/*') | sed -E 's/uses:\s*//' | grep -vE '@[0-9a-f]{40}$' || true)
+          # Terceros por SHA; las actions de este mismo repo (composites que agrupan otras) por @main
+          # Solo claves uses: de steps (no textos que contengan "uses:" dentro de scripts)
+          BAD=$(grep -hE '^\s*(- )?uses:\s*[^ #]+' $(find . -name action.yml -not -path './.github/*') | sed -E 's/^\s*(- )?uses:\s*//; s/\s*#.*$//' \
+            | grep -vE '^cvch29/platform-actions/[a-z0-9/-]+@main$' | grep -vE '@[0-9a-f]{40}$' || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions sin SHA:"; echo "$BAD"; exit 1; }
