@@ -1,0 +1,174 @@
+name: tf-github-team-members
+description: >-
+  Agrega o quita usuarios de un equipo (squad o tribu) con Terraform (módulo terraform/github/team, state en Azure
+  Storage): lee los miembros del state, aplica el cambio y reconcilia (leer-modificar-aplicar). Mismo resultado que
+  github-team-members. Solo usuarios que ya son miembros de la organización. Si el equipo no estaba en el state (creado
+  con la versión gh), lo adopta con sus miembros actuales. Requiere azure-login previo.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con members write sobre la organización."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  tribu:
+    description: "Tribu (kebab-case)."
+    required: true
+  squad:
+    description: "Squad (kebab-case). Vacío = equipo de la tribu."
+    required: false
+    default: ""
+  users:
+    description: "Logins de GitHub separados por coma (1 a 20)."
+    required: true
+  role:
+    description: "Rol al agregar. Valores permitidos: member | maintainer."
+    required: false
+    default: "member"
+  operation:
+    description: "Operación. Valores permitidos: add | remove."
+    required: false
+    default: "add"
+  modules-path:
+    description: "Ruta a los módulos terraform/github dentro del checkout de platform-selfservice."
+    required: false
+    default: "terraform/github"
+  state-resource-group:
+    description: "Resource group de la Storage Account de estado."
+    required: true
+  state-storage-account:
+    description: "Storage Account de estado."
+    required: true
+  state-container:
+    description: "Contenedor de estado."
+    required: false
+    default: "tfstate"
+  command:
+    description: "plan (solo muestra cambios) | apply."
+    required: false
+    default: "plan"
+
+outputs:
+  has-changes:
+    description: "true si el plan tenía cambios."
+    value: ${{ steps.tf.outputs.has-changes }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      id: slug
+      shell: bash
+      env:
+        ORG: ${{ inputs.organization }}
+        TRIBU: ${{ inputs.tribu }}
+        SQUAD: ${{ inputs.squad }}
+        USERS: ${{ inputs.users }}
+        ROLE: ${{ inputs.role }}
+        OP: ${{ inputs.operation }}
+        CMD: ${{ inputs.command }}
+        MODULES: ${{ inputs.modules-path }}
+      run: |
+        set -euo pipefail
+        KEBAB='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$TRIBU" =~ $KEBAB ]] || { echo "::error::tribu inválida"; exit 1; }
+        [[ -z "$SQUAD" || "$SQUAD" =~ $KEBAB ]] || { echo "::error::squad inválido"; exit 1; }
+        [[ "$ROLE" =~ ^(member|maintainer)$ ]] || { echo "::error::role debe ser member|maintainer"; exit 1; }
+        [[ "$OP" =~ ^(add|remove)$ ]] || { echo "::error::operation debe ser add|remove"; exit 1; }
+        [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
+        [[ -f "$MODULES/team/main.tf" ]] || { echo "::error::No existe el módulo $MODULES/team"; exit 1; }
+        LOGINS=$(tr ', ' '\n\n' <<<"$USERS" | sed '/^$/d' | sort -u)
+        N=$(grep -c . <<<"$LOGINS" || true)
+        (( N >= 1 && N <= 20 )) || { echo "::error::users: entre 1 y 20 logins"; exit 1; }
+        while read -r u; do [[ "$u" =~ ^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$ ]] || { echo "::error::login inválido: $u"; exit 1; }; done <<<"$LOGINS"
+        if [[ -n "$SQUAD" ]]; then SLUG="squad-$TRIBU-$SQUAD"; else SLUG="tribu-$TRIBU"; fi
+        echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
+
+    - name: State · leer
+      id: state
+      uses: cvch29/platform-actions/platform-engineering/terraform@main
+      with:
+        working-directory: ${{ inputs.modules-path }}/team
+        backend-key: selfservice/github/teams/${{ steps.slug.outputs.slug }}.tfstate
+        state-resource-group: ${{ inputs.state-resource-group }}
+        state-storage-account: ${{ inputs.state-storage-account }}
+        state-container: ${{ inputs.state-container }}
+        command: output
+
+    - name: Variables (leer-modificar)
+      id: vars
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        TRIBU: ${{ inputs.tribu }}
+        SQUAD: ${{ inputs.squad }}
+        SLUG: ${{ steps.slug.outputs.slug }}
+        USERS: ${{ inputs.users }}
+        ROLE: ${{ inputs.role }}
+        OP: ${{ inputs.operation }}
+        HAS_STATE: ${{ steps.state.outputs.has-state }}
+        STATE: ${{ steps.state.outputs.outputs-json }}
+      run: |
+        set -euo pipefail
+        TEAM=$(gh api "orgs/$ORG/teams/$SLUG" 2>/dev/null) || { echo "::error::No existe el equipo $SLUG"; exit 1; }
+        IMPORT=false; IMPORT_MEMBERS='[]'
+        if [[ "$HAS_STATE" == "true" ]]; then
+          MEMBERS=$(jq -c '.members // {}' <<<"$STATE")
+          DESCRIPTION=$(jq -r '.description // ""' <<<"$STATE")
+        else
+          IMPORT=true; MEMBERS='{}'
+          echo "::notice::$SLUG no está en el state: se adopta con sus miembros actuales"
+          for r in member maintainer; do
+            M=$(gh api --paginate "orgs/$ORG/teams/$SLUG/members?role=$r&per_page=100" --jq '.[].login' \
+              | jq -R -s -c --arg r "$r" 'split("\n") | map(select(. != "") | {(.): $r}) | add // {}')
+            MEMBERS=$(jq -c --argjson m "$M" '. + $m' <<<"$MEMBERS")
+          done
+          IMPORT_MEMBERS=$(jq -c 'keys' <<<"$MEMBERS")
+          DESCRIPTION=$(jq -r '.description // ""' <<<"$TEAM")
+        fi
+        (( ${#DESCRIPTION} >= 10 )) || DESCRIPTION="Equipo $SLUG (gestionado por Terraform)"
+        {
+          echo "### $([[ "$OP" == add ]] && echo "Alta ($ROLE)" || echo Baja) en \`$SLUG\` · Terraform"
+          echo "| Usuario | Resultado |"; echo "|---|---|"
+        } >> "$GITHUB_STEP_SUMMARY"
+        FAILED=0
+        for u in $(tr ', ' '\n\n' <<<"$USERS" | sed '/^$/d' | sort -u); do
+          CUR=$(jq -r --arg u "$u" '.[$u] // ""' <<<"$MEMBERS")
+          if [[ "$OP" == "add" ]]; then
+            if ! gh api "orgs/$ORG/members/$u" --silent 2>/dev/null; then
+              echo "::error::$u no es miembro de $ORG"; echo "| \`$u\` | ❌ no es miembro de la organización |" >> "$GITHUB_STEP_SUMMARY"
+              FAILED=$((FAILED + 1)); continue
+            fi
+            MEMBERS=$(jq -c --arg u "$u" --arg r "$ROLE" '. + {($u): $r}' <<<"$MEMBERS")
+            if [[ "$CUR" == "$ROLE" ]]; then R="sin cambios ($ROLE)"; elif [[ -n "$CUR" ]]; then R="$CUR → $ROLE"; else R="alta ($ROLE)"; fi
+          else
+            MEMBERS=$(jq -c --arg u "$u" 'del(.[$u])' <<<"$MEMBERS")
+            if [[ -n "$CUR" ]]; then R="baja"; else R="no era miembro (gestionado)"; fi
+          fi
+          echo "| \`$u\` | $R |" >> "$GITHUB_STEP_SUMMARY"
+        done
+        (( FAILED == 0 )) || { echo "::error::$FAILED usuario(s) no válidos: no se aplica nada"; exit 1; }
+        [[ "$(jq '[.[] | select(. == "maintainer")] | length' <<<"$MEMBERS")" -gt 0 ]] \
+          || echo "::warning::$SLUG queda sin maintainers gestionados: nadie del equipo podrá aprobar altas/bajas"
+        jq -n --arg org "$ORG" --arg tribu "$TRIBU" --arg squad "$SQUAD" --arg description "$DESCRIPTION" \
+          --argjson members "$MEMBERS" --argjson import "$IMPORT" --argjson im "$IMPORT_MEMBERS" \
+          '{organization: $org, tribu: $tribu, squad: $squad, description: $description, members: $members,
+            import_existing: $import, import_members: $im}' > "$RUNNER_TEMP/tf-team-members.tfvars.json"
+        echo "file=$RUNNER_TEMP/tf-team-members.tfvars.json" >> "$GITHUB_OUTPUT"
+
+    - name: Terraform · plan / apply
+      id: tf
+      uses: cvch29/platform-actions/platform-engineering/terraform@main
+      with:
+        working-directory: ${{ inputs.modules-path }}/team
+        backend-key: selfservice/github/teams/${{ steps.slug.outputs.slug }}.tfstate
+        state-resource-group: ${{ inputs.state-resource-group }}
+        state-storage-account: ${{ inputs.state-storage-account }}
+        state-container: ${{ inputs.state-container }}
+        var-file: ${{ steps.vars.outputs.file }}
+        github-token: ${{ inputs.token }}
+        command: ${{ inputs.command }}

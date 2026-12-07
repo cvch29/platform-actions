@@ -1,0 +1,230 @@
+name: tf-github-repo
+description: >-
+  Alta, reconciliación o archivado de un repositorio de componente con Terraform (módulo terraform/github/repository de
+  platform-selfservice, state en Azure Storage). Mismo resultado que github-repo-create + github-repo-protect: propiedad
+  (custom properties + topics), permisos de equipos, CODEOWNERS, rulesets y environments. Si el repositorio ya existe y
+  aún no está en el state (creado con la versión gh), lo adopta con import (repo, rulesets y políticas de deployment).
+  Requiere azure-login previo (state con Entra ID).
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con administration, contents, environments, members y custom properties write."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Nombre final del repositorio (<prefijo>-<nombre>, sin owner)."
+    required: true
+  description:
+    description: "Descripción (10-200). Vacío = la del state o la del repositorio existente."
+    required: false
+    default: ""
+  visibility:
+    description: "internal | private. Vacío = la del state, la del repositorio existente o internal."
+    required: false
+    default: ""
+  template-repository:
+    description: "Template owner/nombre (solo al crear). Vacío = repositorio vacío."
+    required: false
+    default: ""
+  tribu:
+    description: "Tribu dueña. Vacío = la del state o la custom property del repositorio."
+    required: false
+    default: ""
+  squad:
+    description: "Squad dueño. Vacío = el del state o la custom property del repositorio."
+    required: false
+    default: ""
+  family:
+    description: "Familia (backend-ms | backend-fun | mobile | library | infra). Vacío = state o custom property."
+    required: false
+    default: ""
+  stack:
+    description: "Stack. Vacío = state o custom property."
+    required: false
+    default: ""
+  branching-strategy:
+    description: "tbd | gitflow. Vacío = state o custom property."
+    required: false
+    default: ""
+  admin-team:
+    description: "Slug del equipo de plataforma (admin + CODEOWNERS de .github/)."
+    required: true
+  archived:
+    description: "true = archivar (topic decommissioned + archived). Valores permitidos: true | false."
+    required: false
+    default: "false"
+  modules-path:
+    description: "Ruta a los módulos terraform/github dentro del checkout de platform-selfservice."
+    required: false
+    default: "terraform/github"
+  state-resource-group:
+    description: "Resource group de la Storage Account de estado."
+    required: true
+  state-storage-account:
+    description: "Storage Account de estado."
+    required: true
+  state-container:
+    description: "Contenedor de estado."
+    required: false
+    default: "tfstate"
+  command:
+    description: "plan (solo muestra cambios) | apply."
+    required: false
+    default: "plan"
+
+outputs:
+  url:
+    description: "URL del repositorio (tras apply)."
+    value: ${{ fromJSON(steps.tf.outputs.outputs-json || '{}').url }}
+  has-changes:
+    description: "true si el plan tenía cambios."
+    value: ${{ steps.tf.outputs.has-changes || steps.adopt.outputs.has-changes }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        ARCHIVED: ${{ inputs.archived }}
+        CMD: ${{ inputs.command }}
+        MODULES: ${{ inputs.modules-path }}
+        TEMPLATE: ${{ inputs.template-repository }}
+        ADMIN: ${{ inputs.admin-team }}
+      run: |
+        set -euo pipefail
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$REPO" =~ ^[a-z][a-z0-9-]{1,48}[a-z0-9]$ ]] || { echo "::error::repository inválido (kebab-case, 3-50)"; exit 1; }
+        [[ "$REPO" != platform-* ]] || { echo "::error::Los repos platform-* los gestiona DevSecOps"; exit 1; }
+        [[ "$ARCHIVED" =~ ^(true|false)$ ]] || { echo "::error::archived debe ser true|false"; exit 1; }
+        [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
+        [[ -z "$TEMPLATE" || "$TEMPLATE" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::template-repository inválido"; exit 1; }
+        [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
+        [[ -f "$MODULES/repository/main.tf" ]] || { echo "::error::No existe el módulo $MODULES/repository"; exit 1; }
+
+    - name: State · leer
+      id: state
+      uses: cvch29/platform-actions/platform-engineering/terraform@main
+      with:
+        working-directory: ${{ inputs.modules-path }}/repository
+        backend-key: selfservice/github/repositories/${{ inputs.repository }}.tfstate
+        state-resource-group: ${{ inputs.state-resource-group }}
+        state-storage-account: ${{ inputs.state-storage-account }}
+        state-container: ${{ inputs.state-container }}
+        command: output
+
+    - name: Variables (+ adopción de lo creado con gh)
+      id: vars
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        DESCRIPTION: ${{ inputs.description }}
+        VISIBILITY: ${{ inputs.visibility }}
+        TEMPLATE: ${{ inputs.template-repository }}
+        TRIBU: ${{ inputs.tribu }}
+        SQUAD: ${{ inputs.squad }}
+        FAMILY: ${{ inputs.family }}
+        STACK: ${{ inputs.stack }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        ADMIN: ${{ inputs.admin-team }}
+        ARCHIVED: ${{ inputs.archived }}
+        CMD: ${{ inputs.command }}
+        HAS_STATE: ${{ steps.state.outputs.has-state }}
+        STATE: ${{ steps.state.outputs.outputs-json }}
+      run: |
+        set -euo pipefail
+        BASE='{}'; EXISTS=false
+        [[ "$HAS_STATE" != "true" ]] || BASE=$(jq -c '.settings // {}' <<<"$STATE")
+        if CUR=$(gh api "repos/$ORG/$REPO" 2>/dev/null); then EXISTS=true; fi
+        IMPORT=false; RULESETS='{}'; POLICIES='{}'
+        if [[ "$EXISTS" == "true" && "$HAS_STATE" != "true" ]]; then
+          IMPORT=true
+          echo "::notice::$REPO existe pero no está en el state: se adopta con import"
+          PROPS=$(gh api "repos/$ORG/$REPO/properties/values" --jq 'map({(.property_name): .value}) | add // {}' 2>/dev/null || echo '{}')
+          BASE=$(jq -c --argjson p "$PROPS" --argjson r "$CUR" '{
+              description: $r.description, visibility: $r.visibility,
+              tribu: $p.tribu, squad: $p.squad, family: $p.family, stack: $p.stack, branching: $p.branching
+            } | with_entries(select(.value != null and .value != ""))' <<<'{}')
+          RULESETS=$(gh api "repos/$ORG/$REPO/rulesets?includes_parents=false" \
+            --jq '[.[] | select(.name | test("^platform-(integration|release-branches|tags)$")) | {(.name): .id}] | add // {}')
+          for e in dev qa release prod; do
+            P=$(gh api "repos/$ORG/$REPO/environments/$e/deployment-branch-policies" \
+              --jq "[.branch_policies[] | {(\"$e|\" + (.type // \"branch\") + \":\" + .name): .id}] | add // {}" 2>/dev/null || echo '{}')
+            POLICIES=$(jq -c --argjson p "$P" '. + $p' <<<"$POLICIES")
+          done
+        fi
+        [[ "$EXISTS" == "true" || "$ARCHIVED" == "false" ]] || { echo "::error::No existe $ORG/$REPO"; exit 1; }
+        [[ "$EXISTS" == "false" || "$HAS_STATE" == "true" || -z "$TEMPLATE" ]] || echo "::notice::El repositorio ya existe: se ignora el template"
+
+        # Inputs explícitos > state > repositorio existente
+        VARS=$(jq -c -n --argjson base "$BASE" \
+          --arg org "$ORG" --arg name "$REPO" --arg description "$DESCRIPTION" --arg visibility "$VISIBILITY" \
+          --arg template "$TEMPLATE" --arg tribu "$TRIBU" --arg squad "$SQUAD" --arg family "$FAMILY" --arg stack "$STACK" \
+          --arg branching "$BRANCHING" --arg admin "$ADMIN" '
+            ({visibility: "internal"} + $base + ({description: $description, visibility: $visibility, template: $template,
+              tribu: $tribu, squad: $squad, family: $family, stack: $stack, branching: $branching}
+              | with_entries(select(.value != "")))) + {organization: $org, name: $name, admin_team: $admin}')
+        for k in description tribu squad family stack branching; do
+          jq -e --arg k "$k" '.[$k] // "" | length > 0' <<<"$VARS" >/dev/null \
+            || { echo "::error::Falta $k (no viene en los inputs, ni en el state, ni en el repositorio)"; exit 1; }
+        done
+
+        # Archivar un repo que no estaba en el state: primero se adopta (sin archivar) y luego se archiva, porque
+        # sobre un repo archivado no se pueden escribir CODEOWNERS ni rulesets.
+        ADOPT=false; MAIN=true
+        if [[ "$IMPORT" == "true" && "$ARCHIVED" == "true" ]]; then
+          ADOPT=true
+          if [[ "$CMD" == "plan" ]]; then MAIN=false; echo "::notice::plan: se muestra la adopción; el archivado se planifica tras aplicarla"; fi
+        fi
+        IMPORTS=$(jq -c -n --argjson r "$RULESETS" --argjson p "$POLICIES" \
+          '{import_existing: true, existing_rulesets: $r, existing_deployment_policies: $p}')
+        jq --argjson i "$IMPORTS" '. + $i + {archived: false}' <<<"$VARS" > "$RUNNER_TEMP/tf-repo-adopt.tfvars.json"
+        if [[ "$IMPORT" == "true" && "$ADOPT" == "false" ]]; then
+          jq --argjson i "$IMPORTS" --argjson a "$ARCHIVED" '. + $i + {archived: $a}' <<<"$VARS" > "$RUNNER_TEMP/tf-repo.tfvars.json"
+        else
+          jq --argjson a "$ARCHIVED" '. + {archived: $a}' <<<"$VARS" > "$RUNNER_TEMP/tf-repo.tfvars.json"
+        fi
+        {
+          echo "adopt=$ADOPT"; echo "main=$MAIN"
+          echo "adopt-file=$RUNNER_TEMP/tf-repo-adopt.tfvars.json"; echo "file=$RUNNER_TEMP/tf-repo.tfvars.json"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "### Repositorio \`$REPO\` · Terraform ($CMD)"
+          echo "- En state: $HAS_STATE · existe en GitHub: $EXISTS · adopción (import): $IMPORT · archivar: $ARCHIVED"
+          jq -r '"- tribu \(.tribu) · squad \(.squad) · \(.family)/\(.stack) · \(.branching) · \(.visibility)"' <<<"$VARS"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Terraform · adoptar
+      id: adopt
+      if: steps.vars.outputs.adopt == 'true'
+      uses: cvch29/platform-actions/platform-engineering/terraform@main
+      with:
+        working-directory: ${{ inputs.modules-path }}/repository
+        backend-key: selfservice/github/repositories/${{ inputs.repository }}.tfstate
+        state-resource-group: ${{ inputs.state-resource-group }}
+        state-storage-account: ${{ inputs.state-storage-account }}
+        state-container: ${{ inputs.state-container }}
+        var-file: ${{ steps.vars.outputs.adopt-file }}
+        github-token: ${{ inputs.token }}
+        command: ${{ inputs.command }}
+
+    - name: Terraform · plan / apply
+      id: tf
+      if: steps.vars.outputs.main == 'true'
+      uses: cvch29/platform-actions/platform-engineering/terraform@main
+      with:
+        working-directory: ${{ inputs.modules-path }}/repository
+        backend-key: selfservice/github/repositories/${{ inputs.repository }}.tfstate
+        state-resource-group: ${{ inputs.state-resource-group }}
+        state-storage-account: ${{ inputs.state-storage-account }}
+        state-container: ${{ inputs.state-container }}
+        var-file: ${{ steps.vars.outputs.file }}
+        github-token: ${{ inputs.token }}
+        command: ${{ inputs.command }}

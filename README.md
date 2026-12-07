@@ -67,11 +67,15 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
 | | `release-readiness` | Último rc, no liberado, integrado en la rama, gates en verde |
 | | `port-report` | UPSERT en Port sin bloquear |
+| | `terraform` | Root module con state en Azure Storage (Entra ID, sin llaves): init (`-lockfile=readonly`) → validate → plan (resumen en el job) → apply/destroy del mismo plan · `command: output` devuelve los outputs del state |
 | **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Tribu/squad y sus equipos (inputs o custom properties/topics del repo) · namespace y Rollout desde `platform-charts/envs` |
 | | `github-team-create` · `github-team-members` | Equipo `tribu-<t>` o `squad-<t>-<s>` (hijo) con maintainers · alta/baja de miembros |
 | | `github-repo-create` · `github-repo-protect` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS · rulesets + environments por TBD/GitFlow |
 | | `github-repo-access` · `github-repo-archive` | Acceso de otro equipo (sin admin) · archivado con confirmación y chequeo GitOps |
+| | `tf-github-repo` · `tf-github-repo-archive` | Igual que `github-repo-create` + `github-repo-protect` / `github-repo-archive`, con Terraform (state en Azure Storage; adopta con `import` lo creado con `gh`) |
+| | `tf-github-team` · `tf-github-team-members` | Igual que `github-team-create` / `github-team-members`, con Terraform (leer-modificar-aplicar sobre el state del equipo) |
+| | `tf-github-repo-access` | Igual que `github-repo-access`, con Terraform (mapa de accesos del repo en su state) |
 | | `aks-restart-workload` · `aks-diagnostics` | Reinicio de Rollout/Deployment esperando Healthy · diagnóstico de solo lectura |
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |

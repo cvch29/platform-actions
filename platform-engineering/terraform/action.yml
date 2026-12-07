@@ -1,0 +1,165 @@
+name: terraform
+description: >-
+  Ejecuta un root module de Terraform con estado en Azure Storage (backend azurerm con Entra ID, sin llaves; requiere
+  azure-login previo): init (lockfile de solo lectura) → validate → plan (resumen en el job) → apply / destroy del
+  mismo plan. command=output solo inicializa y devuelve los outputs del state (para leer-modificar-aplicar).
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio del root module."
+    required: true
+  backend-key:
+    description: "Clave del state en el contenedor (ej. selfservice/github/teams/squad-pagos-checkout.tfstate)."
+    required: true
+  state-resource-group:
+    description: "Resource group de la Storage Account de estado."
+    required: true
+  state-storage-account:
+    description: "Storage Account de estado."
+    required: true
+  state-container:
+    description: "Contenedor de estado."
+    required: false
+    default: "tfstate"
+  var-file:
+    description: "Archivo de variables (.tfvars.json). Vacío = sin archivo."
+    required: false
+    default: ""
+  command:
+    description: "Operación. Valores permitidos: plan | apply | destroy | output."
+    required: false
+    default: "plan"
+  github-token:
+    description: "Token para el provider integrations/github (se expone como GITHUB_TOKEN solo a Terraform). Vacío = no aplica."
+    required: false
+    default: ""
+  terraform-version:
+    description: "Versión de Terraform CLI (SemVer)."
+    required: false
+    default: "1.17.3"
+
+outputs:
+  has-changes:
+    description: "true si el plan tenía cambios."
+    value: ${{ steps.plan.outputs.has-changes }}
+  has-state:
+    description: "true si el state ya tenía outputs (recurso gestionado por Terraform)."
+    value: ${{ steps.output.outputs.has-state }}
+  outputs-json:
+    description: "Outputs del state en JSON compacto (command=output, o tras apply)."
+    value: ${{ steps.output.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validar inputs
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        KEY: ${{ inputs.backend-key }}
+        RG: ${{ inputs.state-resource-group }}
+        SA: ${{ inputs.state-storage-account }}
+        CT: ${{ inputs.state-container }}
+        VARS: ${{ inputs.var-file }}
+        CMD: ${{ inputs.command }}
+        TFV: ${{ inputs.terraform-version }}
+      run: |
+        set -euo pipefail
+        [[ -f "$WD/versions.tf" || -f "$WD/main.tf" ]] || { echo "::error::$WD no es un root module de Terraform"; exit 1; }
+        [[ "$KEY" =~ ^[a-z0-9][a-z0-9/_.-]{1,200}\.tfstate$ ]] || { echo "::error::backend-key inválido"; exit 1; }
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::state-resource-group inválido"; exit 1; }
+        [[ "$SA" =~ ^[a-z0-9]{3,24}$ ]] || { echo "::error::state-storage-account inválido"; exit 1; }
+        [[ "$CT" =~ ^[a-z0-9-]{3,63}$ ]] || { echo "::error::state-container inválido"; exit 1; }
+        [[ -z "$VARS" || -f "$VARS" ]] || { echo "::error::No existe var-file $VARS"; exit 1; }
+        [[ "$CMD" =~ ^(plan|apply|destroy|output)$ ]] || { echo "::error::command debe ser plan|apply|destroy|output"; exit 1; }
+        [[ "$TFV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::terraform-version debe ser SemVer"; exit 1; }
+
+    - name: Instalar Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        terraform_wrapper: false
+
+    - name: Init (state en Azure Storage)
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        KEY: ${{ inputs.backend-key }}
+        RG: ${{ inputs.state-resource-group }}
+        SA: ${{ inputs.state-storage-account }}
+        CT: ${{ inputs.state-container }}
+        TF_IN_AUTOMATION: "true"
+      run: |
+        set -euo pipefail
+        terraform -chdir="$WD" init -input=false -lockfile=readonly \
+          -backend-config="resource_group_name=$RG" -backend-config="storage_account_name=$SA" \
+          -backend-config="container_name=$CT" -backend-config="key=$KEY" \
+          -backend-config="use_azuread_auth=true" -backend-config="use_cli=true"
+
+    - name: Validate
+      if: inputs.command != 'output'
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+      run: terraform -chdir="$WD" validate -no-color
+
+    - name: Plan
+      id: plan
+      if: inputs.command != 'output'
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        VARS: ${{ inputs.var-file }}
+        CMD: ${{ inputs.command }}
+        KEY: ${{ inputs.backend-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        TF_IN_AUTOMATION: "true"
+      run: |
+        set -euo pipefail
+        [[ -n "$GITHUB_TOKEN" ]] || unset GITHUB_TOKEN
+        ARGS=(-input=false -no-color -lock-timeout=5m -out=tfplan -detailed-exitcode)
+        [[ -z "$VARS" ]] || ARGS+=("-var-file=$(realpath "$VARS")")
+        [[ "$CMD" != "destroy" ]] || ARGS+=(-destroy)
+        set +e
+        terraform -chdir="$WD" plan "${ARGS[@]}" | tee "$RUNNER_TEMP/plan.txt"
+        rc=${PIPESTATUS[0]}
+        set -e
+        case "$rc" in
+          0) echo "has-changes=false" >> "$GITHUB_OUTPUT" ;;
+          2) echo "has-changes=true" >> "$GITHUB_OUTPUT" ;;
+          *) echo "::error::terraform plan falló (exit $rc)"; exit "$rc" ;;
+        esac
+        {
+          echo "### Terraform · \`$KEY\` ($CMD)"
+          grep -E '^(Plan:|No changes\.|Changes to Outputs:)' "$RUNNER_TEMP/plan.txt" | sed 's/^/- /' || true
+          echo; echo "<details><summary>Plan</summary>"; echo; echo '```'
+          grep -vE '^\s*$' "$RUNNER_TEMP/plan.txt" | tail -c 60000
+          echo '```'; echo "</details>"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Apply
+      if: (inputs.command == 'apply' || inputs.command == 'destroy') && steps.plan.outputs.has-changes == 'true'
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        TF_IN_AUTOMATION: "true"
+      run: |
+        set -euo pipefail
+        [[ -n "$GITHUB_TOKEN" ]] || unset GITHUB_TOKEN
+        terraform -chdir="$WD" apply -input=false -no-color -lock-timeout=5m tfplan
+
+    - name: Outputs
+      id: output
+      if: inputs.command != 'plan'
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        # State nuevo (aún sin outputs) = {}
+        JSON=$(terraform -chdir="$WD" output -json 2>/dev/null | jq -c 'with_entries(.value = .value.value)') || JSON=""
+        [[ -n "$JSON" && "$JSON" != "{}" ]] && HAS=true || { JSON='{}'; HAS=false; }
+        echo "json=$JSON" >> "$GITHUB_OUTPUT"
+        echo "has-state=$HAS" >> "$GITHUB_OUTPUT"
