@@ -51,6 +51,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `release-publish` | Publica el Release final (pre-release → Latest) tras verificar prod |
 | | `gitflow-backmerge` | PR automático `main → develop` tras liberar |
 | | `tbd-cherry-pick` | TBD: PR automático `cherry-pick/pr-<N>-<X.Y.Z> → release/X.Y.Z` de un fix fusionado en `main` (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
+| | `release-cut` | TBD: crea `release/X.Y.Z` desde `main` (versión por commits, PR `chore(release)` con el CHANGELOG) o hotfix desde la versión publicada |
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | commitlint, merge commits, commits firmados |

@@ -1,0 +1,186 @@
+name: release-cut
+description: >-
+  TBD: corta la rama de estabilización release/X.Y.Z.
+  type release: desde la rama principal; versión indicada o calculada de los commits desde la última versión publicada
+  (! o BREAKING CHANGE = major, feat = minor, resto = patch). Mueve [Unreleased] a "## [X.Y.Z] - fecha" en la rama y abre
+  el PR chore/release-X.Y.Z -> main con el mismo cambio (auto-merge tras revisión), para que la próxima versión no repita
+  esas entradas. Si el CHANGELOG ya tiene "## [X.Y.Z]" como primera versión, solo crea la rama.
+  type hotfix: desde el tag publicado (from-tag o el último); versión = patch siguiente. Agrega "## [X.Y.Z] - fecha" vacía:
+  los fixes llegan de main con el label cherry-pick/X.Y.Z (o cherry-pick, la rama queda activa hasta publicarse).
+  Los commits se crean con la API GraphQL (createCommitOnBranch) y el token de la App: GitHub los firma. La rama nueva
+  dispara release.yml (push a release/*): rc.1 -> qa -> gates -> prod. Requiere checkout con fetch-depth 0 y tags.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token de la App de plataforma con contents write y pull-requests write sobre el repositorio."
+    required: true
+  type:
+    description: "Tipo de corte. Valores permitidos: release | hotfix."
+    required: true
+  version:
+    description: "Versión X.Y.Z (sin v). Vacío = calculada (release: por commits; hotfix: patch siguiente)."
+    required: false
+    default: ""
+  from-tag:
+    description: "Solo hotfix: versión publicada vX.Y.Z a corregir. Vacío = la última publicada."
+    required: false
+    default: ""
+  main-branch:
+    description: "Rama principal (trunk)."
+    required: false
+    default: "main"
+  auto-merge:
+    description: "Auto-merge (squash) del PR chore(release) a main. Valores: true | false."
+    required: false
+    default: "true"
+
+outputs:
+  version:
+    description: "Versión cortada (X.Y.Z)."
+    value: ${{ steps.cut.outputs.version }}
+  branch:
+    description: "Rama creada (release/X.Y.Z)."
+    value: ${{ steps.cut.outputs.branch }}
+  pr-url:
+    description: "PR chore(release) a la rama principal (solo type release con cambio de CHANGELOG)."
+    value: ${{ steps.cut.outputs.pr-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Cut release branch
+      id: cut
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TYPE: ${{ inputs.type }}
+        INPUT_VERSION: ${{ inputs.version }}
+        FROM_TAG: ${{ inputs.from-tag }}
+        MAIN: ${{ inputs.main-branch }}
+        AUTO: ${{ inputs.auto-merge }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        SEMVER='^[0-9]+\.[0-9]+\.[0-9]+$'
+        [[ "$TYPE" =~ ^(release|hotfix)$ ]] || { echo "::error::type debe ser release|hotfix"; exit 1; }
+        [[ -z "$INPUT_VERSION" || "$INPUT_VERSION" =~ $SEMVER ]] || { echo "::error::version debe ser X.Y.Z (sin v)"; exit 1; }
+        [[ -z "$FROM_TAG" || "$FROM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::from-tag debe ser vX.Y.Z"; exit 1; }
+        [[ "$MAIN" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::main-branch inválido"; exit 1; }
+        [[ "$AUTO" =~ ^(true|false)$ ]] || { echo "::error::auto-merge debe ser true|false"; exit 1; }
+        [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0"; exit 1; }
+        T="$RUNNER_TEMP/release-cut"; mkdir -p "$T"
+        gt() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" && "$1" != "$2" ]]; }   # $1 > $2
+        exists() { gh api "repos/$REPO/git/ref/$1" >/dev/null 2>&1; }
+        published() { local s; s=$(gh release view "$1" --repo "$REPO" --json isPrerelease,isDraft \
+          --jq 'if .isDraft or .isPrerelease then "no" else "si" end' 2>/dev/null) || s=no; [[ "$s" == "si" ]]; }
+
+        # ---- Última versión publicada (Release final, no draft ni pre-release)
+        LAST=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null \
+          | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1) || LAST=""
+        DATE=$(date -u +%F)
+
+        if [[ "$TYPE" == "hotfix" ]]; then
+          FROM="${FROM_TAG:-$LAST}"
+          [[ -n "$FROM" ]] || { echo "::error::No hay ninguna versión publicada que corregir"; exit 1; }
+          published "$FROM" || { echo "::error::$FROM no está publicada: un hotfix parte de una versión en producción"; exit 1; }
+          BASE_SHA=$(git rev-parse -q --verify "refs/tags/$FROM^{commit}") || { echo "::error::No existe el tag $FROM en el checkout"; exit 1; }
+          IFS=. read -r MA MI PA <<<"${FROM#v}"
+          V="${INPUT_VERSION:-$MA.$MI.$((PA + 1))}"
+          if [[ "$V" != "$MA.$MI."* ]] || ! gt "$V" "${FROM#v}"; then
+            echo "::error::Un hotfix de $FROM debe ser $MA.$MI.Z con Z > $PA (recibido $V)"; exit 1
+          fi
+        else
+          BASE_SHA=$(git rev-parse -q --verify "refs/remotes/origin/$MAIN") || { echo "::error::No existe origin/$MAIN en el checkout"; exit 1; }
+          if [[ -n "$INPUT_VERSION" ]]; then V="$INPUT_VERSION"
+          elif [[ -z "$LAST" ]]; then
+            V=$(git show "$BASE_SHA:CHANGELOG.md" 2>/dev/null | sed -n -E 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' | head -1)
+            [[ -n "$V" ]] || { echo "::error::Primera versión: indica version (no hay versiones publicadas ni en el CHANGELOG)"; exit 1; }
+          else
+            git rev-parse -q --verify "refs/tags/$LAST" >/dev/null || { echo "::error::No existe el tag $LAST en el checkout"; exit 1; }
+            [[ -n "$(git rev-list "$LAST..$BASE_SHA")" ]] || { echo "::error::$MAIN no tiene cambios desde $LAST"; exit 1; }
+            git log --format='%s%n%b' "$LAST..$BASE_SHA" > "$T/log"
+            IFS=. read -r MA MI PA <<<"${LAST#v}"
+            if grep -qE '^[a-z]+(\([^)]*\))?!: |^BREAKING[ -]CHANGE' "$T/log"; then V="$((MA + 1)).0.0"
+            elif grep -qE '^feat(\([^)]*\))?: ' "$T/log"; then V="$MA.$((MI + 1)).0"
+            else V="$MA.$MI.$((PA + 1))"; fi
+          fi
+          [[ -z "$LAST" ]] || gt "$V" "${LAST#v}" || { echo "::error::$V no es mayor que la última publicada ($LAST)"; exit 1; }
+        fi
+        BR="release/$V"
+        for b in "release/$V" "release/v$V"; do
+          if exists "heads/$b"; then echo "::error::Ya existe la rama $b"; exit 1; fi
+        done
+        if exists "tags/v$V"; then echo "::error::Ya existe el tag v$V: las versiones son inmutables"; exit 1; fi
+
+        # ---- CHANGELOG de la rama nueva
+        git show "$BASE_SHA:CHANGELOG.md" > "$T/CHANGELOG.md" 2>/dev/null || { echo "::error::No hay CHANGELOG.md en $BASE_SHA"; exit 1; }
+        TOP=$(sed -n -E 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' "$T/CHANGELOG.md" | head -1)
+        CHANGE=true
+        if [[ "$TYPE" == "hotfix" ]]; then
+          # Sección vacía arriba de la versión publicada: el cherry-pick agrega "### Fixed" con las entradas
+          awk -v v="$V" -v d="$DATE" '!done && /^## \[[0-9]/ { print "## [" v "] - " d; print ""; done = 1 } { print }' \
+            "$T/CHANGELOG.md" > "$T/new.md"
+        elif [[ "$TOP" == "$V" ]]; then
+          CHANGE=false; echo "::notice::El CHANGELOG ya tiene [$V] como primera versión: solo se crea la rama"
+        else
+          grep -q '^## \[Unreleased\]' "$T/CHANGELOG.md" || { echo "::error::CHANGELOG sin sección ## [Unreleased]"; exit 1; }
+          awk '/^## \[Unreleased\]/ { f = 1; next } /^## \[/ { f = 0 } f && /^[-*] /' "$T/CHANGELOG.md" | grep -q . \
+            || { echo "::error::[Unreleased] está vacío: nada que liberar en $V"; exit 1; }
+          awk -v v="$V" -v d="$DATE" '
+            !done && /^## \[Unreleased\]/ { print; print ""; print "## [" v "] - " d; print ""; done = 1; skip = 1; next }
+            skip && /^[[:space:]]*$/ { next }
+            { skip = 0; print }' "$T/CHANGELOG.md" > "$T/new.md"
+        fi
+
+        # ---- Commit firmado (GraphQL) en una rama de trabajo; release/X.Y.Z apunta a ese commit
+        #      release/* exige PR: el commit no se escribe en la rama protegida, se crea la rama sobre él
+        commit_on() { # $1 rama, $2 titular -> imprime el oid
+          if exists "heads/$1"; then gh api -X PATCH "repos/$REPO/git/refs/heads/$1" -f sha="$BASE_SHA" -F force=true >/dev/null
+          else gh api "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$BASE_SHA" >/dev/null; fi
+          base64 < "$T/new.md" | tr -d '\n' > "$T/b64"
+          jq -n --arg repo "$REPO" --arg br "$1" --arg head "$BASE_SHA" --arg title "$2" --rawfile c "$T/b64" '{
+            query: "mutation($i: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $i) { commit { oid } } }",
+            variables: {i: {branch: {repositoryNameWithOwner: $repo, branchName: $br}, expectedHeadOid: $head,
+              message: {headline: $title}, fileChanges: {additions: [{path: "CHANGELOG.md", contents: $c}]}}}}' > "$T/commit.json"
+          gh api graphql --input "$T/commit.json" --jq '.data.createCommitOnBranch.commit.oid'
+        }
+        PR_URL=""
+        if [[ "$CHANGE" == "true" ]]; then
+          if [[ "$TYPE" == "release" ]]; then WORK="chore/release-$V"; else WORK="release-cut/$V"; fi
+          OID=$(commit_on "$WORK" "chore(release): version $V")
+          [[ "$OID" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No se pudo crear el commit del CHANGELOG"; exit 1; }
+        else OID="$BASE_SHA"; fi
+        gh api "repos/$REPO/git/refs" -f ref="refs/heads/$BR" -f sha="$OID" >/dev/null
+        echo "::notice::Creada $BR en ${OID:0:7} (desde ${FROM:-$MAIN})"
+
+        if [[ "$CHANGE" == "true" && "$TYPE" == "hotfix" ]]; then
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$WORK" >/dev/null || true
+        elif [[ "$CHANGE" == "true" ]]; then
+          # main recibe el mismo CHANGELOG: la próxima versión no repite las entradas liberadas en $V
+          # shellcheck disable=SC2016 # backticks de markdown, no expansión
+          printf '## Descripción\nCorte de la versión %s: mueve `[Unreleased]` a `## [%s]` en el CHANGELOG.\nLa rama `%s` ya se creó desde este commit y está en estabilización (rc → qa → prod).\n\n## Tipo de cambio\n- [x] chore (release)\n\n## Evidencia\n- Run: %s/%s/actions/runs/%s\n' \
+            "$V" "$V" "$BR" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID" > "$T/body.md"
+          PR_URL=$(gh pr list --repo "$REPO" --base "$MAIN" --head "$WORK" --state open --json url --jq '.[0].url // ""')
+          [[ -n "$PR_URL" ]] || PR_URL=$(gh pr create --repo "$REPO" --base "$MAIN" --head "$WORK" --title "chore(release): version $V" --body-file "$T/body.md")
+          if [[ "$AUTO" == "true" ]]; then
+            gh pr merge "$PR_URL" --repo "$REPO" --auto --squash >/dev/null 2>&1 \
+              || echo "::notice::Auto-merge no disponible: fusionar $PR_URL tras la revisión"
+          fi
+        fi
+
+        # Otras ramas release/* activas (vX.Y.Z sin publicar): el label cherry-pick las incluye a todas
+        OTHERS=""
+        for b in $(gh api "repos/$REPO/git/matching-refs/heads/release/" --jq '.[].ref' | sed 's#^refs/heads/##'); do
+          [[ "$b" != "$BR" && "$b" =~ ^release/v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+          x="${b#release/}"; published "v${x#v}" || OTHERS+="$b "
+        done
+        [[ -z "$OTHERS" ]] || echo "::warning::Otras ramas release activas: ${OTHERS% }. Usa cherry-pick/X.Y.Z para elegir destino"
+
+        { echo "### Release cut · $V"
+          echo "- Tipo: $TYPE · desde \`${FROM:-$MAIN}\` (\`${BASE_SHA:0:7}\`)"
+          echo "- Rama: \`$BR\` (\`${OID:0:7}\`) → release.yml genera v$V-rc.1"
+          [[ -z "$PR_URL" ]] || echo "- CHANGELOG en $MAIN: $PR_URL"
+          [[ "$TYPE" != "hotfix" ]] || echo "- Fixes: PR \`fix: ...\` a $MAIN con el label \`cherry-pick/$V\`"
+        } >> "$GITHUB_STEP_SUMMARY"
+        { echo "version=$V"; echo "branch=$BR"; echo "pr-url=$PR_URL"; } >> "$GITHUB_OUTPUT"

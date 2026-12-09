@@ -104,7 +104,9 @@ runs:
         if [[ "$BRANCHING" == "tbd" ]]; then
           gh label create cherry-pick --repo "$ORG/$REPO" --force --color b85450 \
             --description "TBD: al fusionar en main, abrir PR de cherry-pick a las ramas release/* activas" >/dev/null
-          echo "- label \`cherry-pick\`" >> "$GITHUB_STEP_SUMMARY"
+          gh label create release-only --repo "$ORG/$REPO" --force --color d79b00 \
+            --description "TBD: fix directo a release/* (no aplica a main). Lo pone un maintainer" >/dev/null
+          echo "- labels \`cherry-pick\` y \`release-only\`" >> "$GITHUB_STEP_SUMMARY"
         fi
 
     - name: Environments

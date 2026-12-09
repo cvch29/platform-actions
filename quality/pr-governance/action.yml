@@ -3,6 +3,7 @@ description: >-
   Buenas prácticas del PR según la estrategia de ramas (tbd | gitflow): estructura del título
   (Conventional Commits + ticket), rama origen/destino permitidas, versión de ramas release/hotfix,
   plantilla de descripción, tamaño máximo, CHANGELOG y etiqueta de tamaño.
+  TBD: fix/* -> release/* solo con el label release-only puesto por un maintainer/admin distinto del autor.
 author: DevSecOps
 
 inputs:
@@ -71,7 +72,7 @@ runs:
           const flows = {
             tbd: [
               { base: '^main$', head: `^${work}$` },
-              // ramas de estabilización: solo cherry-picks de fixes ya integrados en main
+              // ramas de estabilización: cherry-picks de fixes ya integrados en main; fix/* solo con el label release-only (regla 6c)
               { base: '^release/v?[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(cherry-pick|fix)/[a-z0-9._-]+$' },
             ],
             gitflow: [
@@ -85,6 +86,8 @@ runs:
           if (!allowed) errors.push(`Flujo no permitido en ${process.env.STRATEGY}: '${head}' -> '${base}'`);
           const isBackmerge = process.env.STRATEGY === 'gitflow' && head === 'main' && base === 'develop';
           const isBot = /^(renovate|deps)\//.test(head);
+          // PR de corte de versión abierto por shared-release-cut (CHANGELOG [Unreleased] -> [X.Y.Z]): sin ticket
+          const isCut = /^chore\/release-[0-9]+\.[0-9]+\.[0-9]+$/.test(head) && /^chore\(release\): /.test(title);
 
           // 2. Estructura del título: tipo(scope)!: asunto [TICKET]
           const ticketRe = process.env.TICKET_PATTERN ? new RegExp(process.env.TICKET_PATTERN) : null;
@@ -93,11 +96,11 @@ runs:
             errors.push(`Título inválido: '${title}'. Formato: tipo(scope): asunto en minúscula [PROJ-123] ` +
                         `(tipos: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert)`);
           }
-          if (ticketRe && !isBackmerge && !isBot && !ticketRe.test(title) && !ticketRe.test(head)) {
+          if (ticketRe && !isBackmerge && !isBot && !isCut && !ticketRe.test(title) && !ticketRe.test(head)) {
             errors.push(`El título o la rama debe referenciar un ticket (${process.env.TICKET_PATTERN})`);
           }
           if (process.env.STRATEGY === 'tbd' && /^release\//.test(base) && !/^fix(\([a-z0-9-]+\))?: /.test(title)) {
-            errors.push('TBD: a release/* solo entran fixes (fix: ...) ya integrados en main (cherry-pick)');
+            errors.push('TBD: a release/* solo entran fixes (fix: ...): cherry-pick desde main o, con label release-only, fix/*');
           }
           if (/^(release|hotfix)\//.test(head) && !/^(chore|fix)(\(release\))?/.test(title)) {
             errors.push('PR de release/hotfix: usar "chore(release): ..." o "fix(...): ..."');
@@ -146,6 +149,29 @@ runs:
                 const st = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${trunk}...${sha}`, per_page: 1 })
                   .then(r => r.data.status).catch(() => 'missing');
                 if (!['behind', 'identical'].includes(st)) errors.push(`${sha.slice(0, 7)} no está en ${trunk}: el fix va primero a ${trunk} (TBD)`);
+              }
+            }
+          }
+
+          // 6c. TBD · fix/* -> release/*: excepción para un bug que solo existe en la release (en main ya no aplica).
+          //     Exige el label release-only puesto por un maintainer/admin distinto del autor (labels leídos en vivo:
+          //     tras poner el label basta con re-ejecutar el check).
+          if (process.env.STRATEGY === 'tbd' && /^fix\//.test(head) && /^release\//.test(base)) {
+            const live = (await github.rest.issues.listLabelsOnIssue({ ...context.repo, issue_number: pr.number, per_page: 100 })).data.map(l => l.name);
+            if (!live.includes('release-only')) {
+              errors.push(`TBD: el fix va primero a main y llega a ${base} por cherry-pick. Si el bug solo existe en ${base}, ` +
+                          'un maintainer debe poner el label release-only y re-ejecutar este check');
+            } else {
+              const events = await github.paginate(github.rest.issues.listEvents, { ...context.repo, issue_number: pr.number, per_page: 100 });
+              const by = events.filter(e => e.event === 'labeled' && e.label && e.label.name === 'release-only').pop()?.actor?.login;
+              const role = by ? await github.rest.repos.getCollaboratorPermissionLevel({ ...context.repo, username: by })
+                .then(r => r.data.role_name).catch(() => 'none') : 'none';
+              if (!by || !['admin', 'maintain'].includes(role)) {
+                errors.push(`El label release-only lo puso ${by || 'desconocido'} (rol ${role}): debe ponerlo un maintainer o admin`);
+              } else if (by === pr.user.login) {
+                errors.push(`El label release-only lo puso el autor del PR (${by}): debe aprobarlo otro maintainer`);
+              } else {
+                core.notice(`release-only aprobado por ${by} (${role}): recuerda si el fix también aplica a main`);
               }
             }
           }
