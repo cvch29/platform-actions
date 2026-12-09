@@ -1,0 +1,19 @@
+# CodeQL · backend-fun / python · perfil pr
+# PR: hallazgos de seguridad sobre el cambio (rápido, bajo ruido). Bloquea por Code Scanning en el PR.
+# Lo selecciona security/codeql-scan (input config: <dominio>/<tecnología>; perfil por evento).
+# paths-ignore aplica a JS/TS, Python y a build-mode none. En lenguajes compilados (Java/Kotlin, Swift, Go con
+# build manual/autobuild) no limita el análisis: lo analizado lo decide la compilación.
+name: "platform · backend-fun/python · pr"
+
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  - "**/.github/**"
+  - "**/.python_packages/**"
+  - "**/.venv/**"
+  - "**/__pycache__/**"
+  - "**/coverage/**"
+  - "**/dist/**"
+  - "**/generated/**"
+  - "**/venv/**"

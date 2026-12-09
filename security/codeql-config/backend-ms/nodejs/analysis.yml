@@ -1,0 +1,18 @@
+# CodeQL · backend-ms / nodejs · perfil analysis
+# Análisis de rama (nocturno / manual / push): seguridad + calidad sobre la rama por defecto. Es la línea base contra la que se comparan los PR.
+# Lo selecciona security/codeql-scan (input config: <dominio>/<tecnología>; perfil por evento).
+# paths-ignore aplica a JS/TS, Python y a build-mode none. En lenguajes compilados (Java/Kotlin, Swift, Go con
+# build manual/autobuild) no limita el análisis: lo analizado lo decide la compilación.
+name: "platform · backend-ms/nodejs · analysis"
+
+queries:
+  - uses: security-and-quality
+
+paths-ignore:
+  - "**/*.min.js"
+  - "**/.github/**"
+  - "**/build/**"
+  - "**/coverage/**"
+  - "**/dist/**"
+  - "**/generated/**"
+  - "**/node_modules/**"

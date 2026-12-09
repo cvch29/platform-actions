@@ -1,5 +1,8 @@
 name: codeql-scan
-description: SAST con GitHub Advanced Security (CodeQL). Publica los hallazgos en Code Scanning.
+description: >-
+  SAST con GitHub Advanced Security (CodeQL). Publica los hallazgos en Code Scanning. Con config (<dominio>/<tecnología>)
+  usa el archivo de análisis de plataforma security/codeql-config/<dominio>/<tecnología>/<perfil>.yml: perfil pr en
+  pull_request (security-extended) y analysis en push / workflow_dispatch / schedule (security-and-quality).
 author: DevSecOps
 
 inputs:
@@ -16,31 +19,60 @@ inputs:
     required: false
     default: "mvn -B -ntp -DskipTests package"
   queries:
-    description: "Suite de queries. Valores permitidos: security-extended | security-and-quality."
+    description: "Suite de queries sin config. Valores permitidos: security-extended | security-and-quality. Con config la define el archivo."
     required: false
     default: "security-extended"
+  config:
+    description: >-
+      Archivo de análisis de plataforma: <dominio>/<tecnología> (backend-ms/java|nodejs|golang, backend-fun/python,
+      mobile/android|ios|react-native, library/maven|gradle|npm). Vacío = solo queries.
+    required: false
+    default: ""
+  profile:
+    description: "Perfil del archivo de análisis. Valores permitidos: auto (pr en pull_request, analysis en el resto) | pr | analysis."
+    required: false
+    default: "auto"
 
 runs:
   using: composite
   steps:
     - name: Validate inputs
+      id: cfg
       shell: bash
       env:
         LANG_IN: ${{ inputs.language }}
         MODE: ${{ inputs.build-mode }}
         QUERIES: ${{ inputs.queries }}
+        CONFIG: ${{ inputs.config }}
+        PROFILE: ${{ inputs.profile }}
+        EVENT_NAME: ${{ github.event_name }}
       run: |
         set -euo pipefail
         [[ "$LANG_IN" =~ ^(java-kotlin|javascript-typescript|python|csharp|go|swift)$ ]] || { echo "::error::language inválido"; exit 1; }
         [[ "$MODE" =~ ^(manual|autobuild|none)$ ]] || { echo "::error::build-mode inválido"; exit 1; }
         [[ "$QUERIES" =~ ^(security-extended|security-and-quality)$ ]] || { echo "::error::queries inválido"; exit 1; }
+        [[ "$PROFILE" =~ ^(auto|pr|analysis)$ ]] || { echo "::error::profile debe ser auto|pr|analysis"; exit 1; }
+        if [[ -z "$CONFIG" ]]; then
+          { echo "config-file="; echo "queries=$QUERIES"; } >> "$GITHUB_OUTPUT"; exit 0
+        fi
+        [[ "$CONFIG" =~ ^[a-z-]+/[a-z-]+$ ]] || { echo "::error::config debe ser <dominio>/<tecnología>"; exit 1; }
+        if [[ "$PROFILE" == "auto" ]]; then
+          case "$EVENT_NAME" in pull_request|pull_request_target) PROFILE="pr" ;; *) PROFILE="analysis" ;; esac
+        fi
+        FILE="$GITHUB_ACTION_PATH/../codeql-config/$CONFIG/$PROFILE.yml"
+        [[ -f "$FILE" ]] || { echo "::error::No existe el archivo de análisis $CONFIG/$PROFILE.yml (ver security/codeql-config)"; exit 1; }
+        FILE=$(cd "$(dirname "$FILE")" && pwd)/$(basename "$FILE")
+        # Las queries las define el archivo: pasar queries al init las reemplazaría
+        { echo "config-file=$FILE"; echo "queries="; } >> "$GITHUB_OUTPUT"
+        echo "CodeQL · $CONFIG · perfil $PROFILE ($EVENT_NAME)" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Init CodeQL
       uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         languages: ${{ inputs.language }}
         build-mode: ${{ inputs.build-mode }}
-        queries: ${{ inputs.queries }}
+        queries: ${{ steps.cfg.outputs.queries }}
+        config-file: ${{ steps.cfg.outputs.config-file }}
 
     - name: Compile
       if: inputs.build-mode == 'manual'

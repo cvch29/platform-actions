@@ -1,0 +1,19 @@
+# CodeQL · mobile / ios · perfil pr
+# PR: hallazgos de seguridad sobre el cambio (rápido, bajo ruido). Bloquea por Code Scanning en el PR.
+# Lo selecciona security/codeql-scan (input config: <dominio>/<tecnología>; perfil por evento).
+# paths-ignore aplica a JS/TS, Python y a build-mode none. En lenguajes compilados (Java/Kotlin, Swift, Go con
+# build manual/autobuild) no limita el análisis: lo analizado lo decide la compilación.
+name: "platform · mobile/ios · pr"
+
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  - "**/.build/**"
+  - "**/.github/**"
+  - "**/Carthage/**"
+  - "**/DerivedData/**"
+  - "**/Pods/**"
+  - "**/build/**"
+  - "**/coverage/**"
+  - "**/generated/**"

@@ -13,9 +13,19 @@ inputs:
     required: false
     default: "App"
   queries:
-    description: "Suite de queries. Valores permitidos: security-extended | security-and-quality."
+    description: "Suite de queries sin domain. Valores permitidos: security-extended | security-and-quality."
     required: false
     default: "security-extended"
+  domain:
+    description: >-
+      Dominio para el archivo de análisis de plataforma (security/codeql-config/<dominio>/<stack>/<pr|analysis>.yml).
+      Valores permitidos: backend-ms | backend-fun | mobile | library. Vacío = solo queries.
+    required: false
+    default: ""
+  tech:
+    description: "Tecnología del archivo de análisis. Vacío = el stack (library: maven | gradle | npm)."
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -68,3 +78,4 @@ runs:
         build-mode: ${{ steps.lang.outputs.mode }}
         build-command: ${{ inputs.stack == 'android' && format('{0} --no-daemon assembleDebug', steps.android.outputs.gradle) || steps.lang.outputs.cmd }}
         queries: ${{ inputs.queries }}
+        config: ${{ inputs.domain && format('{0}/{1}', inputs.domain, inputs.tech || inputs.stack) || '' }}

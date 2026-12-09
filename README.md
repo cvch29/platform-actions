@@ -56,9 +56,10 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | commitlint, merge commits, commits firmados |
-| | `sonar-scan` | SonarQube + Quality Gate con el scanner de cada build: `maven` (Java), `gradle` (Android; el servicio aplica el plugin `org.sonarqube`) o `cli` (Node, Go, Python, iOS, React Native) |
+| | `sonar-scan` | SonarQube + Quality Gate con el scanner de cada build: `maven` (Java), `gradle` (Android / Kotlin) o `cli` (Node, Go, Python, iOS, React Native). Dos análisis según el evento: **PR** (`pull_request`: `pullrequest.key/branch/base`) y **rama** (`push`, `workflow_dispatch` o `schedule` nocturno: `branch.name`). Siempre `projectName`, `projectVersion` = `<versión>-<run>` (input o CHANGELOG / pom / gradle.properties / package.json) y `sourceEncoding`. El repo **no necesita el plugin**: maven lo invoca por coordenadas con la versión fijada en la action (`maven-plugin-version`) y gradle lo inyecta con un init script (`gradle-plugin-version`) si el build no aplica `org.sonarqube` |
 | | `workflow-lint` | yamllint, actionlint, zizmor, pinning por SHA |
 | **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs · gitleaks (CLI fijado por versión + SHA256; commits del PR o historial completo) |
+| | `codeql-config/<dominio>/<tecnología>/{pr,analysis}.yml` | Archivos de análisis CodeQL por dominio (`backend-ms`, `backend-fun`, `mobile`, `library`) y tecnología: `pr` (`security-extended`, en `pull_request`) y `analysis` (`security-and-quality`, en `push` / manual / nocturno), con `paths-ignore` por tecnología (`build`, `.gradle`, `node_modules`, `Pods`, `target`, `vendor`…). `codeql-scan` (input `config`) y `codeql-stack` (input `domain`) eligen el perfil por evento |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
 | | `dast-scan` | ZAP baseline / API (Fortify cuando esté licenciado) |
 | | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN) |
