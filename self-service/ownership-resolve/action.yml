@@ -91,7 +91,7 @@ runs:
             TRIBU=$(grep -m1 '^tribu-' <<<"$TOPICS" | sed 's/^tribu-//' || true)
             SQUAD=$(grep -m1 '^squad-' <<<"$TOPICS" | sed 's/^squad-//' || true)
           fi
-          [[ "$TRIBU" =~ $NAME && "$SQUAD" =~ $NAME ]] || { echo "::error::$REPO no declara tribu/squad válidos (custom properties o topics tribu-*/squad-*)"; exit 1; }
+          [[ "$TRIBU" =~ $NAME && "$SQUAD" =~ $NAME ]] || { echo "::error::$REPO no declara tribu/squad válidos (custom properties o topics tribu-*/squad-*). Si se creó fuera del self-service, el equipo de plataforma lo regulariza con platform-selfservice → github-repo-adopt"; exit 1; }
         fi
         TRIBU_TEAM="tribu-$TRIBU"
         SQUAD_TEAM=""; [[ -z "$SQUAD" ]] || SQUAD_TEAM="squad-$TRIBU-$SQUAD"
