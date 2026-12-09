@@ -72,12 +72,12 @@ runs:
             tbd: [
               { base: '^main$', head: `^${work}$` },
               // ramas de estabilización: solo cherry-picks de fixes ya integrados en main
-              { base: '^release/[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(cherry-pick|fix)/[a-z0-9._-]+$' },
+              { base: '^release/v?[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(cherry-pick|fix)/[a-z0-9._-]+$' },
             ],
             gitflow: [
               { base: '^develop$', head: `^${work}$` },
               { base: '^develop$', head: '^main$' },                          // back-merge
-              { base: '^main$', head: '^(release|hotfix)/[0-9]+\\.[0-9]+\\.[0-9]+$' },
+              { base: '^main$', head: '^(release|hotfix)/v?[0-9]+\\.[0-9]+\\.[0-9]+$' },
               { base: '^(release|hotfix)/', head: `^${work}$` },            // fixes sobre release/hotfix
             ],
           }[process.env.STRATEGY];
@@ -126,7 +126,7 @@ runs:
             errors.push('El PR cambia código pero no agrega entrada en CHANGELOG.md [Unreleased]');
           }
           // 6. Versión de la rama release/hotfix = CHANGELOG
-          const m = head.match(/^(release|hotfix)\/([0-9]+\.[0-9]+\.[0-9]+)$/);
+          const m = head.match(/^(release|hotfix)\/v?([0-9]+\.[0-9]+\.[0-9]+)$/); // release/X.Y.Z o release/vX.Y.Z
           if (m) {
             const { data } = await github.rest.repos.getContent({ ...context.repo, path: 'CHANGELOG.md', ref: pr.head.sha });
             const text = Buffer.from(data.content, 'base64').toString();
