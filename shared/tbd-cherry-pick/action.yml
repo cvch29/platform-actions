@@ -7,17 +7,39 @@ description: >-
   sus líneas nuevas se agregan bajo "## [X.Y.Z]" / "### Fixed" de la rama de release.
   Destino: target-branch o, si está vacío, los labels del PR: "cherry-pick/X.Y.Z" (rama explícita) o "cherry-pick"
   (ramas release/X.Y.Z cuyo vX.Y.Z aún no está publicado; normalmente una). Idempotente: si el PR de cherry-pick ya
-  existe o el cambio ya está en la rama, no hace nada. Con conflictos fuera del CHANGELOG comenta en el PR original
-  los pasos manuales y falla. Requiere checkout con fetch-depth 0 y merges por squash (estándar de la plataforma).
+  existe o el cambio ya está en la rama, no hace nada.
+  Disparo: pr-number (platform-selfservice, a demanda) o commit-sha + only-labeled (pipeline de dev en el push a main:
+  busca el PR que fusionó ese commit y actúa solo si tiene un label cherry-pick*).
+  Conflictos fuera del CHANGELOG (on-conflict: draft-pr): abre el PR en borrador con las marcas de conflicto y comenta en
+  el PR original los pasos para resolverlas; pr-governance lo bloquea mientras queden marcas. Conflictos no representables
+  (binarios, borrados) o on-conflict: fail: comenta los pasos manuales y falla.
+  Requiere checkout con fetch-depth 0 y merges por squash (estándar de la plataforma).
 author: DevSecOps
 
 inputs:
   github-token:
     description: "Token de la App de plataforma con contents write y pull-requests write sobre el repositorio."
     required: true
+  repository:
+    description: "Repositorio owner/nombre sobre el que opera. Vacío = el del workflow (github.repository)."
+    required: false
+    default: ""
   pr-number:
-    description: "Número del PR fusionado en la rama principal."
-    required: true
+    description: "Número del PR fusionado en la rama principal. Vacío = el PR que fusionó commit-sha."
+    required: false
+    default: ""
+  commit-sha:
+    description: "Commit de la rama principal (push del merge). Se usa si pr-number está vacío."
+    required: false
+    default: ""
+  only-labeled:
+    description: "Actuar solo si el PR tiene un label cherry-pick o cherry-pick/X.Y.Z (disparo desde el pipeline). Valores: true | false."
+    required: false
+    default: "false"
+  on-conflict:
+    description: "Con conflictos fuera del CHANGELOG. Valores: draft-pr (PR en borrador con las marcas, para resolver) | fail."
+    required: false
+    default: "draft-pr"
   target-branch:
     description: "Rama destino release/X.Y.Z. Vacío = según los labels del PR."
     required: false
@@ -45,13 +67,21 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         PR: ${{ inputs.pr-number }}
+        COMMIT: ${{ inputs.commit-sha }}
+        ONLY: ${{ inputs.only-labeled }}
+        ONCONF: ${{ inputs.on-conflict }}
         TARGET: ${{ inputs.target-branch }}
         MAIN: ${{ inputs.main-branch }}
         AUTO: ${{ inputs.auto-merge }}
-        REPO: ${{ github.repository }}
+        REPO: ${{ inputs.repository || github.repository }}
       run: |
         set -euo pipefail
-        [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr-number inválido"; exit 1; }
+        [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::repository debe ser owner/nombre"; exit 1; }
+        [[ -n "$PR" || -n "$COMMIT" ]] || { echo "::error::Indica pr-number o commit-sha"; exit 1; }
+        [[ -z "$PR" || "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr-number inválido"; exit 1; }
+        [[ -z "$COMMIT" || "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit-sha inválido"; exit 1; }
+        [[ "$ONLY" =~ ^(true|false)$ ]] || { echo "::error::only-labeled debe ser true|false"; exit 1; }
+        [[ "$ONCONF" =~ ^(draft-pr|fail)$ ]] || { echo "::error::on-conflict debe ser draft-pr|fail"; exit 1; }
         [[ "$MAIN" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::main-branch inválido"; exit 1; }
         [[ -z "$TARGET" || "$TARGET" =~ ^release/v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::target-branch debe ser release/X.Y.Z o release/vX.Y.Z"; exit 1; }
         [[ "$AUTO" =~ ^(true|false)$ ]] || { echo "::error::auto-merge debe ser true|false"; exit 1; }
@@ -63,8 +93,18 @@ runs:
         branch_of() { local v="${1#v}"; for b in "release/$v" "release/v$v"; do
           git rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null && { echo "$b"; return; }; done; echo "release/$v"; }
 
-        # ---- PR original
+        # ---- PR original (del número o del commit del push)
+        if [[ -z "$PR" ]]; then
+          PR=$(gh api "repos/$REPO/commits/$COMMIT/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$COMMIT\")][0].number // empty" 2>/dev/null) || PR=""
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::notice::${COMMIT:0:7} no viene de un PR fusionado: nada que hacer"; echo "urls=" >> "$GITHUB_OUTPUT"; exit 0; }
+        fi
         gh api "repos/$REPO/pulls/$PR" > "$T/pr.json"
+        LABELS=$(jq -r '.labels[].name' "$T/pr.json")
+        if [[ "$ONLY" == "true" && -z "$TARGET" ]] && ! grep -qE '^cherry-pick(/v?[0-9]+\.[0-9]+\.[0-9]+)?$' <<<"$LABELS"; then
+          echo "::notice::#$PR sin label cherry-pick: nada que hacer"; echo "urls=" >> "$GITHUB_OUTPUT"; exit 0
+        fi
+        AUTHOR=$(jq -r .user.login "$T/pr.json")
         MERGED=$(jq -r .merged "$T/pr.json"); BASE=$(jq -r .base.ref "$T/pr.json")
         SHA=$(jq -r .merge_commit_sha "$T/pr.json"); TITLE=$(jq -r .title "$T/pr.json")
         [[ "$MERGED" == "true" ]] || { echo "::notice::#$PR no está fusionado: nada que hacer"; echo "urls=" >> "$GITHUB_OUTPUT"; exit 0; }
@@ -83,7 +123,6 @@ runs:
         # ---- Ramas destino
         if [[ -n "$TARGET" ]]; then TARGETS="$TARGET"
         else
-          LABELS=$(jq -r '.labels[].name' "$T/pr.json")
           TARGETS=""
           for v in $(sed -n -E 's#^cherry-pick/v?([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' <<<"$LABELS"); do TARGETS+="$(branch_of "$v")"$'\n'; done
           if [[ -z "$TARGETS" ]] && grep -qx 'cherry-pick' <<<"$LABELS"; then
@@ -114,9 +153,21 @@ runs:
 
           # ---- Aplicar en local (sin commit): el commit firmado lo crea la API
           git checkout -q --detach "origin/$DST"
+          CONFLICTED=""
           if ! git cherry-pick --no-commit ${MAINLINE[@]+"${MAINLINE[@]}"} "$SHA" >/dev/null 2>&1; then
             CONFLICTS=$(git diff --name-only --diff-filter=U)
-            if [[ -n "$(grep -vx 'CHANGELOG.md' <<<"$CONFLICTS" || true)" ]]; then
+            OTHER=$(grep -vx 'CHANGELOG.md' <<<"$CONFLICTS" || true)
+            # draft-pr: solo si cada archivo en conflicto existe y tiene marcas de texto (no binarios ni borrados)
+            REPRESENTABLE=false
+            if [[ -n "$OTHER" && "$ONCONF" == "draft-pr" ]]; then
+              REPRESENTABLE=true
+              while IFS= read -r f; do [[ -f "$f" ]] && grep -q '^<<<<<<< ' "$f" || REPRESENTABLE=false; done <<<"$OTHER"
+            fi
+            if [[ "$REPRESENTABLE" == "true" ]]; then
+              while IFS= read -r f; do git add -- "$f"; done <<<"$OTHER"
+              CONFLICTED="$OTHER"
+              echo "::warning::$DST: conflictos en $(tr '\n' ' ' <<<"$OTHER"): PR en borrador para resolverlos"
+            elif [[ -n "$OTHER" ]]; then
               clean
               # shellcheck disable=SC2016 # backticks de markdown, no expansión
               comment "$(printf '🍒 Cherry-pick a `%s` con **conflictos** en:\n\n```\n%s\n```\n\nResolverlo a mano:\n\n```bash\ngit switch -c %s origin/%s\ngit cherry-pick -x %s %s\n# resolver, git cherry-pick --continue, push y PR a %s con el mismo título\n```' \
@@ -165,7 +216,8 @@ runs:
             else base64 < "$P" | tr -d '\n' > "$T/b64"; jq -nc --arg p "$P" --rawfile c "$T/b64" '{path: $p, contents: $c}' >> "$T/add.jsonl"; fi
           done < <(git diff --cached --name-status --no-renames)
           jq -n --arg repo "$REPO" --arg br "$BR" --arg head "$BASE_SHA" --arg title "$TITLE" \
-            --arg body "$(printf '(cherry picked from commit %s)\n\nPR original: #%s' "$SHA" "$PR")" \
+            --arg body "$(printf '(cherry picked from commit %s)\n\nPR original: #%s%s' "$SHA" "$PR" \
+              "${CONFLICTED:+$'\n\n'CONFLICTOS sin resolver en: $(tr '\n' ' ' <<<"$CONFLICTED")}")" \
             --slurpfile add "$T/add.jsonl" --slurpfile del "$T/del.jsonl" '{
               query: "mutation($i: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $i) { commit { oid } } }",
               variables: {i: {branch: {repositoryNameWithOwner: $repo, branchName: $br}, expectedHeadOid: $head,
@@ -176,8 +228,24 @@ runs:
           jq -r .body "$T/pr.json" | sed 's/^null$//' > "$T/body.md"
           # La marca "cherry picked from commit" queda en el squash (mensaje = cuerpo del PR): detecta repeticiones
           # shellcheck disable=SC2016 # backticks de markdown, no expansión
-          { printf '> 🍒 Cherry-pick automático de #%s hacia `%s` (cherry picked from commit %s)\n\n' "$PR" "$DST" "$SHA"; cat "$T/body.md"; } > "$T/pr-body.md"
-          URL=$(gh pr create --repo "$REPO" --base "$DST" --head "$BR" --title "$TITLE" --body-file "$T/pr-body.md")
+          {
+            printf '> 🍒 Cherry-pick automático de #%s hacia `%s` (cherry picked from commit %s)\n\n' "$PR" "$DST" "$SHA"
+            if [[ -n "$CONFLICTED" ]]; then
+              printf '> [!WARNING]\n> **Conflictos sin resolver** (marcas `<<<<<<<` / `>>>>>>>`) en:\n'
+              sed 's/^/> - `/; s/$/`/' <<<"$CONFLICTED"
+              printf '>\n> Resolver en esta rama con un commit firmado y marcar el PR como *Ready for review*.\n\n'
+            fi
+            cat "$T/body.md"
+          } > "$T/pr-body.md"
+          DRAFT=(); [[ -z "$CONFLICTED" ]] || DRAFT=(--draft)
+          URL=$(gh pr create --repo "$REPO" --base "$DST" --head "$BR" --title "$TITLE" --body-file "$T/pr-body.md" ${DRAFT[@]+"${DRAFT[@]}"})
+          if [[ -n "$CONFLICTED" ]]; then
+            # shellcheck disable=SC2016 # backticks de markdown, no expansión
+            comment "$(printf '🍒 @%s el cherry-pick a `%s` tiene **conflictos**: %s (borrador).\n\nArchivos:\n%s\n\n```bash\ngit fetch origin && git switch %s\n# resolver las marcas <<<<<<< / >>>>>>>\ngit commit -S -am "fix: resolver conflictos del cherry-pick a %s" && git push\n```\nLuego marcar el PR como *Ready for review*.' \
+              "$AUTHOR" "$DST" "$URL" "$(sed 's/^/- `/; s/$/`/' <<<"$CONFLICTED")" "$BR" "$DST")"
+            URLS+="$URL "; echo "- \`$DST\` ← #$PR: $URL (borrador, conflictos)" >> "$GITHUB_STEP_SUMMARY"
+            continue
+          fi
           if [[ "$AUTO" == "true" ]]; then
             gh pr merge "$URL" --repo "$REPO" --auto --squash >/dev/null 2>&1 \
               || echo "::notice::Auto-merge no disponible en el repositorio: fusionar $URL tras la revisión"

@@ -100,10 +100,10 @@ runs:
         jq -n '{name: "platform-tags", target: "tag", enforcement: "active",
           conditions: {ref_name: {include: ["refs/tags/v*"], exclude: []}},
           rules: [{type: "deletion"}, {type: "update"}]}' | upsert platform-tags
-        # TBD: label que dispara el cherry-pick automático del fix a las ramas release/* activas (cherry-pick.yml)
+        # TBD: cherry-pick = destino ramas release/* activas (github-repo-cherry-pick); release-only = excepción fix/* -> release/*
         if [[ "$BRANCHING" == "tbd" ]]; then
           gh label create cherry-pick --repo "$ORG/$REPO" --force --color b85450 \
-            --description "TBD: al fusionar en main, abrir PR de cherry-pick a las ramas release/* activas" >/dev/null
+            --description "TBD: llevar este fix a las ramas release/* activas (platform-selfservice: github-repo-cherry-pick)" >/dev/null
           gh label create release-only --repo "$ORG/$REPO" --force --color d79b00 \
             --description "TBD: fix directo a release/* (no aplica a main). Lo pone un maintainer" >/dev/null
           echo "- labels \`cherry-pick\` y \`release-only\`" >> "$GITHUB_STEP_SUMMARY"
