@@ -1,7 +1,8 @@
 name: version-resolve
 description: >-
   Calcula la versión desde el primer encabezado versionado de CHANGELOG.md (## [X.Y.Z]).
-  dev   -> vX.Y.Z-dev.<run_number> (si X.Y.Z ya fue liberada, usa la siguiente minor). Sin tag Git.
+  dev   -> vX.Y.Z-dev.<run_number> (si X.Y.Z ya fue liberada, la siguiente según los commits desde su tag:
+           ! o BREAKING CHANGE = major, feat = minor, resto = patch, igual que release-cut). Sin tag Git.
   rc    -> siguiente vX.Y.Z-rc.N.
   final -> vX.Y.Z y el último rc que se promoverá.
   Requiere checkout con fetch-depth 0 (tags).
@@ -59,7 +60,16 @@ runs:
         RC_TAG=""
         case "$MODE" in
           dev)
-            if $RELEASED; then IFS=. read -r MA MI _ <<<"$VERSION"; VERSION="$MA.$((MI + 1)).0"; fi
+            # Versión del CHANGELOG ya liberada: la próxima según los commits desde ese tag, igual que release-cut
+            # (! o BREAKING CHANGE = major, feat = minor, resto = patch). .N = run_number del workflow (único).
+            if $RELEASED; then
+              IFS=. read -r MA MI PA <<<"$VERSION"
+              LOG=$(git log --format='%s%n%b' "v$VERSION..HEAD")
+              if grep -qE '^[a-z]+(\([^)]*\))?!: |^BREAKING[ -]CHANGE' <<<"$LOG"; then VERSION="$((MA + 1)).0.0"; BUMP="major"
+              elif grep -qE '^feat(\([^)]*\))?: ' <<<"$LOG"; then VERSION="$MA.$((MI + 1)).0"; BUMP="minor"
+              else VERSION="$MA.$MI.$((PA + 1))"; BUMP="patch"; fi
+              echo "::notice::v$MA.$MI.$PA ya liberada: próxima versión $VERSION ($BUMP según los commits desde el tag)"
+            fi
             TAG="v$VERSION-dev.$RUN_NUMBER" ;;
           rc|final)
             if [[ -n "$EXPECTED" && "$EXPECTED" != "$VERSION" ]]; then

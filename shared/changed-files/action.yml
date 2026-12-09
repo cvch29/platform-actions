@@ -49,6 +49,7 @@ runs:
         github-token: ${{ inputs.github-token }}
         script: |
           let files = [];
+          let source = '';
           if (context.eventName === 'pull_request') {
             const list = await github.paginate(github.rest.pulls.listFiles, {
               ...context.repo, pull_number: context.payload.pull_request.number, per_page: 100,
@@ -59,6 +60,9 @@ runs:
               ...context.repo, basehead: `${context.payload.before}...${context.sha}`,
             });
             files = (cmp.data.files || []).map(f => f.filename);
+            if (!files.length) source = 'push sin diferencias';
+          } else {
+            source = context.eventName === 'push' ? 'primer push de la rama' : context.eventName;
           }
           // Sin información (primer push, workflow_dispatch): se asume que cambió todo.
           const unknown = files.length === 0;
@@ -76,6 +80,7 @@ runs:
           core.setOutput('ci-only', String(ciOnly));
           await core.summary.addHeading('Cambios detectados', 3).addTable([
             [{data: 'Categoría', header: true}, {data: 'Valor', header: true}],
-            ['Archivos', String(files.length)], ['App', String(isApp || other.length > 0)],
+            ['Archivos', unknown ? `— (${source || 'sin diff'}: se asume que cambió todo)` : String(files.length)],
+            ['App', String(isApp || other.length > 0)],
             ['CI/.github', String(isWf)], ['Solo docs', String(docsOnly)], ['Solo CI', String(ciOnly)],
           ]).write();
