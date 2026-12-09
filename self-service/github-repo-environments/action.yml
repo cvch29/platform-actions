@@ -1,0 +1,96 @@
+name: github-repo-environments
+description: >-
+  Crea o actualiza (idempotente) los GitHub Environments que exigen los pipelines de plataforma: dev, qa, release
+  y prod. Reviewers de equipo en release (sign-off QA) y prod, y deployment refs según la estrategia de ramas.
+  La usan github-repo-protect (alta de repo) y el self-service github-repo-environments (repos existentes).
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con environments write sobre el repo y members read (equipos reviewers)."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Nombre del repositorio."
+    required: true
+  branching-strategy:
+    description: "Estrategia de ramas. Valores permitidos: tbd | gitflow | auto (lee la custom property o el topic branching del repo)."
+    required: true
+  environments:
+    description: "Environments a crear, separados por coma. Valores permitidos: dev, qa, release, prod."
+    required: false
+    default: "dev,qa,release,prod"
+  release-reviewers-team:
+    description: "Slug del equipo que firma el environment release (sign-off QA)."
+    required: true
+  prod-reviewers-team:
+    description: "Slug del equipo que aprueba el environment prod."
+    required: true
+
+outputs:
+  branching-strategy:
+    description: "Estrategia aplicada (tbd | gitflow)."
+    value: ${{ steps.envs.outputs.branching }}
+
+runs:
+  using: composite
+  steps:
+    - name: Environments
+      id: envs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        REPO: ${{ inputs.repository }}
+        BRANCHING: ${{ inputs.branching-strategy }}
+        ENVS: ${{ inputs.environments }}
+        REL: ${{ inputs.release-reviewers-team }}
+        PROD: ${{ inputs.prod-reviewers-team }}
+      run: |
+        set -euo pipefail
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
+        [[ "$BRANCHING" =~ ^(tbd|gitflow|auto)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow|auto"; exit 1; }
+        for t in "$REL" "$PROD"; do [[ "$t" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::slug de equipo inválido: $t"; exit 1; }; done
+        LIST=$(tr ',' ' ' <<<"$ENVS" | xargs -n1 | sort -u | xargs)
+        [[ -n "$LIST" ]] || { echo "::error::environments vacío"; exit 1; }
+        for e in $LIST; do [[ "$e" =~ ^(dev|qa|release|prod)$ ]] || { echo "::error::environment no soportado: $e (dev|qa|release|prod)"; exit 1; }; done
+        gh api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe el repositorio $ORG/$REPO (o la App no tiene acceso)"; exit 1; }
+
+        if [[ "$BRANCHING" == "auto" ]]; then
+          BRANCHING=$(gh api "repos/$ORG/$REPO/properties/values" --jq '.[] | select(.property_name == "branching") | .value // empty' 2>/dev/null || true)
+          [[ -n "$BRANCHING" ]] || BRANCHING=$(gh api "repos/$ORG/$REPO/topics" --jq '.names[]' 2>/dev/null | sed -n 's/^branching-//p' | head -1)
+          [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { echo "::error::$REPO no declara la estrategia (custom property branching o topic branching-tbd|gitflow): indícala en branching-strategy"; exit 1; }
+          echo "Estrategia detectada: $BRANCHING"
+        fi
+        echo "branching=$BRANCHING" >> "$GITHUB_OUTPUT"
+
+        team_id() { local id; id=$(gh api "orgs/$ORG/teams/$1" --jq '.id' 2>/dev/null) || { echo "::error::No existe el equipo $1" >&2; return 1; }; echo "$id"; }
+        env_put() { # $1 nombre, $2 reviewers JSON, $3 refs (branch:patrón tag:patrón ...) vacío = sin restricción
+          local custom=false; [[ -z "$3" ]] || custom=true
+          jq -n --argjson r "$2" --argjson c "$custom" '{wait_timer: 0, prevent_self_review: ($r | length > 0), reviewers: $r,
+            deployment_branch_policy: (if $c then {protected_branches: false, custom_branch_policies: true} else null end)}' \
+            | gh api --method PUT "repos/$ORG/$REPO/environments/$1" --input - --silent
+          local existing; existing=$(gh api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"' 2>/dev/null) || existing=""
+          for ref in $3; do
+            grep -qxF "$ref" <<<"$existing" && continue
+            jq -n --arg t "${ref%%:*}" --arg n "${ref#*:}" '{type: $t, name: $n}' \
+              | gh api --method POST "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --input - --silent
+          done
+          echo "| \`$1\` | ${4:-—} | ${3:-sin restricción} |" >> "$GITHUB_STEP_SUMMARY"
+        }
+
+        if [[ "$BRANCHING" == "tbd" ]]; then DEV_REFS="branch:main"; PROD_REFS="branch:main branch:release/* tag:v*"
+        else DEV_REFS="branch:develop"; PROD_REFS="branch:main branch:release/* branch:hotfix/* tag:v*"; fi
+        { echo "### Environments de \`$REPO\` ($BRANCHING)"; echo "| Environment | Reviewers | Deployment refs |"; echo "|---|---|---|"; } >> "$GITHUB_STEP_SUMMARY"
+        for e in dev qa release prod; do
+          [[ " $LIST " == *" $e "* ]] || continue
+          case "$e" in
+            dev)     env_put dev '[]' "$DEV_REFS" ;;
+            qa)      env_put qa '[]' "branch:main branch:develop branch:release/* branch:hotfix/* tag:v*" ;;
+            release) ID=$(team_id "$REL"); env_put release "$(jq -n --argjson i "$ID" '[{type: "Team", id: $i}]')" "branch:release/* branch:hotfix/* tag:v*" "$REL" ;;
+            prod)    ID=$(team_id "$PROD"); env_put prod "$(jq -n --argjson i "$ID" '[{type: "Team", id: $i}]')" "$PROD_REFS" "$PROD" ;;
+          esac
+        done

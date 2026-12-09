@@ -110,34 +110,11 @@ runs:
         fi
 
     - name: Environments
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        REPO: ${{ inputs.repository }}
-        BRANCHING: ${{ inputs.branching-strategy }}
-        REL: ${{ inputs.release-reviewers-team }}
-        PROD: ${{ inputs.prod-reviewers-team }}
-      run: |
-        set -euo pipefail
-        team_id() { gh api "orgs/$ORG/teams/$1" --jq '.id' 2>/dev/null || { echo "::error::No existe el equipo $1" >&2; exit 1; }; }
-        REL_ID=$(team_id "$REL"); PROD_ID=$(team_id "$PROD")
-        env_put() { # $1 nombre, $2 reviewers JSON, $3 refs (rama:patrón tag:patrón ...) vacío = sin restricción
-          local custom=false; [[ -z "$3" ]] || custom=true
-          jq -n --argjson r "$2" --argjson c "$custom" '{wait_timer: 0, prevent_self_review: ($r | length > 0), reviewers: $r,
-            deployment_branch_policy: (if $c then {protected_branches: false, custom_branch_policies: true} else null end)}' \
-            | gh api --method PUT "repos/$ORG/$REPO/environments/$1" --input - --silent
-          local existing; existing=$(gh api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"' 2>/dev/null) || existing=""
-          for ref in $3; do
-            grep -qxF "$ref" <<<"$existing" && continue
-            jq -n --arg t "${ref%%:*}" --arg n "${ref#*:}" '{type: $t, name: $n}' \
-              | gh api --method POST "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --input - --silent
-          done
-          echo "- environment \`$1\` ${3:+(refs: $3)}" >> "$GITHUB_STEP_SUMMARY"
-        }
-        if [[ "$BRANCHING" == "tbd" ]]; then DEV_REFS="branch:main"; PROD_REFS="branch:main branch:release/* tag:v*"
-        else DEV_REFS="branch:develop"; PROD_REFS="branch:main branch:release/* branch:hotfix/* tag:v*"; fi
-        env_put dev '[]' "$DEV_REFS"
-        env_put qa '[]' "branch:main branch:develop branch:release/* branch:hotfix/* tag:v*"
-        env_put release "$(jq -n --argjson i "$REL_ID" '[{type: "Team", id: $i}]')" "branch:release/* branch:hotfix/* tag:v*"
-        env_put prod "$(jq -n --argjson i "$PROD_ID" '[{type: "Team", id: $i}]')" "$PROD_REFS"
+      uses: cvch29/platform-actions/self-service/github-repo-environments@main
+      with:
+        token: ${{ inputs.token }}
+        organization: ${{ inputs.organization }}
+        repository: ${{ inputs.repository }}
+        branching-strategy: ${{ inputs.branching-strategy }}
+        release-reviewers-team: ${{ inputs.release-reviewers-team }}
+        prod-reviewers-team: ${{ inputs.prod-reviewers-team }}
