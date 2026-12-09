@@ -80,6 +80,7 @@ runs:
         REPO: ${{ inputs.repository || github.repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::repository debe ser owner/nombre"; exit 1; }
         SEMVER='^[0-9]+\.[0-9]+\.[0-9]+$'
         [[ "$TYPE" =~ ^(release|hotfix)$ ]] || { echo "::error::type debe ser release|hotfix"; exit 1; }
@@ -95,12 +96,12 @@ runs:
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0"; exit 1; }
         T="$RUNNER_TEMP/release-cut"; mkdir -p "$T"
         gt() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" && "$1" != "$2" ]]; }   # $1 > $2
-        exists() { gh api "repos/$REPO/git/ref/$1" >/dev/null 2>&1; }
-        published() { local s; s=$(gh release view "$1" --repo "$REPO" --json isPrerelease,isDraft \
-          --jq 'if .isDraft or .isPrerelease then "no" else "si" end' 2>/dev/null) || s=no; [[ "$s" == "si" ]]; }
+        exists() { github_api "repos/$REPO/git/ref/$1" >/dev/null 2>&1; }
+        published() { local s; s=$(github_api release view "$1" --repo "$REPO" \
+          --jq 'if .draft or .prerelease then "no" else "si" end' 2>/dev/null) || s=no; [[ "$s" == "si" ]]; }
 
         # ---- Última versión publicada (Release final, no draft ni pre-release)
-        LAST=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null \
+        LAST=$(github_api release finals --repo "$REPO" 2>/dev/null \
           | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1) || LAST=""
         DATE=$(date -u +%F)
 
@@ -160,14 +161,14 @@ runs:
         # ---- Commit firmado (GraphQL) en una rama de trabajo; release/X.Y.Z apunta a ese commit
         #      release/* y hotfix/* exigen PR: el commit no se escribe en la rama protegida, se crea la rama sobre él
         commit_on() { # $1 rama, $2 titular -> imprime el oid
-          if exists "heads/$1"; then gh api -X PATCH "repos/$REPO/git/refs/heads/$1" -f sha="$BASE_SHA" -F force=true >/dev/null
-          else gh api "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$BASE_SHA" >/dev/null; fi
+          if exists "heads/$1"; then github_api -X PATCH "repos/$REPO/git/refs/heads/$1" -f sha="$BASE_SHA" -F force=true >/dev/null
+          else github_api "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$BASE_SHA" >/dev/null; fi
           base64 < "$T/new.md" | tr -d '\n' > "$T/b64"
           jq -n --arg repo "$REPO" --arg br "$1" --arg head "$BASE_SHA" --arg title "$2" --rawfile c "$T/b64" '{
             query: "mutation($i: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $i) { commit { oid } } }",
             variables: {i: {branch: {repositoryNameWithOwner: $repo, branchName: $br}, expectedHeadOid: $head,
               message: {headline: $title}, fileChanges: {additions: [{path: "CHANGELOG.md", contents: $c}]}}}}' > "$T/commit.json"
-          gh api graphql --input "$T/commit.json" --jq '.data.createCommitOnBranch.commit.oid'
+          github_api graphql --input "$T/commit.json" --jq '.data.createCommitOnBranch.commit.oid'
         }
         PR_URL=""
         if [[ "$CHANGE" == "true" ]]; then
@@ -175,28 +176,28 @@ runs:
           OID=$(commit_on "$WORK" "chore(release): version $V")
           [[ "$OID" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No se pudo crear el commit del CHANGELOG"; exit 1; }
         else OID="$BASE_SHA"; fi
-        gh api "repos/$REPO/git/refs" -f ref="refs/heads/$BR" -f sha="$OID" >/dev/null
+        github_api "repos/$REPO/git/refs" -f ref="refs/heads/$BR" -f sha="$OID" >/dev/null
         echo "::notice::Creada $BR en ${OID:0:7} (desde ${FROM:-$INTEG})"
 
         if [[ "$CHANGE" == "true" && "$TYPE" == "hotfix" ]]; then
-          gh api -X DELETE "repos/$REPO/git/refs/heads/$WORK" >/dev/null || true
+          github_api -X DELETE "repos/$REPO/git/refs/heads/$WORK" >/dev/null || true
         elif [[ "$CHANGE" == "true" ]]; then
           # La rama de integración recibe el mismo CHANGELOG: la próxima versión no repite las entradas liberadas en $V
           # shellcheck disable=SC2016 # backticks de markdown, no expansión
           printf '## Descripción\nCorte de la versión %s: mueve `[Unreleased]` a `## [%s]` en el CHANGELOG.\nLa rama `%s` ya se creó desde este commit y está en estabilización (rc → qa → prod).\n\n## Tipo de cambio\n- [x] chore (release)\n\n## Evidencia\n- Run: %s/%s/actions/runs/%s\n' \
             "$V" "$V" "$BR" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$T/body.md"
-          PR_URL=$(gh pr list --repo "$REPO" --base "$INTEG" --head "$WORK" --state open --json url --jq '.[0].url // ""')
-          [[ -n "$PR_URL" ]] || PR_URL=$(gh pr create --repo "$REPO" --base "$INTEG" --head "$WORK" --title "chore(release): version $V" --body-file "$T/body.md")
+          PR_URL=$(github_api pr find --repo "$REPO" --base "$INTEG" --head "$WORK")
+          [[ -n "$PR_URL" ]] || PR_URL=$(github_api pr create --repo "$REPO" --base "$INTEG" --head "$WORK" --title "chore(release): version $V" --body-file "$T/body.md")
           if [[ "$AUTO" == "true" ]]; then
-            gh pr merge "$PR_URL" --repo "$REPO" --auto --squash >/dev/null 2>&1 \
+            github_api pr auto-merge "$PR_URL" --repo "$REPO" --method squash >/dev/null 2>&1 \
               || echo "::notice::Auto-merge no disponible: fusionar $PR_URL tras la revisión"
           fi
         fi
 
         # Otras ramas release/* o hotfix/* activas (vX.Y.Z sin publicar)
         OTHERS=""
-        for b in $(gh api "repos/$REPO/git/matching-refs/heads/release/" --jq '.[].ref' | sed 's#^refs/heads/##') \
-                 $(gh api "repos/$REPO/git/matching-refs/heads/hotfix/" --jq '.[].ref' | sed 's#^refs/heads/##'); do
+        for b in $(github_api "repos/$REPO/git/matching-refs/heads/release/" --jq '.[].ref' | sed 's#^refs/heads/##') \
+                 $(github_api "repos/$REPO/git/matching-refs/heads/hotfix/" --jq '.[].ref' | sed 's#^refs/heads/##'); do
           [[ "$b" != "$BR" && "$b" =~ ^(release|hotfix)/v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
           x="${b#*/}"; published "v${x#v}" || OTHERS+="$b "
         done

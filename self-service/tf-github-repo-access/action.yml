@@ -106,21 +106,22 @@ runs:
         STATE: ${{ steps.state.outputs.outputs-json }}
       run: |
         set -euo pipefail
-        gh api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe $ORG/$REPO"; exit 1; }
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        github_api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe $ORG/$REPO"; exit 1; }
         PROT=$(tr ', ' '\n\n' <<<"$PROTECTED" | sed '/^$/d' | jq -R -s -c 'split("\n") | map(select(. != ""))')
         IMPORT_TEAMS='[]'
         if [[ "$HAS_STATE" == "true" ]]; then
           ACCESS=$(jq -c '.access // {}' <<<"$STATE")
         else
-          # Adopta los accesos de otros equipos otorgados con la versión gh (nunca admin ni equipos protegidos)
-          ACCESS=$(gh api --paginate "repos/$ORG/$REPO/teams?per_page=100" --jq '.[] | {(.slug): .permission}' \
+          # Adopta los accesos de otros equipos otorgados con la versión sin Terraform (nunca admin ni equipos protegidos)
+          ACCESS=$(github_api --paginate "repos/$ORG/$REPO/teams?per_page=100" --jq '.[] | {(.slug): .permission}' \
             | jq -s -c --argjson prot "$PROT" 'add // {} | with_entries(select(.value != "admin" and (.key as $k | $prot | index($k) | not)))')
           IMPORT_TEAMS=$(jq -c 'keys' <<<"$ACCESS")
           [[ "$IMPORT_TEAMS" == "[]" ]] || echo "::notice::Se adoptan accesos existentes: $IMPORT_TEAMS"
         fi
         CUR=$(jq -r --arg t "$TEAM" '.[$t] // ""' <<<"$ACCESS")
         if [[ "$OP" == "grant" ]]; then
-          gh api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
+          github_api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
           ACCESS=$(jq -c --arg t "$TEAM" --arg p "$PERM" '. + {($t): $p}' <<<"$ACCESS")
           if [[ "$CUR" == "$PERM" ]]; then R="sin cambios ($PERM)"; elif [[ -n "$CUR" ]]; then R="$CUR → $PERM"; else R="otorgado ($PERM)"; fi
         else

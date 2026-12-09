@@ -35,9 +35,10 @@ runs:
         DRY: ${{ inputs.dry-run }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$DRY" =~ ^(true|false)$ ]] || { echo "::error::dry-run debe ser true|false"; exit 1; }
-        [[ "$(gh api "users/$ORG" --jq '.type' 2>/dev/null || true)" == "Organization" ]] \
+        [[ "$(github_api "users/$ORG" --jq '.type' 2>/dev/null || true)" == "Organization" ]] \
           || { echo "::error::$ORG no es una organización: las custom properties solo existen en organizaciones"; exit 1; }
 
         # Estándar de plataforma (mismos valores que valida github-repo-create)
@@ -52,7 +53,7 @@ runs:
            allowed_values: ["tbd", "gitflow"]}
         ] | map(. + {required: false, values_editable_by: "org_actors"})')
 
-        CURRENT=$(gh api "orgs/$ORG/properties/schema") || { echo "::error::No se pudo leer el esquema (la App necesita organization custom properties: admin)"; exit 1; }
+        CURRENT=$(github_api "orgs/$ORG/properties/schema") || { echo "::error::No se pudo leer el esquema (la App necesita organization custom properties: admin)"; exit 1; }
 
         # Plan: valores permitidos = unión (nunca se quitan); tipo distinto = conflicto (requiere migración manual)
         PLAN=$(jq -n --argjson d "$DESIRED" --argjson c "$CURRENT" '
@@ -82,5 +83,5 @@ runs:
         echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
         if [[ -z "$CHANGED" ]]; then echo "Sin cambios: el esquema ya cumple el estándar"; exit 0; fi
         if [[ "$DRY" == "true" ]]; then echo "::notice::dry-run: se crearían/actualizarían $CHANGED"; exit 0; fi
-        jq -n --argjson p "$CHANGES" '{properties: $p}' | gh api --method PATCH "orgs/$ORG/properties/schema" --input - --silent
+        jq -n --argjson p "$CHANGES" '{properties: $p}' | github_api --method PATCH "orgs/$ORG/properties/schema" --input - --silent
         echo "::notice::Custom properties aplicadas: $CHANGED"

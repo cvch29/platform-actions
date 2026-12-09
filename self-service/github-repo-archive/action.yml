@@ -49,16 +49,17 @@ runs:
         GITOPS: ${{ inputs.gitops-repository }}
       run: |
         set -euo pipefail
-        ARCHIVED=$(gh api "repos/$ORG/$REPO" --jq '.archived' 2>/dev/null) || { echo "::error::No existe $ORG/$REPO"; exit 1; }
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        ARCHIVED=$(github_api "repos/$ORG/$REPO" --jq '.archived' 2>/dev/null) || { echo "::error::No existe $ORG/$REPO"; exit 1; }
         [[ "$ARCHIVED" == "false" ]] || { echo "::notice::$REPO ya estaba archivado"; exit 0; }
         if [[ -n "$GITOPS" ]]; then
           for e in dev qa prod; do
-            if gh api "repos/$GITOPS/contents/envs/$e/$REPO" --silent 2>/dev/null; then
+            if github_api "repos/$GITOPS/contents/envs/$e/$REPO" --silent 2>/dev/null; then
               echo "::error::$REPO sigue desplegado en $e ($GITOPS/envs/$e/$REPO): retirar primero el despliegue GitOps"; exit 1
             fi
           done
         fi
-        TOPICS=$(gh api "repos/$ORG/$REPO/topics" --jq '.names + ["decommissioned"] | unique | {names: .}')
-        gh api --method PUT "repos/$ORG/$REPO/topics" --input - --silent <<<"$TOPICS"
-        gh api --method PATCH "repos/$ORG/$REPO" -F archived=true --silent
+        TOPICS=$(github_api "repos/$ORG/$REPO/topics" --jq '.names + ["decommissioned"] | unique | {names: .}')
+        github_api --method PUT "repos/$ORG/$REPO/topics" --input - --silent <<<"$TOPICS"
+        github_api --method PATCH "repos/$ORG/$REPO" -F archived=true --silent
         echo "\`$REPO\` archivado (reversible desde Settings por un administrador)" >> "$GITHUB_STEP_SUMMARY"

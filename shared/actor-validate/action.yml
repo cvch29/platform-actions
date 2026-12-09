@@ -80,6 +80,7 @@ runs:
         ORG: ${{ github.repository_owner }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         ok() { echo "mode=$1" >> "$GITHUB_OUTPUT"; echo "requester=$2" >> "$GITHUB_OUTPUT"
                echo "Ejecutor autorizado ($1): $2" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
         # 1) Ejecución programada: la dispara GitHub, no una persona
@@ -90,8 +91,8 @@ runs:
           [[ ",${TRUSTED// /}," == *",$ACTOR,"* ]] || { echo "::error::$ACTOR no está en la lista de bots de confianza (PIPELINE_TRUSTED_BOTS)"; exit 1; }
           ok bot "$ACTOR"
         fi
-        # 3) Persona: permiso efectivo en el repo (gh imprime el error en stdout: solo vale con exit 0)
-        PERM=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq '.permission' 2>/dev/null) || PERM=""
+        # 3) Persona: permiso efectivo en el repo (solo vale con exit 0)
+        PERM=$(github_api "repos/$REPO/collaborators/$ACTOR/permission" --jq '.permission' 2>/dev/null) || PERM=""
         [[ "$PERM" =~ ^(admin|maintain|write)$ ]] || { echo "::error::$ACTOR no tiene permiso de escritura en $REPO (permiso: ${PERM:-ninguno})"; exit 1; }
         [[ "$REQ_SQUAD" == "true" ]] || ok repo "$ACTOR"
         # 4) Ejecución manual / prod / rollback: squad dueño o plataforma
@@ -100,14 +101,14 @@ runs:
           [[ "$PERM" =~ ^(admin|maintain)$ ]] || { echo "::error::$ACTOR necesita maintain/admin en $REPO para ejecutar esta etapa (tiene $PERM)"; exit 1; }
           ok maintainer "$ACTOR"
         fi
-        member() { local r; r=$(GH_TOKEN="$APP_TOKEN" gh api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 1
+        member() { local r; r=$(GH_TOKEN="$APP_TOKEN" github_api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 1
                    [[ "$r" =~ ^(member|maintainer)$ ]]; }
         if member "$ADMIN"; then ok admin "$ACTOR"; fi
-        PROPS=$(GH_TOKEN="$APP_TOKEN" gh api "repos/$REPO/properties/values" 2>/dev/null) || PROPS='[]'
+        PROPS=$(GH_TOKEN="$APP_TOKEN" github_api "repos/$REPO/properties/values" 2>/dev/null) || PROPS='[]'
         TRIBU=$(jq -r '.[] | select(.property_name == "tribu") | .value // empty' <<<"$PROPS" 2>/dev/null || true)
         SQUAD=$(jq -r '.[] | select(.property_name == "squad") | .value // empty' <<<"$PROPS" 2>/dev/null || true)
         if [[ -z "$TRIBU" || -z "$SQUAD" ]]; then
-          TOPICS=$(gh api "repos/$REPO/topics" --jq '.names[]' 2>/dev/null) || TOPICS=""
+          TOPICS=$(github_api "repos/$REPO/topics" --jq '.names[]' 2>/dev/null) || TOPICS=""
           TRIBU=$(grep -m1 '^tribu-' <<<"$TOPICS" | sed 's/^tribu-//' || true)
           SQUAD=$(grep -m1 '^squad-' <<<"$TOPICS" | sed 's/^squad-//' || true)
         fi

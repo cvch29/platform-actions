@@ -3,7 +3,7 @@ description: >-
   Agrega o quita usuarios de un equipo (squad o tribu) con Terraform (módulo terraform/github/team, state en Azure
   Storage): lee los miembros del state, aplica el cambio y reconcilia (leer-modificar-aplicar). Mismo resultado que
   github-team-members. Solo usuarios que ya son miembros de la organización. Si el equipo no estaba en el state (creado
-  con la versión gh), lo adopta con sus miembros actuales. Requiere azure-login previo.
+  con la versión sin Terraform), lo adopta con sus miembros actuales. Requiere azure-login previo.
 author: DevSecOps
 
 inputs:
@@ -114,7 +114,8 @@ runs:
         STATE: ${{ steps.state.outputs.outputs-json }}
       run: |
         set -euo pipefail
-        TEAM=$(gh api "orgs/$ORG/teams/$SLUG" 2>/dev/null) || { echo "::error::No existe el equipo $SLUG"; exit 1; }
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        TEAM=$(github_api "orgs/$ORG/teams/$SLUG" 2>/dev/null) || { echo "::error::No existe el equipo $SLUG"; exit 1; }
         IMPORT=false; IMPORT_MEMBERS='[]'
         if [[ "$HAS_STATE" == "true" ]]; then
           MEMBERS=$(jq -c '.members // {}' <<<"$STATE")
@@ -123,7 +124,7 @@ runs:
           IMPORT=true; MEMBERS='{}'
           echo "::notice::$SLUG no está en el state: se adopta con sus miembros actuales"
           for r in member maintainer; do
-            M=$(gh api --paginate "orgs/$ORG/teams/$SLUG/members?role=$r&per_page=100" --jq '.[].login' \
+            M=$(github_api --paginate "orgs/$ORG/teams/$SLUG/members?role=$r&per_page=100" --jq '.[].login' \
               | jq -R -s -c --arg r "$r" 'split("\n") | map(select(. != "") | {(.): $r}) | add // {}')
             MEMBERS=$(jq -c --argjson m "$M" '. + $m' <<<"$MEMBERS")
           done
@@ -139,7 +140,7 @@ runs:
         for u in $(tr ', ' '\n\n' <<<"$USERS" | sed '/^$/d' | sort -u); do
           CUR=$(jq -r --arg u "$u" '.[$u] // ""' <<<"$MEMBERS")
           if [[ "$OP" == "add" ]]; then
-            if ! gh api "orgs/$ORG/members/$u" --silent 2>/dev/null; then
+            if ! github_api "orgs/$ORG/members/$u" --silent 2>/dev/null; then
               echo "::error::$u no es miembro de $ORG"; echo "| \`$u\` | ❌ no es miembro de la organización |" >> "$GITHUB_STEP_SUMMARY"
               FAILED=$((FAILED + 1)); continue
             fi

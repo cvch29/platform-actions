@@ -65,33 +65,34 @@ runs:
         OP: ${{ inputs.operation }}
       run: |
         set -euo pipefail
-        gh api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        github_api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
         {
           echo "### $([[ "$OP" == add ]] && echo "Alta ($ROLE)" || echo Baja) en \`$TEAM\`"
           echo "| Usuario | Resultado |"; echo "|---|---|"
         } >> "$GITHUB_STEP_SUMMARY"
         CHANGED=0; FAILED=0
         for u in $(tr ', ' '\n\n' <<<"$USERS" | sed '/^$/d' | sort -u); do
-          CUR=$(gh api "orgs/$ORG/teams/$TEAM/memberships/$u" --jq '.role' 2>/dev/null) || CUR=""
+          CUR=$(github_api "orgs/$ORG/teams/$TEAM/memberships/$u" --jq '.role' 2>/dev/null) || CUR=""
           [[ "$CUR" =~ ^(member|maintainer)$ ]] || CUR=""
           if [[ "$OP" == "add" ]]; then
-            if ! gh api "orgs/$ORG/members/$u" --silent 2>/dev/null; then
+            if ! github_api "orgs/$ORG/members/$u" --silent 2>/dev/null; then
               echo "::error::$u no es miembro de $ORG"; echo "| \`$u\` | ❌ no es miembro de la organización |" >> "$GITHUB_STEP_SUMMARY"
               FAILED=$((FAILED + 1)); continue
             fi
             if [[ "$CUR" == "$ROLE" ]]; then echo "| \`$u\` | sin cambios ($ROLE) |" >> "$GITHUB_STEP_SUMMARY"; continue; fi
-            gh api --method PUT "orgs/$ORG/teams/$TEAM/memberships/$u" -f role="$ROLE" --silent
+            github_api --method PUT "orgs/$ORG/teams/$TEAM/memberships/$u" -f role="$ROLE" --silent
             echo "| \`$u\` | ${CUR:+$CUR → }$ROLE |" >> "$GITHUB_STEP_SUMMARY"
           else
             if [[ -z "$CUR" ]]; then echo "| \`$u\` | no pertenecía |" >> "$GITHUB_STEP_SUMMARY"; continue; fi
-            gh api --method DELETE "orgs/$ORG/teams/$TEAM/memberships/$u" --silent
+            github_api --method DELETE "orgs/$ORG/teams/$TEAM/memberships/$u" --silent
             echo "| \`$u\` | eliminado (era $CUR) |" >> "$GITHUB_STEP_SUMMARY"
           fi
           CHANGED=$((CHANGED + 1))
         done
         echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
         if [[ "$OP" == "remove" ]]; then
-          M=$(gh api --paginate "orgs/$ORG/teams/$TEAM/members?role=maintainer" --jq '.[].login' | wc -l | tr -d ' ')
+          M=$(github_api --paginate "orgs/$ORG/teams/$TEAM/members?role=maintainer" --jq '.[].login' | wc -l | tr -d ' ')
           (( M > 0 )) || echo "::warning::$TEAM quedó sin maintainers"
         fi
         (( FAILED == 0 )) || { echo "::error::$FAILED usuario(s) no se pudieron agregar"; exit 1; }

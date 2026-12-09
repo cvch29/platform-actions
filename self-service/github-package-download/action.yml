@@ -45,6 +45,7 @@ runs:
         PKG: ${{ inputs.package }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         ORG_LC=$(tr '[:upper:]' '[:lower:]' <<<"$ORG")
         case "$TYPE" in
@@ -61,14 +62,14 @@ runs:
           *) echo "::error::package-type debe ser maven|npm|container"; exit 1 ;;
         esac
         ENC=$(jq -rn --arg n "$NAME" '$n | @uri')
-        INFO=$(gh api "orgs/$ORG/packages/$TYPE/$ENC" 2>&1) || {
+        INFO=$(github_api "orgs/$ORG/packages/$TYPE/$ENC" 2>&1) || {
           echo "::error::No existe el package $TYPE '$NAME' en $ORG o el token no tiene acceso (read:packages; con GITHUB_TOKEN, el package debe dar acceso a este repositorio)"; exit 1; }
         REPO=$(jq -r '.repository.name // empty' <<<"$INFO")
         # Versiones finales X.Y.Z (container: tags X.Y.Z o vX.Y.Z); la más alta por semver
         if [[ "$TYPE" == "container" ]]; then
-          gh api --paginate "orgs/$ORG/packages/container/$ENC/versions?per_page=100" --jq '.[].metadata.container.tags[]' > "$RUNNER_TEMP/versions" || true
+          github_api --paginate "orgs/$ORG/packages/container/$ENC/versions?per_page=100" --jq '.[].metadata.container.tags[]' > "$RUNNER_TEMP/versions" || true
         else
-          gh api --paginate "orgs/$ORG/packages/$TYPE/$ENC/versions?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/versions" || true
+          github_api --paginate "orgs/$ORG/packages/$TYPE/$ENC/versions?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/versions" || true
         fi
         V=$(grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' "$RUNNER_TEMP/versions" | awk '{ k = $0; sub(/^v/, "", k); print k "\t" $0 }' \
           | sort -t "$(printf '\t')" -k1,1V | tail -1 | cut -f2) || V=""

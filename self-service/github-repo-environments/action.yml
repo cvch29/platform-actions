@@ -56,6 +56,7 @@ runs:
         PLATFORM: ${{ inputs.platform-reviewers-team }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
         [[ "$BRANCHING" =~ ^(tbd|gitflow|auto)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow|auto"; exit 1; }
@@ -63,11 +64,11 @@ runs:
         LIST=$(tr ',' ' ' <<<"$ENVS" | xargs -n1 | sort -u | xargs)
         [[ -n "$LIST" ]] || { echo "::error::environments vacío"; exit 1; }
         for e in $LIST; do [[ "$e" =~ ^(dev|qa|release|prod)$ ]] || { echo "::error::environment no soportado: $e (dev|qa|release|prod)"; exit 1; }; done
-        gh api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe el repositorio $ORG/$REPO (o la App no tiene acceso)"; exit 1; }
+        github_api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe el repositorio $ORG/$REPO (o la App no tiene acceso)"; exit 1; }
 
         if [[ "$BRANCHING" == "auto" ]]; then
-          BRANCHING=$(gh api "repos/$ORG/$REPO/properties/values" --jq '.[] | select(.property_name == "branching") | .value // empty' 2>/dev/null || true)
-          [[ -n "$BRANCHING" ]] || BRANCHING=$(gh api "repos/$ORG/$REPO/topics" --jq '.names[]' 2>/dev/null | sed -n 's/^branching-//p' | head -1)
+          BRANCHING=$(github_api "repos/$ORG/$REPO/properties/values" --jq '.[] | select(.property_name == "branching") | .value // empty' 2>/dev/null || true)
+          [[ -n "$BRANCHING" ]] || BRANCHING=$(github_api "repos/$ORG/$REPO/topics" --jq '.names[]' 2>/dev/null | sed -n 's/^branching-//p' | head -1)
           [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { echo "::error::$REPO no declara la estrategia (custom property branching o topic branching-tbd|gitflow): indícala en branching-strategy"; exit 1; }
           echo "Estrategia detectada: $BRANCHING"
         fi
@@ -78,17 +79,17 @@ runs:
           if [[ -n "$PLATFORM" && "$PLATFORM" != "$1" ]]; then b=$(team_id "$PLATFORM") || return 1; fi
           jq -n --argjson a "$a" --arg b "$b" '[$a] + (if $b == "" then [] else [$b | tonumber] end) | map({type: "Team", id: .})'
         }
-        team_id() { local id; id=$(gh api "orgs/$ORG/teams/$1" --jq '.id' 2>/dev/null) || { echo "::error::No existe el equipo $1" >&2; return 1; }; echo "$id"; }
+        team_id() { local id; id=$(github_api "orgs/$ORG/teams/$1" --jq '.id' 2>/dev/null) || { echo "::error::No existe el equipo $1" >&2; return 1; }; echo "$id"; }
         env_put() { # $1 nombre, $2 reviewers JSON, $3 refs (branch:patrón tag:patrón ...) vacío = sin restricción
           local custom=false; [[ -z "$3" ]] || custom=true
           jq -n --argjson r "$2" --argjson c "$custom" '{wait_timer: 0, prevent_self_review: ($r | length > 0), reviewers: $r,
             deployment_branch_policy: (if $c then {protected_branches: false, custom_branch_policies: true} else null end)}' \
-            | gh api --method PUT "repos/$ORG/$REPO/environments/$1" --input - --silent
-          local existing; existing=$(gh api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"' 2>/dev/null) || existing=""
+            | github_api --method PUT "repos/$ORG/$REPO/environments/$1" --input - --silent
+          local existing; existing=$(github_api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"' 2>/dev/null) || existing=""
           for ref in $3; do
             grep -qxF "$ref" <<<"$existing" && continue
             jq -n --arg t "${ref%%:*}" --arg n "${ref#*:}" '{type: $t, name: $n}' \
-              | gh api --method POST "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --input - --silent
+              | github_api --method POST "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --input - --silent
           done
           echo "| \`$1\` | ${4:-—} | ${3:-sin restricción} |" >> "$GITHUB_STEP_SUMMARY"
         }

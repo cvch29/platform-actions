@@ -26,6 +26,12 @@ inputs:
     description: 'Inputs del workflow como objeto JSON (ej. {"rc-tag": "v1.2.3-rc.2"}). Vacío = {}.'
     required: false
     default: "{}"
+  actor:
+    description: >-
+      Login con el que queda el run (para identificarlo si la API no devuelve su id), ej. <app-slug>[bot] con el
+      output app-slug de create-github-app-token. Vacío = se consulta GET /user (solo funciona con tokens de persona).
+    required: false
+    default: ""
   wait:
     description: "Esperar a que el run termine y fallar si no termina en success. Valores: true | false."
     required: false
@@ -63,6 +69,7 @@ runs:
         WAIT_MIN: ${{ inputs.wait-minutes }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
         [[ "$WF" =~ ^[A-Za-z0-9_.-]{1,100}\.ya?ml$ ]] || { echo "::error::workflow debe ser el nombre del archivo (ej. release.yml)"; exit 1; }
@@ -78,16 +85,16 @@ runs:
           <<<"$INPUTS" >/dev/null 2>&1 || { echo "::error::inputs-json debe ser un objeto JSON plano (máx. 25 claves; valores texto, número o booleano)"; exit 1; }
         jq -c 'with_entries(.value |= tostring)' <<<"$INPUTS" > "$T/inputs.json"
 
-        [[ -n "$REF" ]] || REF=$(gh api "repos/$ORG/$REPO" --jq '.default_branch')
-        if ! gh api "repos/$ORG/$REPO/git/ref/heads/$REF" --silent 2>/dev/null && ! gh api "repos/$ORG/$REPO/git/ref/tags/$REF" --silent 2>/dev/null; then
+        [[ -n "$REF" ]] || REF=$(github_api "repos/$ORG/$REPO" --jq '.default_branch')
+        if ! github_api "repos/$ORG/$REPO/git/ref/heads/$REF" --silent 2>/dev/null && ! github_api "repos/$ORG/$REPO/git/ref/tags/$REF" --silent 2>/dev/null; then
           echo "::error::No existe la rama o tag '$REF' en $ORG/$REPO"; exit 1
         fi
 
-        STATE=$(gh api "repos/$ORG/$REPO/actions/workflows/$WF" --jq '.state' 2>/dev/null) || { echo "::error::No existe .github/workflows/$WF en $ORG/$REPO"; exit 1; }
+        STATE=$(github_api "repos/$ORG/$REPO/actions/workflows/$WF" --jq '.state' 2>/dev/null) || { echo "::error::No existe .github/workflows/$WF en $ORG/$REPO"; exit 1; }
         [[ "$STATE" == "active" ]] || { echo "::error::El workflow $WF está $STATE"; exit 1; }
 
         # Definición del workflow en ese ref: debe aceptar workflow_dispatch; inputs desconocidos u obligatorios faltantes
-        gh api "repos/$ORG/$REPO/contents/.github/workflows/$WF?ref=$REF" --jq '.content' | base64 -d > "$T/wf.yml" \
+        github_api "repos/$ORG/$REPO/contents/.github/workflows/$WF?ref=$REF" --jq '.content' | base64 -d > "$T/wf.yml" \
           || { echo "::error::No se pudo leer $WF en $REF"; exit 1; }
         # yq (preinstalado en los runners) a JSON: sin depender de PyYAML
         yq -o=json '.' "$T/wf.yml" > "$T/wf.json" 2>/dev/null || { echo "::error::$WF no es YAML válido en $REF"; exit 1; }
@@ -127,20 +134,24 @@ runs:
         REPO: ${{ inputs.repository }}
         WF: ${{ inputs.workflow }}
         REF: ${{ steps.validate.outputs.ref }}
+        ACTOR: ${{ inputs.actor }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        [[ -z "$ACTOR" || "$ACTOR" =~ ^[A-Za-z0-9-]+(\[bot\])?$ ]] || { echo "::error::actor inválido: $ACTOR"; exit 1; }
         T="$RUNNER_TEMP/wf-dispatch"
         SINCE=$(date -u -d '-30 seconds' +%FT%TZ)
         jq -n --arg ref "$REF" --slurpfile i "$T/inputs.json" '{ref: $ref, inputs: $i[0], return_run_details: true}' > "$T/body.json"
-        RESP=$(gh api --method POST "repos/$ORG/$REPO/actions/workflows/$WF/dispatches" --input "$T/body.json" 2>&1) \
+        RESP=$(github_api --method POST "repos/$ORG/$REPO/actions/workflows/$WF/dispatches" --input "$T/body.json" 2>&1) \
           || { echo "::error::GitHub rechazó el dispatch: $RESP"; exit 1; }
         RUN_ID=$(jq -r '.workflow_run_id // empty' <<<"$RESP" 2>/dev/null || true)
         # API sin return_run_details: el run más reciente de ese workflow, evento workflow_dispatch, creado por la App
         if [[ -z "$RUN_ID" ]]; then
-          BOT=$(gh api user --jq '.login' 2>/dev/null || true)
+          # Token de la App: no tiene usuario (GET /user falla); el login lo da el caller (<app-slug>[bot])
+          BOT="$ACTOR"; [[ -n "$BOT" ]] || BOT=$(github_api user --jq '.login' 2>/dev/null || true)
           for _ in $(seq 1 12); do
             sleep 5
-            RUN_ID=$(gh api "repos/$ORG/$REPO/actions/workflows/$WF/runs?event=workflow_dispatch&branch=$REF&created=>=$SINCE&per_page=10" \
+            RUN_ID=$(github_api "repos/$ORG/$REPO/actions/workflows/$WF/runs?event=workflow_dispatch&branch=$REF&created=>=$SINCE&per_page=10" \
               --jq "[.workflow_runs[] | select(\"$BOT\" == \"\" or .triggering_actor.login == \"$BOT\")][0].id // empty" 2>/dev/null || true)
             [[ -z "$RUN_ID" ]] || break
           done
@@ -166,9 +177,10 @@ runs:
         WAIT_MIN: ${{ inputs.wait-minutes }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         END=$(( $(date +%s) + WAIT_MIN * 60 ))
         while :; do
-          read -r STATUS CONCLUSION < <(gh api "repos/$ORG/$REPO/actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion // "-")"')
+          read -r STATUS CONCLUSION < <(github_api "repos/$ORG/$REPO/actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion // "-")"')
           [[ "$STATUS" != "completed" ]] || break
           # Un run esperando aprobación de environment no termina solo: se informa y se deja de esperar
           if [[ "$STATUS" == "waiting" ]]; then

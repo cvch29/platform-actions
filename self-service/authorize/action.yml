@@ -78,6 +78,7 @@ runs:
         REQ: ${{ inputs.requested-by }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         done_ok() { echo "mode=$1" >> "$GITHUB_OUTPUT"; echo "requester=$2" >> "$GITHUB_OUTPUT"
                     echo "Autorizado ($1): $2" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
         # 1) Dispatcher de confianza (Port): la política (RBAC + aprobación) se aplica en el portal
@@ -90,8 +91,8 @@ runs:
           fi
         done
         [[ "$ACTOR" != *"[bot]" ]] || { echo "::error::El bot $ACTOR no está en trusted-dispatchers"; exit 1; }
-        # gh api imprime el cuerpo del error en stdout (404 = no es miembro): solo se acepta un rol válido con exit 0
-        role_in() { local r; r=$(gh api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 0
+        # 404 = no es miembro (github_api falla sin imprimir): solo se acepta un rol válido con exit 0
+        role_in() { local r; r=$(github_api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 0
                     [[ "$r" =~ ^(member|maintainer)$ ]] && echo "$r"; return 0; }
         # 2) Equipo administrador de plataforma
         if [[ -n "$ADMIN" && -n "$(role_in "$ADMIN")" ]]; then done_ok admin "$ACTOR"; fi

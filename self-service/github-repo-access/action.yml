@@ -62,11 +62,12 @@ runs:
         OP: ${{ inputs.operation }}
       run: |
         set -euo pipefail
-        gh api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        github_api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
         if [[ "$OP" == "grant" ]]; then
-          gh api --method PUT "orgs/$ORG/teams/$TEAM/repos/$ORG/$REPO" -f permission="$PERM" --silent
+          github_api --method PUT "orgs/$ORG/teams/$TEAM/repos/$ORG/$REPO" -f permission="$PERM" --silent
           echo "Acceso \`$PERM\` otorgado a \`$TEAM\` en \`$REPO\`" >> "$GITHUB_STEP_SUMMARY"
         else
-          gh api --method DELETE "orgs/$ORG/teams/$TEAM/repos/$ORG/$REPO" --silent 2>/dev/null || echo "::notice::$TEAM no tenía acceso directo"
+          github_api --method DELETE "orgs/$ORG/teams/$TEAM/repos/$ORG/$REPO" --silent 2>/dev/null || echo "::notice::$TEAM no tenía acceso directo"
           echo "Acceso de \`$TEAM\` revocado en \`$REPO\`" >> "$GITHUB_STEP_SUMMARY"
         fi

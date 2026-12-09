@@ -36,6 +36,7 @@ runs:
         NAME: ${{ inputs.repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$ORG" =~ ^[A-Za-z0-9-]{1,39}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$NAME" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
         R="$ORG/$NAME"; T="$RUNNER_TEMP/diagnose"; mkdir -p "$T"
@@ -43,7 +44,7 @@ runs:
         ok()   { ROWS+="| ✅ | $1 | $2 |"$'\n'; }
         warn() { ROWS+="| ⚠️ | $1 | $2 |"$'\n'; WARN=$((WARN + 1)); echo "::warning::$1: $2"; }
         bad()  { ROWS+="| ❌ | $1 | $2 |"$'\n'; ERR=$((ERR + 1)); echo "::error::$1: $2"; }
-        api()  { gh api "$@" 2>/dev/null; }
+        api()  { github_api "$@" 2>/dev/null; }
         # Lista de nombres (paginada) o vacío si el token no tiene el permiso
         names() { api --paginate "$1" --jq "$2" | sort -u || true; }
 

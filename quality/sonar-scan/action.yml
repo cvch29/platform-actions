@@ -6,6 +6,10 @@ description: >-
   push, workflow_dispatch o schedule (nocturno) → análisis de rama (branch.name). Siempre informa projectName y
   projectVersion (<versión>-<run>). maven y gradle NO necesitan el plugin en el build del repo: maven lo invoca con
   la versión fijada aquí y gradle lo inyecta con un init script (si el repo ya aplica org.sonarqube, usa el suyo).
+  Visibilidad para el desarrollador: descubre los reportes JaCoCo (maven / gradle) y genera un reporte de
+  cobertura interactivo (artifact jacoco-coverage-report); tras el análisis espera a SonarQube y publica
+  Quality Gate, métricas, issues y hotspots en el resumen del job, como anotaciones en el diff del PR y en un
+  reporte HTML (artifact sonar-report). El Quality Gate corta el job en el último paso, con el reporte ya publicado.
 author: DevSecOps
 
 inputs:
@@ -44,8 +48,30 @@ inputs:
     description: "Propiedades sonar.* adicionales, una por línea (key=value), ej. cobertura por lenguaje."
     required: false
     default: ""
+  coverage-exclusions:
+    description: >-
+      Patrones excluidos de la cobertura (sonar.coverage.exclusions), separados por coma o por línea,
+      ej. **/ui/**,**/*Screen.kt. Se suman a los de extra-properties si también vienen ahí.
+    required: false
+    default: ""
+  main-branch:
+    description: "Rama de referencia del código nuevo en análisis de otras ramas (sonar.newCode.referenceBranch). Vacío = rama por defecto del repo."
+    required: false
+    default: ""
+  reports:
+    description: "Generar reportes para el desarrollador: cobertura JaCoCo interactiva y reporte Sonar (true | false)."
+    required: false
+    default: "true"
+  report-retention-days:
+    description: "Días de retención de los artifacts jacoco-coverage-report y sonar-report (1-90)."
+    required: false
+    default: "7"
+  coverage-threshold:
+    description: "Porcentaje que el reporte JaCoCo marca en verde (solo visual; el corte lo define el Quality Gate)."
+    required: false
+    default: "80"
   quality-gate-timeout:
-    description: "Segundos máximos de espera del Quality Gate (60-1800)."
+    description: "Segundos máximos de espera del procesamiento del análisis en SonarQube (60-1800)."
     required: false
     default: "300"
   maven-plugin-version:
@@ -68,10 +94,73 @@ outputs:
   project-version:
     description: "sonar.projectVersion publicado."
     value: ${{ steps.ctx.outputs.project-version }}
+  quality-gate:
+    description: "Estado del Quality Gate: OK | ERROR | WARN | NONE."
+    value: ${{ steps.result.outputs.quality-gate }}
+  dashboard-url:
+    description: "URL del análisis en SonarQube."
+    value: ${{ steps.result.outputs.dashboard-url }}
+  coverage-reports:
+    description: "Reportes JaCoCo XML encontrados (separados por coma)."
+    value: ${{ steps.cov.outputs.reports }}
 
 runs:
   using: composite
   steps:
+    # ---------------- Cobertura: reportes JaCoCo del build (maven / gradle) + reporte interactivo
+    - name: Show JaCoCo reports
+      id: cov
+      if: inputs.scanner == 'maven' || inputs.scanner == 'gradle'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SCANNER: ${{ inputs.scanner }}
+      run: |
+        set -euo pipefail
+        found() {
+          find . \( -name node_modules -o -name .git -o -name .gradle \) -prune -o -type f \( "$@" \) -print 2>/dev/null \
+            | sed 's#^\./##' | sort | while IFS= read -r f; do
+                if [[ "$f" =~ ^[A-Za-z0-9._/-]+$ ]]; then echo "$f"; else echo "::warning::Reporte ignorado (ruta con caracteres no soportados): $f" >&2; fi
+              done | paste -sd, - || true
+        }
+        # Gradle (plugin jacoco), Android Gradle Plugin (createXxxCoverageReport) y Maven (jacoco-maven-plugin)
+        REPORTS=$(found -path '*build/reports/jacoco/*.xml' -o -path '*build/reports/coverage/*.xml' -o -path '*target/site/jacoco*/jacoco.xml')
+        LINT=""; [[ "$SCANNER" != "gradle" ]] || LINT=$(found -path '*build/reports/lint-results*.xml')
+        echo "Reportes JaCoCo encontrados:"
+        if [[ -n "$REPORTS" ]]; then tr ',' '\n' <<<"$REPORTS" | sed 's/^/  /'; else echo "  (ninguno)"; fi
+        [[ -z "$LINT" ]] || { echo "Reportes Android Lint:"; tr ',' '\n' <<<"$LINT" | sed 's/^/  /'; }
+        { echo "reports=$REPORTS"; echo "lint=$LINT"; } >> "$GITHUB_OUTPUT"
+        [[ -n "$REPORTS" ]] || echo "::warning::No se encontraron reportes JaCoCo XML: la cobertura en SonarQube quedará en 0%"
+
+    - name: Generate interactive JaCoCo report
+      id: jacoco-html
+      if: steps.cov.outputs.reports != '' && inputs.reports == 'true'
+      continue-on-error: true
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        REPORTS: ${{ steps.cov.outputs.reports }}
+        COVERAGE_THRESHOLD: ${{ inputs.coverage-threshold }}
+        REPORT_TITLE: ${{ inputs.project-name || github.event.repository.name }}
+        DEFAULT_MODULE: Proyecto
+      run: |
+        set -euo pipefail
+        [[ "$COVERAGE_THRESHOLD" =~ ^[0-9]{1,3}$ ]] || COVERAGE_THRESHOLD=80
+        IFS=, read -r -a FILES <<<"$REPORTS"
+        python3 -I "$GITHUB_ACTION_PATH/jacoco_report.py" "$RUNNER_TEMP/jacoco-coverage-report/jacoco-coverage-report.html" \
+          "$GITHUB_STEP_SUMMARY" "${FILES[@]}"
+
+    - name: Publish interactive JaCoCo report
+      if: steps.jacoco-html.outcome == 'success'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: jacoco-coverage-report
+        path: ${{ runner.temp }}/jacoco-coverage-report/jacoco-coverage-report.html
+        retention-days: ${{ inputs.report-retention-days }}
+        if-no-files-found: ignore
+        overwrite: true
+
     - name: Sonar context
       id: ctx
       shell: bash
@@ -94,6 +183,12 @@ runs:
         PR_HEAD: ${{ github.head_ref }}
         PR_BASE: ${{ github.base_ref }}
         BRANCH: ${{ github.ref_name }}
+        MAIN_BRANCH: ${{ inputs.main-branch || github.event.repository.default_branch || 'main' }}
+        COV_REPORTS: ${{ steps.cov.outputs.reports }}
+        LINT_REPORTS: ${{ steps.cov.outputs.lint }}
+        COV_EXCL: ${{ inputs.coverage-exclusions }}
+        REPORTS: ${{ inputs.reports }}
+        RETENTION: ${{ inputs.report-retention-days }}
       run: |
         set -euo pipefail
         [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https"; exit 1; }
@@ -104,6 +199,9 @@ runs:
         [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::quality-gate-timeout fuera de rango"; exit 1; }
         [[ "$MVN_PLUGIN" =~ ^[0-9]+(\.[0-9]+){1,3}$ && "$GRADLE_PLUGIN" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::versiones de plugin inválidas"; exit 1; }
         [[ "$SKIP_SIG" =~ ^(true|false)$ ]] || { echo "::error::skip-signature-verification debe ser true|false"; exit 1; }
+        [[ "$REPORTS" =~ ^(true|false)$ ]] || { echo "::error::reports debe ser true|false"; exit 1; }
+        [[ "$RETENTION" =~ ^[0-9]+$ ]] && (( RETENTION >= 1 && RETENTION <= 90 )) || { echo "::error::report-retention-days fuera de rango (1-90)"; exit 1; }
+        [[ "$MAIN_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::main-branch inválida"; exit 1; }
 
         # ---- Tipo de análisis: PR (decoración del PR) o rama (baseline: push, manual o nocturno)
         case "$EVENT_NAME" in
@@ -127,7 +225,11 @@ runs:
         PV="$V-$RUN_NUMBER"
 
         COMMON="-Dsonar.projectKey=$KEY -Dsonar.projectName=$NAME -Dsonar.projectVersion=$PV -Dsonar.sourceEncoding=UTF-8"
-        COMMON="$COMMON -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=$TIMEOUT"
+        # El Quality Gate no corta el scanner: lo evalúa el paso "Quality Gate" después de publicar los reportes.
+        # metadataFilePath fija dónde deja cada scanner (maven / gradle / cli) el id de la tarea a esperar.
+        TASK_FILE="$RUNNER_TEMP/sonar-report-task.txt"; rm -f "$TASK_FILE"
+        [[ "$TASK_FILE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::RUNNER_TEMP con caracteres no soportados"; exit 1; }
+        COMMON="$COMMON -Dsonar.qualitygate.wait=false -Dsonar.scanner.metadataFilePath=$TASK_FILE"
         if [[ "$MODE" == "pr" ]]; then
           [[ "$PR_NUMBER" =~ ^[0-9]+$ && "$PR_HEAD" =~ ^[A-Za-z0-9._/-]+$ && "$PR_BASE" =~ ^[A-Za-z0-9._/-]+$ ]] \
             || { echo "::error::Contexto de PR inválido (número o ramas)"; exit 1; }
@@ -136,22 +238,34 @@ runs:
           [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::Rama inválida: $BRANCH"; exit 1; }
           SCOPE="-Dsonar.branch.name=$BRANCH"
         fi
-        PROPS=""
+        PROPS=""; HAS_JACOCO=""; HAS_LINT=""; HAS_REF=""
+        EXCL=$(tr '\n' ',' <<<"$COV_EXCL" | tr -d '[:space:]' | sed -E 's/,+/,/g; s/^,//; s/,$//')
         while IFS= read -r line; do
           line="$(echo "$line" | xargs)"; [[ -z "$line" ]] && continue
           [[ "$line" =~ ^sonar\.[A-Za-z0-9._-]+=[A-Za-z0-9./*,_:-]+$ ]] || { echo "::error::Propiedad inválida: $line"; exit 1; }
           case "${line%%=*}" in
-            sonar.projectKey|sonar.projectName|sonar.projectVersion|sonar.branch.name|sonar.pullrequest.*)
+            sonar.projectKey|sonar.projectName|sonar.projectVersion|sonar.branch.name|sonar.pullrequest.*|sonar.qualitygate.*|sonar.scanner.metadataFilePath)
               echo "::error::${line%%=*} lo fija la plataforma; no va en extra-properties"; exit 1 ;;
+            sonar.coverage.exclusions) EXCL="${EXCL:+$EXCL,}${line#*=}"; continue ;;
+            sonar.coverage.jacoco.xmlReportPaths) HAS_JACOCO=1 ;;
+            sonar.androidLint.reportPaths) HAS_LINT=1 ;;
+            sonar.newCode.referenceBranch) HAS_REF=1 ;;
           esac
           PROPS="$PROPS -D$line"
         done <<< "$EXTRA"
+        [[ -z "$EXCL" ]] || { [[ "$EXCL" =~ ^[A-Za-z0-9./*,_-]+$ ]] || { echo "::error::coverage-exclusions inválido: $EXCL"; exit 1; }; PROPS="$PROPS -Dsonar.coverage.exclusions=$EXCL"; }
+        # Reportes descubiertos (salvo que el caller los fije a mano)
+        [[ -n "$HAS_JACOCO" || -z "$COV_REPORTS" ]] || PROPS="$PROPS -Dsonar.coverage.jacoco.xmlReportPaths=$COV_REPORTS"
+        [[ -n "$HAS_LINT" || -z "$LINT_REPORTS" ]] || PROPS="$PROPS -Dsonar.androidLint.reportPaths=$LINT_REPORTS"
+        # Rama distinta de la principal: el código nuevo se mide contra la principal
+        [[ "$MODE" != "branch" || "$BRANCH" == "$MAIN_BRANCH" || -n "$HAS_REF" ]] || PROPS="$PROPS -Dsonar.newCode.referenceBranch=$MAIN_BRANCH"
         {
-          echo "mode=$MODE"; echo "project-version=$PV"
+          echo "mode=$MODE"; echo "project-version=$PV"; echo "task-file=$TASK_FILE"
           echo "args=$COMMON $SCOPE$PROPS"
         } >> "$GITHUB_OUTPUT"
         { echo "### SonarQube · análisis de $([[ $MODE == pr ]] && echo "PR #$PR_NUMBER ($PR_HEAD → $PR_BASE)" || echo "rama \`$BRANCH\`")"
-          echo "- Proyecto: \`$KEY\` ($NAME) · versión \`$PV\` · scanner \`$SCANNER\`"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "- Proyecto: \`$KEY\` ($NAME) · versión \`$PV\` · scanner \`$SCANNER\`"
+          [[ -z "$EXCL" ]] || echo "- Excluido de cobertura: \`$EXCL\`"; } >> "$GITHUB_STEP_SUMMARY"
 
     # ---------------- Maven: plugin invocado por coordenadas con versión fija (el pom del repo no lo necesita)
     - name: SonarQube Scan · Maven (${{ steps.ctx.outputs.mode }})
@@ -233,3 +347,48 @@ runs:
         projectBaseDir: ${{ inputs.working-directory }}
         skipSignatureVerification: ${{ inputs.skip-signature-verification }}
         args: ${{ steps.ctx.outputs.args }}
+
+    # ---------------- Resultado: espera a SonarQube, reporte para el desarrollador y corte por Quality Gate
+    - name: Sonar result
+      id: result
+      shell: bash
+      env:
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        KEY: ${{ inputs.project-key }}
+        MODE: ${{ steps.ctx.outputs.mode }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BRANCH: ${{ github.ref_name }}
+        TASK_FILE: ${{ steps.ctx.outputs.task-file }}
+        TIMEOUT: ${{ inputs.quality-gate-timeout }}
+        PROJECT_VERSION: ${{ steps.ctx.outputs.project-version }}
+        BASE_DIR: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        OUT_DIR="$RUNNER_TEMP/sonar-report" python3 -I "$GITHUB_ACTION_PATH/sonar_report.py"
+
+    - name: Upload Sonar report
+      if: ${{ !cancelled() && inputs.reports == 'true' && steps.result.outcome != 'skipped' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: sonar-report
+        path: ${{ runner.temp }}/sonar-report/
+        retention-days: ${{ inputs.report-retention-days }}
+        if-no-files-found: ignore
+        overwrite: true
+
+    - name: Quality Gate
+      if: steps.result.outcome == 'success'
+      shell: bash
+      env:
+        STATUS: ${{ steps.result.outputs.quality-gate }}
+        URL: ${{ steps.result.outputs.dashboard-url }}
+      run: |
+        set -euo pipefail
+        case "$STATUS" in
+          OK)   echo "Quality Gate OK" ;;
+          WARN) echo "::warning::Quality Gate con advertencias: $URL" ;;
+          NONE) echo "::warning::El proyecto no tiene Quality Gate asignado en SonarQube: $URL" ;;
+          *)    echo "::error::Quality Gate no aprobado ($STATUS). Revisa el resumen del job, las anotaciones del PR o el artifact sonar-report: $URL"; exit 1 ;;
+        esac

@@ -3,7 +3,7 @@ description: >-
   Alta o reconciliación de una tribu (tribu-<tribu>) o de un squad (squad-<tribu>-<squad>, hijo de la tribu) con
   Terraform (módulo terraform/github/team de platform-selfservice, state en Azure Storage). Mismo resultado que
   github-team-create. Conserva los miembros que ya gestiona el state; si el equipo existe pero no está en el state
-  (creado con la versión gh), lo adopta con sus miembros actuales. Requiere azure-login previo.
+  (creado con la versión sin Terraform), lo adopta con sus miembros actuales. Requiere azure-login previo.
 author: DevSecOps
 
 inputs:
@@ -109,24 +109,25 @@ runs:
         STATE: ${{ steps.state.outputs.outputs-json }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         if [[ -n "$SQUAD" ]]; then
-          gh api "orgs/$ORG/teams/tribu-$TRIBU" --silent 2>/dev/null || { echo "::error::No existe la tribu tribu-$TRIBU: créala primero"; exit 1; }
+          github_api "orgs/$ORG/teams/tribu-$TRIBU" --silent 2>/dev/null || { echo "::error::No existe la tribu tribu-$TRIBU: créala primero"; exit 1; }
         fi
         MEMBERS='{}'; IMPORT=false; IMPORT_MEMBERS='[]'
         if [[ "$HAS_STATE" == "true" ]]; then
           MEMBERS=$(jq -c '.members // {}' <<<"$STATE")
-        elif gh api "orgs/$ORG/teams/$SLUG" --silent 2>/dev/null; then
+        elif github_api "orgs/$ORG/teams/$SLUG" --silent 2>/dev/null; then
           IMPORT=true
           echo "::notice::$SLUG existe pero no está en el state: se adopta con sus miembros actuales"
           for r in member maintainer; do
-            M=$(gh api --paginate "orgs/$ORG/teams/$SLUG/members?role=$r&per_page=100" --jq '.[].login' \
+            M=$(github_api --paginate "orgs/$ORG/teams/$SLUG/members?role=$r&per_page=100" --jq '.[].login' \
               | jq -R -s -c --arg r "$r" 'split("\n") | map(select(. != "") | {(.): $r}) | add // {}')
             MEMBERS=$(jq -c --argjson m "$M" '. + $m' <<<"$MEMBERS")
           done
           IMPORT_MEMBERS=$(jq -c 'keys' <<<"$MEMBERS")
         fi
         for u in $(tr ', ' '\n\n' <<<"$MAINTAINERS" | sed '/^$/d' | sort -u); do
-          gh api "orgs/$ORG/members/$u" --silent 2>/dev/null || { echo "::error::$u no es miembro de $ORG (el alta en la organización la hace el IdP)"; exit 1; }
+          github_api "orgs/$ORG/members/$u" --silent 2>/dev/null || { echo "::error::$u no es miembro de $ORG (el alta en la organización la hace el IdP)"; exit 1; }
           MEMBERS=$(jq -c --arg u "$u" '. + {($u): "maintainer"}' <<<"$MEMBERS")
         done
         jq -n --arg org "$ORG" --arg tribu "$TRIBU" --arg squad "$SQUAD" --arg description "$DESCRIPTION" \

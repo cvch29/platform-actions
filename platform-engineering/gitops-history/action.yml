@@ -53,6 +53,7 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
         [[ -z "$TARGET" || "$TARGET" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::target-version inválido"; exit 1; }
@@ -63,7 +64,7 @@ runs:
         # prod: solo versiones con Release publicado (el tag final se crea antes del deploy y se publica tras verificarlo)
         published() {
           [[ "$ENVIRONMENT" == "prod" && -n "$GH_TOKEN" ]] || return 0
-          [[ "$(gh release view "$1" --repo "$REPO" --json isPrerelease,isDraft --jq '.isPrerelease or .isDraft' 2>/dev/null)" == "false" ]]
+          [[ "$(github_api release view "$1" --repo "$REPO" --jq '.prerelease or .draft' 2>/dev/null)" == "false" ]]
         }
         # Recorre el historial del archivo del ambiente (más reciente primero)
         while read -r C; do

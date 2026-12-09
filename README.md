@@ -9,6 +9,7 @@ uses: cvch29/platform-actions/domains/<familia>/<stack>/<action>@main
 
 ```
 platform-actions/
+├── lib/github-api.sh               cliente de la API de GitHub (REST / GraphQL con curl + jq): reemplaza a GitHub CLI
 ├── shared/                         base común (versión, tags, OIDC, AKS, change detection, back-merge)
 ├── quality/                        gobierno de PR/commits, Sonar, lint de CI
 ├── security/                       SAST, SCA, secretos, IaC, imagen, supply chain, DAST, SAST móvil
@@ -45,7 +46,8 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 
 | Dominio | Action | Qué hace |
 |---|---|---|
-| **shared** | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → squad dueño (custom properties o topics) o plataforma; bots de confianza (nunca en prod/rollback) |
+| **shared** | `github-api` | Deja `lib/github-api.sh` disponible en un workflow (exporta `GITHUB_API_SH`). Las actions lo usan directo con `github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }`. **No se usa GitHub CLI (`gh`)**: toda llamada es REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F`, y subcomandos `release` (view, finals, download, create, publish), `pr` (find, create, auto-merge, comment) y `label ensure` |
+| | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → squad dueño (custom properties o topics) o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
 | | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |
@@ -56,7 +58,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | commitlint, merge commits, commits firmados |
-| | `sonar-scan` | SonarQube + Quality Gate con el scanner de cada build: `maven` (Java), `gradle` (Android / Kotlin) o `cli` (Node, Go, Python, iOS, React Native). Dos análisis según el evento: **PR** (`pull_request`: `pullrequest.key/branch/base`) y **rama** (`push`, `workflow_dispatch` o `schedule` nocturno: `branch.name`). Siempre `projectName`, `projectVersion` = `<versión>-<run>` (input o CHANGELOG / pom / gradle.properties / package.json) y `sourceEncoding`. El repo **no necesita el plugin**: maven lo invoca por coordenadas con la versión fijada en la action (`maven-plugin-version`) y gradle lo inyecta con un init script (`gradle-plugin-version`) si el build no aplica `org.sonarqube` |
+| | `sonar-scan` | SonarQube + Quality Gate con el scanner de cada build: `maven` (Java), `gradle` (Android / Kotlin) o `cli` (Node, Go, Python, iOS, React Native). Dos análisis según el evento: **PR** (`pull_request`: `pullrequest.key/branch/base`) y **rama** (`push`, `workflow_dispatch` o `schedule` nocturno: `branch.name`). Siempre `projectName`, `projectVersion` = `<versión>-<run>` (input o CHANGELOG / pom / gradle.properties / package.json) y `sourceEncoding`. El repo **no necesita el plugin**: maven lo invoca por coordenadas con la versión fijada en la action (`maven-plugin-version`) y gradle lo inyecta con un init script (`gradle-plugin-version`) si el build no aplica `org.sonarqube`. **Visibilidad para el desarrollador:** descubre los reportes JaCoCo y Android Lint de todos los módulos (sin rutas a mano), excluye de cobertura lo indicado en `coverage-exclusions`, en ramas distintas de la principal fija `newCode.referenceBranch`, y publica la cobertura interactiva (artifact `jacoco-coverage-report`) y el resultado de Sonar —Quality Gate y sus condiciones, métricas, issues y hotspots— en el resumen del job, como anotaciones en el diff del PR y en el artifact `sonar-report`. El Quality Gate corta el job al final, con los reportes ya publicados |
 | | `workflow-lint` | yamllint, actionlint, zizmor, pinning por SHA |
 | **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs · gitleaks (CLI fijado por versión + SHA256; commits del PR o historial completo) |
 | | `codeql-config/<dominio>/<tecnología>/{pr,analysis}.yml` | Archivos de análisis CodeQL por dominio (`backend-ms`, `backend-fun`, `mobile`, `library`) y tecnología: `pr` (`security-extended`, en `pull_request`) y `analysis` (`security-and-quality`, en `push` / manual / nocturno), con `paths-ignore` por tecnología (`build`, `.gradle`, `node_modules`, `Pods`, `target`, `vendor`…). `codeql-scan` (input `config`) y `codeql-stack` (input `domain`) eligen el perfil por evento |

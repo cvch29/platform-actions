@@ -68,9 +68,10 @@ runs:
         GITOPS: ${{ inputs.gitops-repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ -n "$GITOPS" ]] || { echo "::warning::Sin gitops-repository: no se comprueban despliegues"; exit 0; }
         for e in dev qa prod; do
-          if gh api "repos/$GITOPS/contents/envs/$e/$REPO" --silent 2>/dev/null; then
+          if github_api "repos/$GITOPS/contents/envs/$e/$REPO" --silent 2>/dev/null; then
             echo "::error::$REPO sigue desplegado en $e ($GITOPS/envs/$e/$REPO): retirar primero el despliegue GitOps"; exit 1
           fi
         done

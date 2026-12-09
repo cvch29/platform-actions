@@ -116,11 +116,12 @@ runs:
         ADOPT: ${{ inputs.adopt }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         CREATED=false
-        if gh api "repos/$ORG/$REPO" --silent 2>/dev/null; then
-          OWNER_SQUAD=$(gh api "repos/$ORG/$REPO/properties/values" --jq '.[] | select(.property_name == "squad") | .value // empty' 2>/dev/null) || OWNER_SQUAD=""
+        if github_api "repos/$ORG/$REPO" --silent 2>/dev/null; then
+          OWNER_SQUAD=$(github_api "repos/$ORG/$REPO/properties/values" --jq '.[] | select(.property_name == "squad") | .value // empty' 2>/dev/null) || OWNER_SQUAD=""
           if [[ -z "$OWNER_SQUAD" ]]; then
-            OWNER_SQUAD=$(gh api "repos/$ORG/$REPO/topics" --jq '.names[]' 2>/dev/null | sed -n 's/^squad-//p' | head -1) || OWNER_SQUAD=""
+            OWNER_SQUAD=$(github_api "repos/$ORG/$REPO/topics" --jq '.names[]' 2>/dev/null | sed -n 's/^squad-//p' | head -1) || OWNER_SQUAD=""
           fi
           if [[ "$OWNER_SQUAD" == "$SQUAD" ]]; then
             echo "::notice::$REPO ya existe y es del squad $SQUAD: se reconcilia la configuración"
@@ -134,20 +135,20 @@ runs:
         elif [[ "$ADOPT" == "true" ]]; then
           echo "::error::adopt: no existe $ORG/$REPO"; exit 1
         elif [[ -n "$TPL" ]]; then
-          IS_TPL=$(gh api "repos/$TPL" --jq '.is_template' 2>/dev/null) || IS_TPL=false
+          IS_TPL=$(github_api "repos/$TPL" --jq '.is_template' 2>/dev/null) || IS_TPL=false
           [[ "$IS_TPL" == "true" ]] || { echo "::error::$TPL no existe o no está marcado como template"; exit 1; }
           jq -n --arg o "$ORG" --arg n "$REPO" --arg d "$DESC" '{owner: $o, name: $n, description: $d, private: true, include_all_branches: false}' \
-            | gh api --method POST "repos/$TPL/generate" --input - --silent
+            | github_api --method POST "repos/$TPL/generate" --input - --silent
           CREATED=true
           # La generación desde template es asíncrona: esperar a que exista la rama por defecto
           for _ in $(seq 1 30); do
-            BR=$(gh api "repos/$ORG/$REPO" --jq '.default_branch' 2>/dev/null) || BR=""
-            [[ -n "$BR" ]] && gh api "repos/$ORG/$REPO/branches/$BR" --silent 2>/dev/null && break
+            BR=$(github_api "repos/$ORG/$REPO" --jq '.default_branch' 2>/dev/null) || BR=""
+            [[ -n "$BR" ]] && github_api "repos/$ORG/$REPO/branches/$BR" --silent 2>/dev/null && break
             sleep 2
           done
         else
           jq -n --arg n "$REPO" --arg d "$DESC" --arg v "$VIS" '{name: $n, description: $d, visibility: $v, auto_init: true}' \
-            | gh api --method POST "orgs/$ORG/repos" --input - --silent
+            | github_api --method POST "orgs/$ORG/repos" --input - --silent
           CREATED=true
         fi
         echo "url=https://github.com/$ORG/$REPO" >> "$GITHUB_OUTPUT"
@@ -169,30 +170,31 @@ runs:
         ADMIN: ${{ inputs.admin-team }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         # Merge: solo squash con el título del PR (convención tipo(scope): asunto [TICKET]); ramas se borran al fusionar.
         # Auto-merge: PRs automáticos (cherry-pick TBD), se fusionan solo tras revisión y checks obligatorios.
         # Visibilidad / descripción vacías (adopt) = se conservan las actuales
         jq -n --arg v "$VIS" --arg d "$DESC" '(if $v == "" then {} else {visibility: $v} end) + (if $d == "" then {} else {description: $d} end) + {has_wiki: false, has_projects: false, allow_merge_commit: false, allow_rebase_merge: false,
           allow_squash_merge: true, squash_merge_commit_title: "PR_TITLE", squash_merge_commit_message: "PR_BODY",
           delete_branch_on_merge: true, allow_auto_merge: true, web_commit_signoff_required: true}' \
-          | gh api --method PATCH "repos/$ORG/$REPO" --input - --silent
+          | github_api --method PATCH "repos/$ORG/$REPO" --input - --silent
         jq -n '{security_and_analysis: {secret_scanning: {status: "enabled"}, secret_scanning_push_protection: {status: "enabled"}}}' \
-          | gh api --method PATCH "repos/$ORG/$REPO" --input - --silent 2>/dev/null \
+          | github_api --method PATCH "repos/$ORG/$REPO" --input - --silent 2>/dev/null \
           || echo "::warning::No se pudo activar secret scanning / push protection (¿licencia GHAS?)"
-        gh api --method PUT "repos/$ORG/$REPO/vulnerability-alerts" --silent || echo "::warning::No se pudieron activar las alertas de Dependabot"
+        github_api --method PUT "repos/$ORG/$REPO/vulnerability-alerts" --silent || echo "::warning::No se pudieron activar las alertas de Dependabot"
         # Propiedad: custom properties (gobierno, rulesets de org) + topics (integración GitHub de Port)
         jq -n --arg t "$TRIBU" --arg s "$SQUAD" --arg f "$FAMILY" --arg k "$STACK" --arg b "$BRANCHING" \
           '{properties: [{property_name: "tribu", value: $t}, {property_name: "squad", value: $s}, {property_name: "family", value: $f},
                          {property_name: "stack", value: $k}, {property_name: "branching", value: $b}]}' \
-          | gh api --method PATCH "repos/$ORG/$REPO/properties/values" --input - --silent \
+          | github_api --method PATCH "repos/$ORG/$REPO/properties/values" --input - --silent \
           || { echo "::error::No se pudieron fijar las custom properties (definirlas en la organización: tribu, squad, family, stack, branching)"; exit 1; }
         jq -n --arg t "$TRIBU" --arg s "$SQUAD" --arg f "$FAMILY" --arg k "$STACK" --arg b "$BRANCHING" \
           '{names: ["tribu-\($t)", "squad-\($s)", "family-\($f)", "stack-\($k)", "branching-\($b)"]}' \
-          | gh api --method PUT "repos/$ORG/$REPO/topics" --input - --silent
+          | github_api --method PUT "repos/$ORG/$REPO/topics" --input - --silent
         # Permisos: squad mantiene, tribu lee, plataforma administra
-        gh api --method PUT "orgs/$ORG/teams/squad-$TRIBU-$SQUAD/repos/$ORG/$REPO" -f permission=maintain --silent
-        gh api --method PUT "orgs/$ORG/teams/tribu-$TRIBU/repos/$ORG/$REPO" -f permission=pull --silent
-        gh api --method PUT "orgs/$ORG/teams/$ADMIN/repos/$ORG/$REPO" -f permission=admin --silent
+        github_api --method PUT "orgs/$ORG/teams/squad-$TRIBU-$SQUAD/repos/$ORG/$REPO" -f permission=maintain --silent
+        github_api --method PUT "orgs/$ORG/teams/tribu-$TRIBU/repos/$ORG/$REPO" -f permission=pull --silent
+        github_api --method PUT "orgs/$ORG/teams/$ADMIN/repos/$ORG/$REPO" -f permission=admin --silent
 
     - name: CODEOWNERS
       shell: bash
@@ -205,6 +207,7 @@ runs:
         ADMIN: ${{ inputs.admin-team }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         SQ="@$ORG/squad-$TRIBU-$SQUAD"; PL="@$ORG/$ADMIN"
         CONTENT=$(printf '%s\n' \
           "# Generado por platform-selfservice (tribu $TRIBU · squad $SQUAD). Cambios vía PR con aprobación de plataforma." \
@@ -216,12 +219,12 @@ runs:
           "/.gitleaksignore    $PL" \
           "/Dockerfile         $PL $SQ" \
           "/helm/              $PL $SQ")
-        BR=$(gh api "repos/$ORG/$REPO" --jq '.default_branch')
-        # 404 = no existe (gh imprime el error en stdout): se descarta la salida si el comando falla
-        SHA=$(gh api "repos/$ORG/$REPO/contents/.github/CODEOWNERS?ref=$BR" --jq '.sha' 2>/dev/null) || SHA=""
-        CUR=$(gh api -H "Accept: application/vnd.github.raw" "repos/$ORG/$REPO/contents/.github/CODEOWNERS?ref=$BR" 2>/dev/null) || CUR=""
+        BR=$(github_api "repos/$ORG/$REPO" --jq '.default_branch')
+        # 404 = no existe : github_api falla sin imprimir nada
+        SHA=$(github_api "repos/$ORG/$REPO/contents/.github/CODEOWNERS?ref=$BR" --jq '.sha' 2>/dev/null) || SHA=""
+        CUR=$(github_api -H "Accept: application/vnd.github.raw" "repos/$ORG/$REPO/contents/.github/CODEOWNERS?ref=$BR" 2>/dev/null) || CUR=""
         if [[ "$CUR" == "$CONTENT" ]]; then echo "CODEOWNERS sin cambios"; exit 0; fi
         jq -n --arg c "$(printf '%s\n' "$CONTENT" | base64 -w0)" --arg b "$BR" --arg s "$SHA" \
           '{message: "chore(repo): codeowners de plataforma", content: $c, branch: $b} + (if $s == "" then {} else {sha: $s} end)' \
-          | gh api --method PUT "repos/$ORG/$REPO/contents/.github/CODEOWNERS" --input - --silent \
+          | github_api --method PUT "repos/$ORG/$REPO/contents/.github/CODEOWNERS" --input - --silent \
           || echo "::warning::No se pudo escribir CODEOWNERS (¿rama protegida por un ruleset previo?)"

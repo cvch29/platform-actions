@@ -1,0 +1,27 @@
+name: github-api
+description: >-
+  Deja disponible para los pasos siguientes del job el cliente de la API de GitHub de plataforma
+  (lib/github-api.sh: REST / GraphQL con curl + jq, sin GitHub CLI). Exporta GITHUB_API_SH; en cada paso:
+  github_api() { bash "$GITHUB_API_SH" "$@"; }  y luego  github_api "repos/$REPO" --jq .default_branch
+author: DevSecOps
+
+outputs:
+  path:
+    description: "Ruta absoluta de github-api.sh."
+    value: ${{ steps.lib.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: GitHub API client
+      id: lib
+      shell: bash
+      # GITHUB_ENV recibe solo la ruta del propio checkout de la action (validada: sin saltos de línea ni caracteres de shell)
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        LIB=$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/github-api.sh
+        [[ -f "$LIB" ]] || { echo "::error::No se encontró $LIB"; exit 1; }
+        [[ "$LIB" =~ ^[A-Za-z0-9._/:\ -]+$ ]] || { echo "::error::Ruta no soportada: $LIB"; exit 1; }
+        command -v jq >/dev/null && command -v curl >/dev/null || { echo "::error::github-api requiere curl y jq en el runner"; exit 1; }
+        echo "GITHUB_API_SH=$LIB" >> "$GITHUB_ENV"
+        echo "path=$LIB" >> "$GITHUB_OUTPUT"

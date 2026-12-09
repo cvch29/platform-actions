@@ -58,7 +58,8 @@ runs:
         SVC: ${{ inputs.service-name }}
       run: |
         set -euo pipefail
-        APP=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/envs/$ENVIRONMENT/$SVC/app.yaml?ref=$REF" 2>/dev/null) \
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        APP=$(github_api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/envs/$ENVIRONMENT/$SVC/app.yaml?ref=$REF" 2>/dev/null) \
           || { echo "::error::$SVC no está registrado en $REPO/envs/$ENVIRONMENT (¿es un microservicio AKS?)"; exit 1; }
         NS=$(yq -r '.namespace // ""' <<<"$APP")
         NAME=$(yq -r '.service // ""' <<<"$APP")

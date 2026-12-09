@@ -68,14 +68,15 @@ runs:
         DESC: ${{ inputs.description }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         TRIBU_TEAM="tribu-$TRIBU"
         if [[ -z "$SQUAD" ]]; then SLUG="$TRIBU_TEAM"; PARENT_ID=""
         else
           SLUG="squad-$TRIBU-$SQUAD"
-          PARENT_ID=$(gh api "orgs/$ORG/teams/$TRIBU_TEAM" --jq '.id' 2>/dev/null) || { echo "::error::No existe $TRIBU_TEAM: crear la tribu antes que sus squads"; exit 1; }
+          PARENT_ID=$(github_api "orgs/$ORG/teams/$TRIBU_TEAM" --jq '.id' 2>/dev/null) || { echo "::error::No existe $TRIBU_TEAM: crear la tribu antes que sus squads"; exit 1; }
         fi
         CREATED=false
-        if CUR=$(gh api "orgs/$ORG/teams/$SLUG" 2>/dev/null); then
+        if CUR=$(github_api "orgs/$ORG/teams/$SLUG" 2>/dev/null); then
           CUR_PARENT=$(jq -r '.parent.id // ""' <<<"$CUR")
           [[ "$CUR_PARENT" == "$PARENT_ID" ]] || { echo "::error::$SLUG ya existe con otra jerarquía (padre id=${CUR_PARENT:-ninguno})"; exit 1; }
           echo "::notice::$SLUG ya existía; solo se actualizan los maintainers"
@@ -83,7 +84,7 @@ runs:
           jq -n --arg n "$SLUG" --arg d "$DESC" --arg p "$PARENT_ID" \
             '{name: $n, description: $d, privacy: "closed", notification_setting: "notifications_enabled"}
              + (if $p == "" then {} else {parent_team_id: ($p | tonumber)} end)' \
-            | gh api --method POST "orgs/$ORG/teams" --input - --silent
+            | github_api --method POST "orgs/$ORG/teams" --input - --silent
           CREATED=true
         fi
         echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
@@ -99,12 +100,13 @@ runs:
         MAINTAINERS: ${{ inputs.maintainers }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         {
           echo "### Equipo \`$SLUG\` ($([[ "$CREATED" == true ]] && echo creado || echo existente))"
           echo "| Maintainer | Resultado |"; echo "|---|---|"
         } >> "$GITHUB_STEP_SUMMARY"
         for u in $(tr ', ' '\n\n' <<<"$MAINTAINERS" | sed '/^$/d' | sort -u); do
-          gh api "orgs/$ORG/members/$u" --silent 2>/dev/null || { echo "::error::$u no es miembro de $ORG (el alta en la organización la hace el IdP)"; exit 1; }
-          gh api --method PUT "orgs/$ORG/teams/$SLUG/memberships/$u" -f role=maintainer --silent
+          github_api "orgs/$ORG/members/$u" --silent 2>/dev/null || { echo "::error::$u no es miembro de $ORG (el alta en la organización la hace el IdP)"; exit 1; }
+          github_api --method PUT "orgs/$ORG/teams/$SLUG/memberships/$u" -f role=maintainer --silent
           echo "| \`$u\` | maintainer |" >> "$GITHUB_STEP_SUMMARY"
         done

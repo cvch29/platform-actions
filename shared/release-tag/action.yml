@@ -56,22 +56,23 @@ runs:
         PRE: ${{ inputs.prerelease }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$COPY" =~ ^(true|false)$ && "$PRE" =~ ^(true|false)$ ]] || { echo "::error::copy-rc-assets y prerelease deben ser true|false"; exit 1; }
         if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
           TARGET="$SHA"
         elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
           [[ "$RC" =~ ^${TAG}-rc\.[0-9]+$ ]] || { echo "::error::source-rc-tag debe ser ${TAG}-rc.N"; exit 1; }
-          TARGET=$(gh api "repos/$REPO/commits/tags/$RC" --jq .sha 2>/dev/null) || TARGET=""
+          TARGET=$(github_api "repos/$REPO/commits/tags/$RC" --jq .sha 2>/dev/null) || TARGET=""
           [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No existe el tag $RC"; exit 1; }
         else
           echo "::error::tag inválido"; exit 1
         fi
         # Idempotente: un tag existente solo se acepta si apunta al mismo commit (los tags v* son inmutables)
-        # gh api imprime el cuerpo del error (422/404) por stdout: solo vale un SHA de 40 caracteres
-        current() { local s; s=$(gh api "repos/$REPO/commits/tags/$TAG" --jq .sha 2>/dev/null) || s=""; [[ "$s" =~ ^[0-9a-f]{40}$ ]] && echo "$s" || true; }
+        # github_api falla sin imprimir (422 / 404): además solo vale un SHA de 40 caracteres
+        current() { local s; s=$(github_api "repos/$REPO/commits/tags/$TAG" --jq .sha 2>/dev/null) || s=""; [[ "$s" =~ ^[0-9a-f]{40}$ ]] && echo "$s" || true; }
         CUR=$(current); ERR=""
         if [[ -z "$CUR" ]]; then
-          ERR=$(gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" --jq '.ref' 2>&1) || CUR=$(current)
+          ERR=$(github_api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" --jq '.ref' 2>&1) || CUR=$(current)
         fi
         if [[ -n "$CUR" && "$CUR" != "$TARGET" ]]; then
           echo "::error::$TAG ya existe sobre $CUR y no sobre $TARGET: los tags de versión son inmutables"; exit 1
@@ -91,9 +92,10 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ -d "$ASSETS" ]] || { echo "::error::assets-dir no existe"; exit 1; }
-        if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El pre-release $TAG ya existe"; exit 0; fi
-        gh release create "$TAG" --repo "$REPO" --title "$TAG" --notes "Release candidate $TAG" --prerelease --verify-tag "$ASSETS"/*
+        if github_api release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El pre-release $TAG ya existe"; exit 0; fi
+        github_api release create "$TAG" --repo "$REPO" --title "$TAG" --notes "Release candidate $TAG" --prerelease --verify-tag "$ASSETS"/*
 
     - name: Copy RC assets
       if: ${{ !contains(inputs.tag, '-rc.') && inputs.copy-rc-assets == 'true' }}
@@ -104,8 +106,9 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         D="$RUNNER_TEMP/rc-assets"; mkdir -p "$D"
-        gh release download "$RC" --repo "$REPO" --dir "$D" --clobber
+        github_api release download "$RC" --repo "$REPO" --dir "$D" --clobber
         cd "$D"
         for f in SHA256SUMS* *.sha256; do [[ -f "$f" ]] && shasum -a 256 -c "$f"; done
         N=$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')
@@ -125,11 +128,12 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
-        if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El Release $TAG ya existe"; exit 0; fi
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
+        if github_api release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El Release $TAG ya existe"; exit 0; fi
         [[ "$CHANGELOG" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::changelog inválido"; exit 1; }
         V="${TAG#v}"
         # Notas desde el CHANGELOG del commit liberado (por API: el job puede no tener checkout)
-        gh api "repos/$REPO/contents/$CHANGELOG?ref=$SHA" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/CHANGELOG.md" 2>/dev/null \
+        github_api "repos/$REPO/contents/$CHANGELOG?ref=$SHA" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/CHANGELOG.md" 2>/dev/null \
           || echo "Release $TAG" > "$RUNNER_TEMP/CHANGELOG.md"
         awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ && f {exit} f' "$RUNNER_TEMP/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
         [[ -s "$RUNNER_TEMP/notes.md" ]] || echo "Release $TAG" > "$RUNNER_TEMP/notes.md"
@@ -138,8 +142,8 @@ runs:
         [[ "$COPY" != "true" ]] || FILES+=("$RUNNER_TEMP/rc-assets"/*)
         FLAGS=(--title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag)
         [[ "$PRE" != "true" ]] || FLAGS+=(--prerelease --latest=false)
-        if ! gh release create "$TAG" --repo "$REPO" "${FLAGS[@]}" "${FILES[@]}"; then
-          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || exit 1
+        if ! github_api release create "$TAG" --repo "$REPO" "${FLAGS[@]}" "${FILES[@]}"; then
+          github_api release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || exit 1
           echo "::notice::El Release $TAG lo creó otro job en paralelo"
         fi
         [[ "$PRE" != "true" ]] || echo "Release $TAG creado como **pre-release**: se publica tras verificar prod" >> "$GITHUB_STEP_SUMMARY"

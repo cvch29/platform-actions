@@ -73,11 +73,12 @@ runs:
         APPROVALS: ${{ inputs.required-approvals }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         upsert() { # $1 nombre, stdin = JSON del ruleset
           local body id; body=$(cat)
-          id=$(gh api "repos/$ORG/$REPO/rulesets" --jq ".[] | select(.name == \"$1\") | .id" | head -1)
-          if [[ -n "$id" ]]; then gh api --method PUT "repos/$ORG/$REPO/rulesets/$id" --input - --silent <<<"$body"
-          else gh api --method POST "repos/$ORG/$REPO/rulesets" --input - --silent <<<"$body"; fi
+          id=$(github_api "repos/$ORG/$REPO/rulesets" --jq ".[] | select(.name == \"$1\") | .id" | head -1)
+          if [[ -n "$id" ]]; then github_api --method PUT "repos/$ORG/$REPO/rulesets/$id" --input - --silent <<<"$body"
+          else github_api --method POST "repos/$ORG/$REPO/rulesets" --input - --silent <<<"$body"; fi
           echo "- ruleset \`$1\`" >> "$GITHUB_STEP_SUMMARY"
         }
         echo "### Gobierno de \`$REPO\` ($BRANCHING)" >> "$GITHUB_STEP_SUMMARY"
@@ -108,9 +109,9 @@ runs:
           rules: [{type: "deletion"}, {type: "update"}]}' | upsert platform-tags
         # TBD: cherry-pick = destino ramas release/* activas (github-repo-cherry-pick); release-only = excepción fix/* -> release/*
         if [[ "$BRANCHING" == "tbd" ]]; then
-          gh label create cherry-pick --repo "$ORG/$REPO" --force --color b85450 \
+          github_api label ensure cherry-pick --repo "$ORG/$REPO" --color b85450 \
             --description "TBD: llevar este fix a las ramas release/* activas (platform-selfservice: github-repo-cherry-pick)" >/dev/null
-          gh label create release-only --repo "$ORG/$REPO" --force --color d79b00 \
+          github_api label ensure release-only --repo "$ORG/$REPO" --color d79b00 \
             --description "TBD: fix directo a release/* (no aplica a main). Lo pone un maintainer" >/dev/null
           echo "- labels \`cherry-pick\` y \`release-only\`" >> "$GITHUB_STEP_SUMMARY"
         fi

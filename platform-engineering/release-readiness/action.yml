@@ -52,6 +52,7 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
+        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
         [[ "$RC" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "::error::rc-tag debe ser vX.Y.Z-rc.N"; exit 1; }
         [[ -z "$BRANCH" || "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::require-merged-to inválido"; exit 1; }
         [[ -z "$GATES" || "$GATES" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]] || { echo "::error::gates-workflow inválido"; exit 1; }
@@ -65,7 +66,7 @@ runs:
           # El tag final se crea tras la aprobación de prod y el Release se publica tras verificar prod:
           # tag sobre el mismo commit + Release en pre-release/borrador = despliegue no terminado -> reintento
           [[ "$(git rev-list -n1 "$FINAL")" == "$SHA" ]] || { echo "::error::$FINAL ya existe sobre otro commit: libera una nueva versión"; exit 1; }
-          STATE=$(gh release view "$FINAL" --repo "$REPO" --json isPrerelease,isDraft --jq 'if .isDraft or .isPrerelease then "pending" else "published" end' 2>/dev/null) || STATE="none"
+          STATE=$(github_api release view "$FINAL" --repo "$REPO" --jq 'if .draft or .prerelease then "pending" else "published" end' 2>/dev/null) || STATE="none"
           [[ "$STATE" =~ ^(pending|published)$ ]] || STATE="none"
           [[ "$STATE" != "published" ]] || { echo "::error::$FINAL ya fue liberada"; exit 1; }
           RETRY=true
@@ -79,7 +80,7 @@ runs:
             || { echo "::error::El commit de $RC no está en $BRANCH: completa el PR (merge commit, sin squash) antes de liberar"; exit 1; }
         fi
         if [[ -n "$GATES" ]]; then
-          OK=$(gh api "repos/$REPO/actions/workflows/$GATES/runs?head_sha=$SHA&status=success&per_page=1" --jq '.total_count')
+          OK=$(github_api "repos/$REPO/actions/workflows/$GATES/runs?head_sha=$SHA&status=success&per_page=1" --jq '.total_count')
           [[ "$OK" -gt 0 ]] || { echo "::error::No hay una ejecución exitosa de $GATES para $RC ($SHA): gates de qa sin aprobar"; exit 1; }
         fi
         { echo "version=${FINAL#v}"; echo "final-tag=$FINAL"; echo "rc-sha=$SHA"; echo "retry=$RETRY"; } >> "$GITHUB_OUTPUT"
