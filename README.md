@@ -25,6 +25,7 @@ platform-actions/
     │   ├── python/                 setup · build-test · package
     │   └── azure-functions/        deploy · slot-swap · function-key
     ├── backend-api/                contrato y publicación: openapi-lint · breaking-changes · apim-publish
+    ├── library/build/              librerías maven · gradle · npm: verify (pruebas + Sonar) · publish (GitHub Packages)
     └── mobile/
         ├── android/                setup · build-test · build-release
         ├── ios/                    setup · build-test · build-release
@@ -83,6 +84,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
+| **domains/library/build** | — | `mode: verify` (build + pruebas + Sonar con el scanner del stack) · `mode: publish` (fija la versión y publica en GitHub Packages; idempotente en maven y npm) |
 | **domains/mobile/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado) |
 | **domains/mobile/distribute** | `firebase` · `kobiton` · `google-play` · `app-store` | App Distribution (WIF) · App Repository de Kobiton (`uploadUrl` → S3 → `POST /apps`; outputs `app`, `version-id`, `app-id`) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
 

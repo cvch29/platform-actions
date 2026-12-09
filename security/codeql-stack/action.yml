@@ -6,7 +6,7 @@ author: DevSecOps
 
 inputs:
   stack:
-    description: "Stack. Valores permitidos: java | nodejs | golang | python | android | ios | react-native."
+    description: "Stack. Valores permitidos: java | gradle | nodejs | golang | python | android | ios | react-native (gradle: librería Java/Kotlin con Gradle wrapper)."
     required: true
   ios-scheme:
     description: "Scheme de Xcode a compilar (ios)."
@@ -31,6 +31,7 @@ runs:
         [[ "$SCHEME" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::ios-scheme inválido"; exit 1; }
         case "$STACK" in
           java)                echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=mvn -B -ntp -DskipTests package" ;;
+          gradle)              echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=./gradlew --no-daemon -x test assemble" ;;
           android)             echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=" ;;
           nodejs|react-native) echo "language=javascript-typescript"; echo "mode=none";     echo "cmd=" ;;
           golang)              echo "language=go";                   echo "mode=autobuild"; echo "cmd=" ;;
@@ -42,6 +43,13 @@ runs:
     - name: Setup Java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
+    - name: Setup Java (Gradle)
+      if: inputs.stack == 'gradle'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+        cache: gradle
     - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main

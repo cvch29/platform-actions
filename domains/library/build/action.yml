@@ -1,0 +1,282 @@
+name: library-build
+description: >-
+  Librerías (maven | gradle | npm) en un solo paso visible. verify: build + pruebas + cobertura + Sonar (PR).
+  publish: fija la versión, empaqueta sin pruebas (ya verificadas en el PR) y publica en GitHub Packages
+  (Maven: maven.pkg.github.com/<owner>/<repo> · npm: npm.pkg.github.com con el scope @<owner>). Idempotente en
+  maven y npm: si la versión ya está publicada no la vuelve a subir (permite re-ejecutar el job).
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Ecosistema. Valores permitidos: maven | gradle | npm."
+    required: true
+  mode:
+    description: "verify (pruebas + Sonar) | publish (versión + publicación en GitHub Packages)."
+    required: true
+  version:
+    description: "publish: versión SemVer a publicar (X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N)."
+    required: false
+    default: ""
+  npm-dist-tag:
+    description: "publish npm: dist-tag (dev | rc | latest)."
+    required: false
+    default: "latest"
+  github-token:
+    description: "publish: token con packages write (GITHUB_TOKEN del job)."
+    required: false
+    default: ""
+  working-directory:
+    description: "Directorio del proyecto (pom.xml, settings.gradle[.kts] o package.json)."
+    required: false
+    default: "."
+  java-version:
+    description: "maven | gradle: versión LTS de Java (17 | 21 | 25)."
+    required: false
+    default: "17"
+  node-version:
+    description: "npm: versión LTS de Node.js (22 | 24)."
+    required: false
+    default: "24"
+  registry-url:
+    description: "Grupo de dependencias en Nexus (maven | npm). Vacío = registries públicos. gradle: lo define el proyecto."
+    required: false
+    default: ""
+  registry-username:
+    description: "Usuario de Nexus (maven)."
+    required: false
+    default: ""
+  registry-password:
+    description: "Password / token de Nexus (maven y npm)."
+    required: false
+    default: ""
+  sonar-host-url:
+    description: "verify: URL https de SonarQube."
+    required: false
+    default: ""
+  sonar-token:
+    description: "verify: token de SonarQube."
+    required: false
+    default: ""
+  sonar-project-key:
+    description: "verify: clave del proyecto en SonarQube."
+    required: false
+    default: ""
+
+outputs:
+  package:
+    description: "publish: coordenadas publicadas (groupId:artifactId:version | @scope/name@version | proyecto gradle:version)."
+    value: ${{ steps.publish.outputs.package }}
+  published:
+    description: "publish: true si se subió en este run · false si la versión ya existía."
+    value: ${{ steps.publish.outputs.published }}
+  url:
+    description: "publish: página de paquetes del repositorio."
+    value: ${{ steps.publish.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        MODE: ${{ inputs.mode }}
+        V: ${{ inputs.version }}
+        DIST: ${{ inputs.npm-dist-tag }}
+        TOKEN: ${{ inputs.github-token }}
+        WD: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        [[ "$STACK" =~ ^(maven|gradle|npm)$ ]] || { echo "::error::stack debe ser maven|gradle|npm"; exit 1; }
+        [[ "$MODE" =~ ^(verify|publish)$ ]] || { echo "::error::mode debe ser verify|publish"; exit 1; }
+        [[ "$WD" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
+        case "$STACK" in
+          maven)  [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; } ;;
+          gradle) [[ -x "$WD/gradlew" ]] || { echo "::error::Se requiere el Gradle wrapper ejecutable ($WD/gradlew)"; exit 1; } ;;
+          npm)    [[ -f "$WD/package.json" ]] || { echo "::error::No existe $WD/package.json"; exit 1; } ;;
+        esac
+        if [[ "$MODE" == "publish" ]]; then
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N"; exit 1; }
+          [[ "$DIST" =~ ^(dev|rc|latest)$ ]] || { echo "::error::npm-dist-tag debe ser dev|rc|latest"; exit 1; }
+          [[ -n "$TOKEN" ]] || { echo "::error::github-token requerido para publicar"; exit 1; }
+        fi
+
+    # ---------------- toolchain
+    - name: Setup Java
+      if: inputs.stack == 'maven'
+      uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
+      with:
+        java-version: ${{ inputs.java-version }}
+        nexus-url: ${{ inputs.registry-url }}
+        nexus-username: ${{ inputs.registry-username }}
+        nexus-password: ${{ inputs.registry-password }}
+    - name: Setup Java (Gradle)
+      if: inputs.stack == 'gradle'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+        cache: gradle
+    - name: Setup Node.js
+      if: inputs.stack == 'npm'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
+      with:
+        node-version: ${{ inputs.node-version }}
+        working-directory: ${{ inputs.working-directory }}
+        npm-registry: ${{ inputs.registry-url }}
+        npm-token: ${{ inputs.registry-password }}
+
+    # ---------------- verify (PR)
+    - name: Build and test
+      if: inputs.mode == 'verify' && inputs.stack == 'maven'
+      uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
+    - name: Build and test
+      if: inputs.mode == 'verify' && inputs.stack == 'gradle'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: ./gradlew --no-daemon build
+    - name: Build and test
+      if: inputs.mode == 'verify' && inputs.stack == 'npm'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
+    - name: Sonar
+      if: inputs.mode == 'verify' && inputs.stack != 'npm'
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        scanner: ${{ inputs.stack }}
+        gradle: ./gradlew
+        working-directory: ${{ inputs.working-directory }}
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+    - name: Sonar
+      if: inputs.mode == 'verify' && inputs.stack == 'npm'
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        scanner: cli
+        working-directory: ${{ inputs.working-directory }}
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+        extra-properties: |
+          sonar.sources=src
+          sonar.tests=test
+          sonar.javascript.lcov.reportPaths=coverage/lcov.info
+
+    # ---------------- publish (dev / rc / final)
+    - name: Set version
+      id: version
+      if: inputs.mode == 'publish'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STACK: ${{ inputs.stack }}
+        V: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        case "$STACK" in
+          maven)
+            mvn -B -ntp -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$V" -DgenerateBackupPoms=false -DprocessAllModules=true
+            GOT=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout) ;;
+          gradle)
+            # La versión llega por -Pversion: el build no debe fijar version = "..." (usar gradle.properties)
+            GOT=$(./gradlew --no-daemon -q properties -Pversion="$V" | sed -n 's/^version: //p' | head -1) ;;
+          npm)
+            npm version "$V" --no-git-tag-version --allow-same-version >/dev/null
+            GOT=$(node -p "require('./package.json').version") ;;
+        esac
+        [[ "$GOT" == "$V" ]] || { echo "::error::El proyecto quedó en la versión '$GOT' y no en $V (gradle: no fijes version en el build script)"; exit 1; }
+        echo "Versión $V" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Package
+      if: inputs.mode == 'publish' && inputs.stack == 'npm'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
+        run-tests: "false"
+
+    - name: Publish to GitHub Packages
+      id: publish
+      if: inputs.mode == 'publish'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STACK: ${{ inputs.stack }}
+        V: ${{ inputs.version }}
+        DIST: ${{ inputs.npm-dist-tag }}
+        GH_PACKAGES_TOKEN: ${{ inputs.github-token }}
+        GH_PACKAGES_USER: ${{ github.actor }}
+        REPO: ${{ github.repository }}
+        OWNER: ${{ github.repository_owner }}
+        SERVER: ${{ github.server_url }}
+      run: |
+        set -euo pipefail
+        REPO_LC="${REPO,,}"; OWNER_LC="${OWNER,,}"
+        MAVEN_URL="https://maven.pkg.github.com/$REPO_LC"
+        PUBLISHED=true
+        case "$STACK" in
+          maven)
+            # Servidor "github" con variables de entorno: el token no se escribe en disco
+            S="$HOME/.m2/settings.xml"; mkdir -p "$HOME/.m2"
+            SRV='<server><id>github</id><username>${env.GH_PACKAGES_USER}</username><password>${env.GH_PACKAGES_TOKEN}</password></server>'
+            if [[ -f "$S" ]] && grep -q '<servers>' "$S"; then
+              python3 -I -c 'import sys;p,s=sys.argv[1],sys.argv[2];t=open(p).read();open(p,"w").write(t.replace("<servers>","<servers>"+s,1))' "$S" "$SRV"
+            else
+              printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><servers>%s</servers></settings>\n' "$SRV" > "$S"
+            fi
+            G=$(mvn -B -q -ntp help:evaluate -Dexpression=project.groupId -DforceStdout)
+            A=$(mvn -B -q -ntp help:evaluate -Dexpression=project.artifactId -DforceStdout)
+            PKG="$G:$A:$V"
+            CODE=$(curl -sS -o /dev/null -w '%{http_code}' -u "$GH_PACKAGES_USER:$GH_PACKAGES_TOKEN" \
+              "$MAVEN_URL/${G//.//}/$A/$V/$A-$V.pom" || true)
+            if [[ "$CODE" == "200" ]]; then
+              PUBLISHED=false; echo "::notice::$PKG ya está publicado en GitHub Packages (no se vuelve a subir)"
+            else
+              mvn -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository="github::$MAVEN_URL"
+            fi ;;
+          gradle)
+            INIT="$RUNNER_TEMP/github-packages.init.gradle"
+            cat > "$INIT" <<'EOF'
+        allprojects {
+          pluginManager.withPlugin('maven-publish') {
+            publishing {
+              repositories {
+                maven {
+                  name = 'GitHubPackages'
+                  url = uri(System.getenv('GH_PACKAGES_URL'))
+                  credentials {
+                    username = System.getenv('GH_PACKAGES_USER')
+                    password = System.getenv('GH_PACKAGES_TOKEN')
+                  }
+                }
+              }
+            }
+          }
+        }
+        EOF
+            export GH_PACKAGES_URL="$MAVEN_URL"
+            ./gradlew --no-daemon -q -I "$INIT" -Pversion="$V" tasks --all | grep -q '^publishAllPublicationsToGitHubPackagesRepository' \
+              || { echo "::error::El proyecto no aplica maven-publish con al menos una publicación (MavenPublication)"; exit 1; }
+            ./gradlew --no-daemon -I "$INIT" -Pversion="$V" -x test publishAllPublicationsToGitHubPackagesRepository
+            PKG="$(./gradlew --no-daemon -q properties | sed -n 's/^name: //p' | head -1):$V" ;;
+          npm)
+            NAME=$(node -p "require('./package.json').name")
+            [[ "$NAME" == "@$OWNER_LC/"* ]] || { echo "::error::GitHub Packages exige el scope del owner: el name debe ser @$OWNER_LC/<paquete> (actual: $NAME)"; exit 1; }
+            NPMRC="$RUNNER_TEMP/github-packages.npmrc"; umask 077
+            # El token se resuelve desde la variable de entorno al usarlo (no queda en el archivo)
+            { echo "@$OWNER_LC:registry=https://npm.pkg.github.com"
+              echo '//npm.pkg.github.com/:_authToken=${GH_PACKAGES_TOKEN}'; } > "$NPMRC"
+            PKG="$NAME@$V"
+            if [[ "$(npm view "$PKG" version --userconfig "$NPMRC" 2>/dev/null || true)" == "$V" ]]; then
+              PUBLISHED=false; echo "::notice::$PKG ya está publicado en GitHub Packages (no se vuelve a subir)"
+            else
+              npm publish --userconfig "$NPMRC" --registry https://npm.pkg.github.com --tag "$DIST" --ignore-scripts
+            fi ;;
+        esac
+        URL="$SERVER/$REPO/packages"
+        { echo "package=$PKG"; echo "published=$PUBLISHED"; echo "url=$URL"; } >> "$GITHUB_OUTPUT"
+        { echo "### GitHub Packages"; echo "| Paquete | Publicado en este run | |"; echo "|---|---|---|"
+          echo "| \`$PKG\` | $PUBLISHED | [paquetes]($URL) |"; } >> "$GITHUB_STEP_SUMMARY"
