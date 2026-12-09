@@ -20,7 +20,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Lenguaje y modo de build por stack
+    - name: Detect language
       id: lang
       shell: bash
       env:
@@ -39,17 +39,17 @@ runs:
           *) echo "::error::stack no soportado: $STACK"; exit 1 ;;
         esac >> "$GITHUB_OUTPUT"
 
-    - name: Java · setup
+    - name: Setup Java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
-    - name: Go · setup
+    - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
-    - name: Android · setup
+    - name: Setup Android
       id: android
       if: inputs.stack == 'android'
       uses: cvch29/platform-actions/domains/mobile/android/setup@main
-    - name: iOS · setup
+    - name: Setup iOS
       if: inputs.stack == 'ios'
       uses: cvch29/platform-actions/domains/mobile/ios/setup@main
 

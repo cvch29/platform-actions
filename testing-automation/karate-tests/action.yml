@@ -54,7 +54,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         SUITE: ${{ inputs.suite }}
@@ -76,7 +76,7 @@ runs:
           [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace requerido con port-forward"; exit 1; }
         fi
 
-    - name: Checkout pruebas
+    - name: Checkout tests
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ inputs.testing-repository }}
@@ -85,7 +85,7 @@ runs:
         path: .testing
         persist-credentials: false
 
-    - name: JDK
+    - name: Setup JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
@@ -93,7 +93,7 @@ runs:
         cache: maven
         cache-dependency-path: .testing/pom.xml
 
-    - name: Port-forward al Service
+    - name: Port-forward
       id: pf
       if: inputs.target-mode == 'port-forward'
       shell: bash
@@ -108,7 +108,7 @@ runs:
         for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:18080/actuator/health/readiness && break; sleep 2; done
         echo "url=http://127.0.0.1:18080" >> "$GITHUB_OUTPUT"
 
-    - name: Ejecutar Karate
+    - name: Run Karate
       shell: bash
       working-directory: .testing
       env:
@@ -123,7 +123,7 @@ runs:
         mvn -B -ntp test -Dtest=KarateRunnerTest \
           -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL"
 
-    - name: Reportes
+    - name: Upload reports
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -132,7 +132,7 @@ runs:
         retention-days: 14
         if-no-files-found: warn
 
-    - name: Cerrar port-forward
+    - name: Stop port-forward
       if: always() && steps.pf.outputs.pid != ''
       shell: bash
       env:

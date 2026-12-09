@@ -25,7 +25,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -40,7 +40,7 @@ runs:
         [[ "$REPO" != platform-* ]] || { echo "::error::Los repos platform-* no se archivan por autoservicio"; exit 1; }
         [[ -z "$GITOPS" || "$GITOPS" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::gitops-repository inválido"; exit 1; }
 
-    - name: Archivar
+    - name: Archive
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}

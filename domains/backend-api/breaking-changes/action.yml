@@ -21,7 +21,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Contrato base
+    - name: Base contract
       id: base
       shell: bash
       env:
@@ -42,7 +42,7 @@ runs:
           echo "Contrato nuevo: no hay base para comparar"; echo "exists=false" >> "$GITHUB_OUTPUT"
         fi
 
-    - name: oasdiff breaking
+    - name: oasdiff
       if: steps.base.outputs.exists == 'true'
       uses: oasdiff/oasdiff-action/breaking@4f50425ca28af94d3ece0bd23d5a59bc321eacd8 # v0.2.4
       with:

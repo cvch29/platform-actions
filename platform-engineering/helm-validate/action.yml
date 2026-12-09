@@ -39,7 +39,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         SVC: ${{ inputs.service-name }}
@@ -58,10 +58,10 @@ runs:
         [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
         [[ -d "$PC/charts/microservice-base" ]] || { echo "::error::No se encontró $PC/charts/microservice-base"; exit 1; }
 
-    - name: Instalar Helm
+    - name: Install Helm
       uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
 
-    - name: Lint + render por ambiente
+    - name: Lint and render
       shell: bash
       env:
         SVC: ${{ inputs.service-name }}
@@ -84,7 +84,7 @@ runs:
           echo "::endgroup::"
         done
 
-    - name: Instalar Kyverno CLI (con verificación de checksum)
+    - name: Install Kyverno
       id: kyverno
       shell: bash
       env:
@@ -101,7 +101,7 @@ runs:
         install -m 0755 kyverno "$RUNNER_TEMP/bin-kyverno"
         echo "bin=$RUNNER_TEMP/bin-kyverno" >> "$GITHUB_OUTPUT"
 
-    - name: Evaluar políticas Kyverno de plataforma
+    - name: Kyverno policies
       shell: bash
       env:
         PC: ${{ inputs.platform-charts-path }}

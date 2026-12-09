@@ -43,7 +43,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         OP: ${{ inputs.operation }}

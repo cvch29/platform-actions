@@ -86,7 +86,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -107,7 +107,7 @@ runs:
         [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
         [[ -f "$MODULES/repository/main.tf" ]] || { echo "::error::No existe el módulo $MODULES/repository"; exit 1; }
 
-    - name: State · leer
+    - name: Read state
       id: state
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:
@@ -118,7 +118,7 @@ runs:
         state-container: ${{ inputs.state-container }}
         command: output
 
-    - name: Variables (+ adopción de lo creado con gh)
+    - name: Variables
       id: vars
       shell: bash
       env:
@@ -201,7 +201,7 @@ runs:
           jq -r '"- tribu \(.tribu) · squad \(.squad) · \(.family)/\(.stack) · \(.branching) · \(.visibility)"' <<<"$VARS"
         } >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Terraform · adoptar
+    - name: Terraform import
       id: adopt
       if: steps.vars.outputs.adopt == 'true'
       uses: cvch29/platform-actions/platform-engineering/terraform@main
@@ -215,7 +215,7 @@ runs:
         github-token: ${{ inputs.token }}
         command: ${{ inputs.command }}
 
-    - name: Terraform · plan / apply
+    - name: Terraform plan/apply
       id: tf
       if: steps.vars.outputs.main == 'true'
       uses: cvch29/platform-actions/platform-engineering/terraform@main

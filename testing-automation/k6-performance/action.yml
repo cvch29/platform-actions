@@ -54,7 +54,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         SVC: ${{ inputs.service-name }}
@@ -74,7 +74,7 @@ runs:
         [[ "$PAR" =~ ^([1-9]|10)$ ]] || { echo "::error::parallelism debe estar entre 1 y 10"; exit 1; }
         [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 60 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
 
-    - name: Checkout pruebas
+    - name: Checkout tests
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ inputs.testing-repository }}
@@ -83,7 +83,7 @@ runs:
         path: .testing
         persist-credentials: false
 
-    - name: Crear TestRun
+    - name: Create TestRun
       id: run
       shell: bash
       working-directory: .testing
@@ -139,7 +139,7 @@ runs:
         EOF
         echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
-    - name: Esperar y evaluar thresholds
+    - name: Check thresholds
       shell: bash
       env:
         NAME: ${{ steps.run.outputs.name }}
@@ -165,7 +165,7 @@ runs:
         echo "### k6 $NAME: $([[ $FAILED == 0 ]] && echo OK || echo FALLÓ)" >> "$GITHUB_STEP_SUMMARY"
         exit $FAILED
 
-    - name: Limpiar TestRun
+    - name: Delete TestRun
       if: always() && steps.run.outputs.name != ''
       shell: bash
       env:

@@ -39,7 +39,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Cherry-pick → release/*
+    - name: Cherry-pick
       id: pick
       shell: bash
       env:

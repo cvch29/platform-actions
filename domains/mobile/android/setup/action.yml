@@ -24,7 +24,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         JV: ${{ inputs.java-version }}
@@ -36,7 +36,7 @@ runs:
         [[ "$GV" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::gradle-version inválida"; exit 1; }
         [[ -f "$WD/settings.gradle.kts" || -f "$WD/settings.gradle" ]] || { echo "::error::No es un proyecto Gradle: $WD"; exit 1; }
 
-    - name: JDK
+    - name: Setup JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
@@ -45,7 +45,7 @@ runs:
     - name: Android SDK
       uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-    - name: Comando Gradle
+    - name: Gradle command
       id: gradle-cmd
       shell: bash
       working-directory: ${{ inputs.working-directory }}

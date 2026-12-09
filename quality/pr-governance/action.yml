@@ -36,7 +36,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         MAX: ${{ inputs.max-changed-lines }}
@@ -50,7 +50,7 @@ runs:
         [[ "$MAX" =~ ^[0-9]+$ ]] && (( MAX >= 50 && MAX <= 5000 )) || { echo "::error::max-changed-lines fuera de rango"; exit 1; }
         [[ "$RC" =~ ^(true|false)$ ]] || { echo "::error::require-changelog debe ser true|false"; exit 1; }
 
-    - name: Reglas del PR
+    - name: PR rules
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         STRATEGY: ${{ inputs.branching-strategy }}

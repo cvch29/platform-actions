@@ -23,7 +23,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         LANG_IN: ${{ inputs.language }}
@@ -35,21 +35,21 @@ runs:
         [[ "$MODE" =~ ^(manual|autobuild|none)$ ]] || { echo "::error::build-mode inválido"; exit 1; }
         [[ "$QUERIES" =~ ^(security-extended|security-and-quality)$ ]] || { echo "::error::queries inválido"; exit 1; }
 
-    - name: Inicializar CodeQL
+    - name: Init CodeQL
       uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         languages: ${{ inputs.language }}
         build-mode: ${{ inputs.build-mode }}
         queries: ${{ inputs.queries }}
 
-    - name: Compilar
+    - name: Compile
       if: inputs.build-mode == 'manual'
       shell: bash
       env:
         BUILD_COMMAND: ${{ inputs.build-command }}
       run: bash -c "$BUILD_COMMAND"
 
-    - name: Analizar
+    - name: Analyze
       uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: "/language:${{ inputs.language }}"

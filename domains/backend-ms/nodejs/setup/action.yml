@@ -23,7 +23,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         NODE_VERSION: ${{ inputs.node-version }}
@@ -39,14 +39,14 @@ runs:
           [[ -n "$TOKEN" ]] || { echo "::error::npm-token requerido con npm-registry"; exit 1; }
         fi
 
-    - name: Node.js
+    - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ inputs.node-version }}
         cache: npm
         cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
-    - name: Registry corporativo
+    - name: Corporate registry
       if: inputs.npm-registry != ''
       shell: bash
       working-directory: ${{ inputs.working-directory }}

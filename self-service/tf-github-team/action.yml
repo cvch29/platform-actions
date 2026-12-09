@@ -56,7 +56,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       id: slug
       shell: bash
       env:
@@ -83,7 +83,7 @@ runs:
         if [[ -n "$SQUAD" ]]; then SLUG="squad-$TRIBU-$SQUAD"; else SLUG="tribu-$TRIBU"; fi
         echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
 
-    - name: State · leer
+    - name: Read state
       id: state
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:
@@ -94,7 +94,7 @@ runs:
         state-container: ${{ inputs.state-container }}
         command: output
 
-    - name: Variables (+ adopción de lo creado con gh)
+    - name: Variables
       id: vars
       shell: bash
       env:
@@ -142,7 +142,7 @@ runs:
           jq -r 'to_entries[] | "| `\(.key)` | \(.value) |"' <<<"$MEMBERS"
         } >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Terraform · plan / apply
+    - name: Terraform plan/apply
       id: tf
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:

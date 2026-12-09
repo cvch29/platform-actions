@@ -29,7 +29,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         NS: ${{ inputs.namespace }}
@@ -45,7 +45,7 @@ runs:
         [[ "$KIND" =~ ^(rollout|deployment)$ ]] || { echo "::error::kind debe ser rollout|deployment"; exit 1; }
         [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::timeout-seconds entre 60 y 1800"; exit 1; }
 
-    - name: Reiniciar
+    - name: Restart
       id: restart
       shell: bash
       env:
@@ -67,7 +67,7 @@ runs:
         fi
         echo "at=$AT" >> "$GITHUB_OUTPUT"
 
-    - name: Esperar estado sano
+    - name: Wait for healthy
       shell: bash
       env:
         NS: ${{ inputs.namespace }}

@@ -36,7 +36,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -57,7 +57,7 @@ runs:
         [[ -n "$LOGINS" ]] && (( N >= 1 && N <= 5 )) || { echo "::error::maintainers: entre 1 y 5 logins"; exit 1; }
         while read -r u; do [[ "$u" =~ ^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$ ]] || { echo "::error::login inválido: $u"; exit 1; }; done <<<"$LOGINS"
 
-    - name: Crear equipo
+    - name: Create team
       id: team
       shell: bash
       env:
@@ -89,7 +89,7 @@ runs:
         echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
         echo "created=$CREATED" >> "$GITHUB_OUTPUT"
 
-    - name: Asignar maintainers
+    - name: Assign maintainers
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}

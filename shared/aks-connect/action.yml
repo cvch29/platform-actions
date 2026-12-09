@@ -13,7 +13,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         RG: ${{ inputs.resource-group }}
@@ -23,10 +23,10 @@ runs:
         [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
         [[ "$CL" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ ]] || { echo "::error::cluster-name inválido"; exit 1; }
 
-    - name: Instalar kubectl
+    - name: Install kubectl
       uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
 
-    - name: Credenciales AKS + kubelogin
+    - name: AKS credentials
       shell: bash
       env:
         RG: ${{ inputs.resource-group }}

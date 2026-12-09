@@ -30,7 +30,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Importar en APIM
+    - name: Import API
       shell: bash
       env:
         RG: ${{ inputs.resource-group }}

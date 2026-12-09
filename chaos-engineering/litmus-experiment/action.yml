@@ -52,7 +52,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         EXP: ${{ inputs.experiment }}
@@ -71,7 +71,7 @@ runs:
         for v in "$NS" "$CNS"; do [[ "$v" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace inválido: $v"; exit 1; }; done
         [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 60 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
 
-    - name: Checkout experimentos
+    - name: Checkout experiments
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ inputs.chaos-repository }}
@@ -80,7 +80,7 @@ runs:
         path: .chaos
         persist-credentials: false
 
-    - name: Lanzar ChaosEngine
+    - name: Start ChaosEngine
       id: engine
       shell: bash
       working-directory: .chaos
@@ -106,7 +106,7 @@ runs:
           | kubectl apply -f -
         { echo "name=$NAME"; echo "result=${NAME}-${EXP_NAME}"; } >> "$GITHUB_OUTPUT"
 
-    - name: Esperar resultado
+    - name: Wait for result
       id: wait
       shell: bash
       env:
@@ -131,7 +131,7 @@ runs:
         echo "### Chaos $RESULT: verdict=$VERDICT probes=${PROBES}%" >> "$GITHUB_STEP_SUMMARY"
         [[ "$VERDICT" == "Pass" ]] || { echo "::error::Hipótesis de estado estable no se cumplió (verdict=$VERDICT)"; exit 1; }
 
-    - name: Limpiar
+    - name: Cleanup
       if: always() && steps.engine.outputs.name != ''
       shell: bash
       env:

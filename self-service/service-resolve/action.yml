@@ -33,7 +33,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         REPO: ${{ inputs.gitops-repository }}
@@ -47,7 +47,7 @@ runs:
         [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
 
-    - name: Leer app.yaml
+    - name: Read app.yaml
       id: resolve
       shell: bash
       env:

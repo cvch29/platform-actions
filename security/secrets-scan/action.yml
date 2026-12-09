@@ -14,7 +14,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         MODE: ${{ inputs.scan-mode }}
@@ -24,7 +24,7 @@ runs:
         git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "::error::Requiere checkout previo (fetch-depth: 0)"; exit 1; }
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0"; exit 1; }
 
-    - name: Instalar gitleaks (versión y checksum fijados)
+    - name: Install gitleaks
       id: install
       shell: bash
       env:

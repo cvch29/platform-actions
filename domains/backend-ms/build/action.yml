@@ -43,7 +43,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         STACK: ${{ inputs.stack }}
@@ -53,19 +53,19 @@ runs:
         [[ "$MODE" =~ ^(verify|package)$ ]] || { echo "::error::mode debe ser verify|package"; exit 1; }
 
     # ---------------- Java (Maven)
-    - name: Java · setup
+    - name: Setup Java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
       with:
         nexus-url: ${{ inputs.registry-url }}
         nexus-username: ${{ inputs.registry-username }}
         nexus-password: ${{ inputs.registry-password }}
-    - name: Java · build (+ pruebas + JaCoCo en verify)
+    - name: Build
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
       with:
         run-tests: ${{ inputs.mode == 'verify' }}
-    - name: Java · Sonar
+    - name: Sonar
       if: inputs.stack == 'java' && inputs.mode == 'verify'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -73,7 +73,7 @@ runs:
         sonar-host-url: ${{ inputs.sonar-host-url }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
-    - name: Java · runtime (capas Spring Boot)
+    - name: Runtime
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/dist@main
       with:
@@ -81,18 +81,18 @@ runs:
         upload: "false"
 
     # ---------------- Node.js (TypeScript)
-    - name: Node.js · setup
+    - name: Setup Node.js
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
       with:
         npm-registry: ${{ inputs.registry-url }}
         npm-token: ${{ inputs.registry-password }}
-    - name: Node.js · build (+ lint + pruebas + lcov en verify)
+    - name: Build
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
         run-tests: ${{ inputs.mode == 'verify' }}
-    - name: Node.js · Sonar
+    - name: Sonar
       if: inputs.stack == 'nodejs' && inputs.mode == 'verify'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -103,24 +103,24 @@ runs:
           sonar.sources=src
           sonar.tests=test
           sonar.javascript.lcov.reportPaths=coverage/lcov.info
-    - name: Node.js · runtime
+    - name: Runtime
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/dist@main
       with:
         upload: "false"
 
     # ---------------- Go
-    - name: Go · setup
+    - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
       with:
         goproxy: ${{ inputs.registry-url }}
-    - name: Go · vet (+ pruebas + govulncheck en verify)
+    - name: Vet and test
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/build-test@main
       with:
         run-tests: ${{ inputs.mode == 'verify' }}
-    - name: Go · Sonar
+    - name: Sonar
       if: inputs.stack == 'golang' && inputs.mode == 'verify'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -134,7 +134,7 @@ runs:
           sonar.test.inclusions=**/*_test.go
           sonar.go.coverage.reportPaths=coverage.out
           sonar.coverage.exclusions=cmd/**
-    - name: Go · runtime (binario estático)
+    - name: Runtime
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/dist@main
       with:

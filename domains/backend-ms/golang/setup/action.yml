@@ -15,7 +15,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         F: ${{ inputs.go-version-file }}
@@ -26,13 +26,13 @@ runs:
         [[ -f "$(dirname "$F")/go.sum" ]] || { echo "::error::go.sum es obligatorio"; exit 1; }
         [[ -z "$P" || "$P" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "::error::goproxy debe ser https"; exit 1; }
 
-    - name: Go
+    - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: ${{ inputs.go-version-file }}
         cache: true
 
-    - name: Proxy de módulos
+    - name: Module proxy
       if: inputs.goproxy != ''
       shell: bash
       env:

@@ -35,7 +35,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Desplegar zip
+    - name: Deploy zip
       id: deploy
       shell: bash
       env:

@@ -19,7 +19,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         PV: ${{ inputs.python-version }}
@@ -32,7 +32,7 @@ runs:
         [[ -z "$IDX" || "$IDX" =~ ^https:// ]] || { echo "::error::pip-index-url debe ser https"; exit 1; }
         [[ -z "$IDX" ]] || echo "::add-mask::$IDX"
 
-    - name: Python
+    - name: Setup Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
@@ -41,7 +41,7 @@ runs:
           ${{ inputs.working-directory }}/requirements.txt
           ${{ inputs.working-directory }}/requirements-dev.txt
 
-    - name: Índice corporativo
+    - name: Corporate index
       if: inputs.pip-index-url != ''
       shell: bash
       env:

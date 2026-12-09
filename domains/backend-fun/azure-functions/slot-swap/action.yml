@@ -28,7 +28,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Swap staging <-> production
+    - name: Swap slots
       id: swap
       shell: bash
       env:

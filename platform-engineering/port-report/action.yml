@@ -41,7 +41,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       id: validate
       shell: bash
       env:
@@ -60,7 +60,7 @@ runs:
         jq -e 'type == "object"' <<<"$PROPS" >/dev/null || { echo "::error::properties debe ser un objeto JSON"; exit 1; }
         jq -e 'type == "object"' <<<"$RELS" >/dev/null || { echo "::error::relations debe ser un objeto JSON"; exit 1; }
 
-    - name: UPSERT en Port
+    - name: Upsert entity
       uses: port-labs/port-github-action@a230604a39ea11eda597c3ddf616336ff90d40d0 # v1.7.12
       continue-on-error: ${{ inputs.fail-on-error != 'true' }}
       with:

@@ -30,7 +30,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Paquete de runtime
+    - name: Runtime package
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -44,7 +44,7 @@ runs:
         find .dist -name '*.map' -delete
         du -sh .dist
 
-    - name: Publicar artifact
+    - name: Upload artifact
       if: inputs.upload == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:

@@ -19,7 +19,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         SEVERITY: ${{ inputs.severity }}
@@ -31,7 +31,7 @@ runs:
         [[ "$UNFIXED" =~ ^(true|false)$ ]] || { echo "::error::ignore-unfixed debe ser true|false"; exit 1; }
         [[ -e "$REF" ]] || { echo "::error::scan-ref no existe"; exit 1; }
 
-    - name: Trivy FS (SARIF completo)
+    - name: Trivy FS
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
         scan-type: fs
@@ -41,13 +41,13 @@ runs:
         output: trivy-sca.sarif
         exit-code: "0"
 
-    - name: Publicar SARIF
+    - name: Upload SARIF
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: trivy-sca.sarif
         category: trivy-sca
 
-    - name: Gate SCA
+    - name: SCA gate
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
         scan-type: fs

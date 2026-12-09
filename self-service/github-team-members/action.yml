@@ -34,7 +34,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -53,7 +53,7 @@ runs:
         [[ -n "$LOGINS" ]] && (( N >= 1 && N <= 20 )) || { echo "::error::users: entre 1 y 20 logins"; exit 1; }
         while read -r u; do [[ "$u" =~ ^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$ ]] || { echo "::error::login inválido: $u"; exit 1; }; done <<<"$LOGINS"
 
-    - name: Aplicar cambios
+    - name: Apply changes
       id: apply
       shell: bash
       env:

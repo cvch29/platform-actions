@@ -26,7 +26,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Promover
+    - name: Promote
       id: promote
       shell: bash
       env:

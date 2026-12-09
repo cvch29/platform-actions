@@ -38,7 +38,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         REV: ${{ inputs.gitops-revision }}
@@ -54,7 +54,7 @@ runs:
         [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 120 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
         for v in "$APP" "$NS" "$RO"; do [[ "$v" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::Nombre k8s inválido: $v"; exit 1; }; done
 
-    - name: Sync / refresh Argo CD
+    - name: Argo CD sync
       shell: bash
       env:
         APP: ${{ inputs.application }}
@@ -71,7 +71,7 @@ runs:
           echo "Sync disparado en $APP (esperado GitOps $REV)"
         fi
 
-    - name: Esperar Argo CD + Rollout
+    - name: Wait for rollout
       shell: bash
       env:
         APP: ${{ inputs.application }}

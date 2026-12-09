@@ -24,7 +24,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         SIGNED: ${{ inputs.require-signed-commits }}
@@ -42,7 +42,7 @@ runs:
         failOnWarnings: false
         token: ${{ inputs.github-token }}
 
-    - name: Firma y merge commits
+    - name: Check signatures
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         SIGNED: ${{ inputs.require-signed-commits }}

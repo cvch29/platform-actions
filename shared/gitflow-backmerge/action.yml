@@ -28,7 +28,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: PR de back-merge
+    - name: Open PR
       id: pr
       shell: bash
       env:

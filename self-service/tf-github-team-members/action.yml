@@ -58,7 +58,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       id: slug
       shell: bash
       env:
@@ -87,7 +87,7 @@ runs:
         if [[ -n "$SQUAD" ]]; then SLUG="squad-$TRIBU-$SQUAD"; else SLUG="tribu-$TRIBU"; fi
         echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
 
-    - name: State · leer
+    - name: Read state
       id: state
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:
@@ -98,7 +98,7 @@ runs:
         state-container: ${{ inputs.state-container }}
         command: output
 
-    - name: Variables (leer-modificar)
+    - name: Variables
       id: vars
       shell: bash
       env:
@@ -160,7 +160,7 @@ runs:
             import_existing: $import, import_members: $im}' > "$RUNNER_TEMP/tf-team-members.tfvars.json"
         echo "file=$RUNNER_TEMP/tf-team-members.tfvars.json" >> "$GITHUB_OUTPUT"
 
-    - name: Terraform · plan / apply
+    - name: Terraform plan/apply
       id: tf
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:

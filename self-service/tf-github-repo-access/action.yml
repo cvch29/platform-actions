@@ -57,7 +57,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -80,7 +80,7 @@ runs:
         [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
         [[ -f "$MODULES/repo-access/main.tf" ]] || { echo "::error::No existe el módulo $MODULES/repo-access"; exit 1; }
 
-    - name: State · leer
+    - name: Read state
       id: state
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:
@@ -91,7 +91,7 @@ runs:
         state-container: ${{ inputs.state-container }}
         command: output
 
-    - name: Variables (leer-modificar)
+    - name: Variables
       id: vars
       shell: bash
       env:
@@ -137,7 +137,7 @@ runs:
           jq -r 'to_entries[] | "| `\(.key)` | \(.value) |"' <<<"$ACCESS"
         } >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Terraform · plan / apply
+    - name: Terraform plan/apply
       id: tf
       uses: cvch29/platform-actions/platform-engineering/terraform@main
       with:

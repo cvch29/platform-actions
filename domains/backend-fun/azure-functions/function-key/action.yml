@@ -26,7 +26,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Obtener llave de función
+    - name: Get function key
       id: key
       shell: bash
       env:

@@ -24,7 +24,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         URL: ${{ inputs.target-url }}
@@ -63,7 +63,7 @@ runs:
         # Códigos ZAP: 0 OK, 1 FAIL (reglas marcadas FAIL en rules.tsv), 3 error. -I ignora warnings (2).
         [[ "${RC:-0}" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
 
-    - name: Reporte
+    - name: Report
       if: always() && inputs.scan-type == 'api'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:

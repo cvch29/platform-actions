@@ -35,7 +35,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Construir argumentos
+    - name: Build args
       id: args
       shell: bash
       env:
@@ -68,7 +68,7 @@ runs:
         done <<< "$EXTRA"
         echo "args=$ARGS" >> "$GITHUB_OUTPUT"
 
-    - name: Sonar (maven)
+    - name: Sonar
       if: inputs.scanner == 'maven'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -81,7 +81,7 @@ runs:
         # shellcheck disable=SC2086
         mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar $ARGS
 
-    - name: Sonar (cli)
+    - name: Sonar
       if: inputs.scanner == 'cli'
       uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
       env:

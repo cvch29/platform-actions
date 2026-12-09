@@ -23,7 +23,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         RG: ${{ inputs.resource-group }}
@@ -37,7 +37,7 @@ runs:
         [[ -z "$SLOT" || "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }
         [[ -z "$HEALTH" || "$HEALTH" =~ ^/[A-Za-z0-9/_-]*$ ]] || { echo "::error::health-path inválido"; exit 1; }
 
-    - name: Reiniciar y verificar
+    - name: Restart and verify
       shell: bash
       env:
         RG: ${{ inputs.resource-group }}

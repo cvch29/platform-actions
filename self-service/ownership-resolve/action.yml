@@ -46,7 +46,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -67,7 +67,7 @@ runs:
           [[ -z "$SQUAD" || "$SQUAD" =~ $NAME ]] || { echo "::error::squad inválido (kebab-case, 3-30 caracteres)"; exit 1; }
         fi
 
-    - name: Resolver tribu / squad
+    - name: Resolve squad
       id: resolve
       shell: bash
       env:

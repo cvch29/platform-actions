@@ -37,7 +37,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         REPO: ${{ inputs.gitops-repository }}
@@ -68,7 +68,7 @@ runs:
         path: .gitops
         persist-credentials: true # necesario para el push del commit GitOps
 
-    - name: Actualizar image.tag y push
+    - name: Update image tag
       id: push
       shell: bash
       working-directory: .gitops
@@ -105,7 +105,7 @@ runs:
         echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
         echo "GitOps: $FILE -> $TAG" >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Limpiar
+    - name: Cleanup
       if: always()
       shell: bash
       run: rm -rf .gitops

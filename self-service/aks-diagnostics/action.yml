@@ -36,7 +36,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         NS: ${{ inputs.namespace }}
@@ -55,7 +55,7 @@ runs:
         [[ "$TAIL" =~ ^[0-9]+$ ]] && (( TAIL >= 10 && TAIL <= 500 )) || { echo "::error::tail-lines entre 10 y 500"; exit 1; }
         [[ "$OUT" =~ ^[A-Za-z0-9_-]{1,50}$ ]] || { echo "::error::output-dir inválido"; exit 1; }
 
-    - name: Recolectar
+    - name: Collect
       id: collect
       shell: bash
       env:

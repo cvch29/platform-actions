@@ -22,7 +22,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         SEV: ${{ inputs.zizmor-min-severity }}
@@ -30,7 +30,7 @@ runs:
         [[ "$SEV" =~ ^(low|medium|high)$ ]] || { echo "::error::zizmor-min-severity inválido"; exit 1; }
         [[ -d .github ]] || { echo "::error::No existe .github (checkout previo requerido)"; exit 1; }
 
-    - name: Instalar linters (versiones fijadas)
+    - name: Install linters
       id: tools
       shell: bash
       run: |
@@ -55,7 +55,7 @@ runs:
         files=(.github/workflows/*.yml .github/workflows/*.yaml)
         (( ${#files[@]} == 0 )) || "$BIN/actionlint" -color "${files[@]}"
 
-    - name: zizmor (seguridad de workflows)
+    - name: zizmor
       shell: bash
       env:
         BIN: ${{ steps.tools.outputs.bin }}
@@ -86,7 +86,7 @@ runs:
           exit "$rc"
         fi
 
-    - name: Pinning por SHA
+    - name: SHA pinning
       shell: bash
       env:
         INTERNAL: ${{ inputs.internal-owners }}

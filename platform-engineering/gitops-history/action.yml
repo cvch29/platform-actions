@@ -41,7 +41,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Resolver versión destino
+    - name: Resolve version
       id: resolve
       shell: bash
       working-directory: ${{ inputs.gitops-path }}

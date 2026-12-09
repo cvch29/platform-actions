@@ -43,7 +43,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Crear tag
+    - name: Create tag
       id: tag
       shell: bash
       env:
@@ -81,7 +81,7 @@ runs:
         if [[ -n "$CUR" ]]; then echo "::notice::$TAG ya existía sobre $TARGET (reintento)"; fi
         echo "Tag $TAG sobre $TARGET" >> "$GITHUB_STEP_SUMMARY"
 
-    - name: GitHub pre-release con assets (rc)
+    - name: RC pre-release
       if: ${{ contains(inputs.tag, '-rc.') && inputs.assets-dir != '' }}
       shell: bash
       env:
@@ -95,7 +95,7 @@ runs:
         if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "::notice::El pre-release $TAG ya existe"; exit 0; fi
         gh release create "$TAG" --repo "$REPO" --title "$TAG" --notes "Release candidate $TAG" --prerelease --verify-tag "$ASSETS"/*
 
-    - name: Assets · copiar del rc (sha256 verificado)
+    - name: Copy RC assets
       if: ${{ !contains(inputs.tag, '-rc.') && inputs.copy-rc-assets == 'true' }}
       shell: bash
       env:
@@ -111,7 +111,7 @@ runs:
         N=$(find . -maxdepth 1 -type f | wc -l | tr -d ' ')
         echo "Assets copiados de $RC: $N archivos (sha256 verificado)" >> "$GITHUB_STEP_SUMMARY"
 
-    - name: GitHub Release (final)
+    - name: Final release
       if: ${{ !contains(inputs.tag, '-rc.') }}
       shell: bash
       env:

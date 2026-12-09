@@ -37,7 +37,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Calcular versión
+    - name: Compute version
       id: calc
       shell: bash
       env:

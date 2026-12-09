@@ -31,7 +31,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         GOALS: ${{ inputs.maven-goals }}
@@ -45,7 +45,7 @@ runs:
         [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
         [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; }
 
-    - name: Build y pruebas unitarias
+    - name: Build and test
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -56,7 +56,7 @@ runs:
         SKIP=(); [[ "$RUN_TESTS" == "true" ]] || SKIP=(-DskipTests -Djacoco.skip=true)
         mvn -B -ntp -Dstyle.color=always "${SKIP[@]}" clean "$GOALS"
 
-    - name: Metadatos del proyecto
+    - name: Project metadata
       id: meta
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -65,7 +65,7 @@ runs:
         echo "version=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)" >> "$GITHUB_OUTPUT"
         echo "artifact-id=$(mvn -B -q -ntp help:evaluate -Dexpression=project.artifactId -DforceStdout)" >> "$GITHUB_OUTPUT"
 
-    - name: Subir reportes
+    - name: Upload reports
       if: always() && inputs.upload-reports == 'true' && inputs.run-tests == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:

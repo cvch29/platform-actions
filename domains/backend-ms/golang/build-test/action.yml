@@ -25,7 +25,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         MIN: ${{ inputs.coverage-min }}
@@ -37,7 +37,7 @@ runs:
         [[ "$MIN" =~ ^[0-9]{1,3}$ ]] && (( MIN <= 100 )) || { echo "::error::coverage-min fuera de rango"; exit 1; }
         [[ "$GV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::govulncheck-version inválida"; exit 1; }
 
-    - name: Verificar módulos + vet
+    - name: Verify modules
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
@@ -46,7 +46,7 @@ runs:
         test -z "$(gofmt -l .)" || { echo "::error::Archivos sin gofmt:"; gofmt -l .; exit 1; }
         go vet ./...
 
-    - name: Pruebas + cobertura
+    - name: Test and coverage
       if: inputs.run-tests == 'true'
       shell: bash
       working-directory: ${{ inputs.working-directory }}

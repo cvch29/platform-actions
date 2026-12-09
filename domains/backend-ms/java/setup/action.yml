@@ -23,7 +23,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         JAVA_VERSION: ${{ inputs.java-version }}
@@ -38,14 +38,14 @@ runs:
           [[ -n "$NEXUS_USERNAME" && -n "$NEXUS_PASSWORD" ]] || { echo "::error::nexus-username y nexus-password son requeridos con nexus-url"; exit 1; }
         fi
 
-    - name: Instalar JDK
+    - name: Install JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
         java-version: ${{ inputs.java-version }}
         cache: maven
 
-    - name: Configurar mirror Nexus
+    - name: Setup Nexus mirror
       if: inputs.nexus-url != ''
       shell: bash
       env:

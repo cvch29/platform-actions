@@ -57,7 +57,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validar inputs
+    - name: Validate inputs
       shell: bash
       env:
         ORG: ${{ inputs.organization }}
@@ -86,7 +86,7 @@ runs:
         [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow"; exit 1; }
         [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
 
-    - name: Crear repositorio
+    - name: Create repo
       id: create
       shell: bash
       env:
@@ -124,7 +124,7 @@ runs:
         echo "url=https://github.com/$ORG/$REPO" >> "$GITHUB_OUTPUT"
         echo "created=$CREATED" >> "$GITHUB_OUTPUT"
 
-    - name: Ajustes, propiedad y equipos
+    - name: Settings and teams
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}

@@ -41,7 +41,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Verificar rc
+    - name: Check RC
       id: check
       shell: bash
       env:
