@@ -52,7 +52,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `release-publish` | Publica el Release final (pre-release → Latest) tras verificar prod |
 | | `gitflow-backmerge` | PR automático `main → develop` tras liberar |
 | | `tbd-cherry-pick` | TBD: PR automático `cherry-pick/pr-<N>-<X.Y.Z> → release/X.Y.Z` de un fix fusionado en `main` (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
-| | `release-cut` | TBD: crea `release/X.Y.Z` desde `main` (versión por commits, PR `chore(release)` con el CHANGELOG) o hotfix desde la versión publicada |
+| | `release-cut` | Corta la rama desde la base correcta. TBD: `release/X.Y.Z` desde `main`. GitFlow: `release/X.Y.Z` desde `develop`. Hotfix desde la versión publicada (`hotfix/X.Y.Z` en GitFlow). Versión por commits; PR `chore(release)` con el CHANGELOG |
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | commitlint, merge commits, commits firmados |
@@ -75,8 +75,9 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Tribu/squad y sus equipos (inputs o custom properties/topics del repo) · namespace y Rollout desde `platform-charts/envs` |
 | | `github-team-create` · `github-team-members` | Equipo `tribu-<t>` o `squad-<t>-<s>` (hijo) con maintainers · alta/baja de miembros |
+| | `fleet-base-image-patch` | Rama de parche por repo desde la versión en prod con el digest nuevo de la imagen base (sin checkout, commit firmado por la App); agrega al equipo de plataforma como reviewer de `release` y `prod` (`platform-reviewers-team`); reporte de flota por estado |
 | | `github-org-custom-properties` | Esquema de custom properties de la organización (tribu, squad, family, stack, branching): plan + aplicación idempotente sin quitar valores |
-| | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS (`adopt: true` regulariza un repo existente sin dueño) · rulesets + environments por TBD/GitFlow · solo environments dev/qa/release/prod (reviewers + deployment refs; la usa `github-repo-protect`) |
+| | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS (`adopt: true` regulariza un repo existente sin dueño) · rulesets + environments por TBD/GitFlow · solo environments dev/qa/release/prod (reviewers del squad, más plataforma con `platform-reviewers-team`, y deployment refs; la usa `github-repo-protect`) |
 | | `github-repo-access` · `github-repo-archive` | Acceso de otro equipo (sin admin) · archivado con confirmación y chequeo GitOps |
 | | `tf-github-repo` · `tf-github-repo-archive` | Igual que `github-repo-create` + `github-repo-protect` / `github-repo-archive`, con Terraform (state en Azure Storage; adopta con `import` lo creado con `gh`) |
 | | `tf-github-team` · `tf-github-team-members` | Igual que `github-team-create` / `github-team-members`, con Terraform (leer-modificar-aplicar sobre el state del equipo) |

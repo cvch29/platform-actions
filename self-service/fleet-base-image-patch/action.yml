@@ -1,0 +1,270 @@
+name: fleet-base-image-patch
+description: >-
+  Parche de imagen base en una flota de repositorios (p. ej. CVE en el runtime Java de la imagen base). Por repo, solo
+  por API (sin checkout): toma la ÚLTIMA versión publicada vX.Y.Z (lo que corre en prod), y si su Dockerfile usa la
+  imagen crea la rama de parche X.Y.(Z+1) desde ese tag — TBD: release/X.Y.Z · GitFlow: hotfix/X.Y.Z — con UN commit
+  firmado (GraphQL createCommitOnBranch, token de la App): FROM <imagen>:<tag>@<digest nuevo> + "### Security" en el
+  CHANGELOG. La rama dispara el release.yml del repo: rc -> qa -> gates -> prod (con su aprobación). No toca develop/main:
+  ahí llega el mismo digest por Renovate. Idempotente: un repo ya parchado o con el parche en curso se reporta y no se
+  repite; cada ejecución es una ola de hasta "limit" repos nuevos. Con platform-reviewers-team, antes de crear la
+  rama agrega ese equipo como reviewer adicional de los environments release y prod (conserva los reviewers del
+  squad, wait timer y deployment refs) para que plataforma pueda aprobar la ola en lote (scripts/fleet-approve.sh).
+author: DevSecOps
+
+inputs:
+  token:
+    description: >-
+      Token de GitHub App con contents write en los repos, custom properties read (organización) y, con
+      platform-reviewers-team, environments write y members read.
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  image:
+    description: "Imagen base sin tag ni digest (ej. gcr.io/distroless/java17-debian12)."
+    required: true
+  digest:
+    description: "Digest nuevo de la imagen (sha256:<64 hex>); el tag de cada Dockerfile se conserva."
+    required: true
+  reason:
+    description: "Motivo (CVE / ticket) para el CHANGELOG y el commit (3-120 caracteres)."
+    required: true
+  family:
+    description: "Selector por custom property family (vacío = cualquiera)."
+    required: false
+    default: ""
+  stack:
+    description: "Selector por custom property stack (vacío = cualquiera)."
+    required: false
+    default: ""
+  repositories:
+    description: "Lista explícita de repos (separados por coma). Si se indica, reemplaza al selector family/stack."
+    required: false
+    default: ""
+  exclude:
+    description: "Repos a excluir (separados por coma)."
+    required: false
+    default: ""
+  dockerfile:
+    description: "Ruta del Dockerfile en cada repo."
+    required: false
+    default: "Dockerfile"
+  limit:
+    description: "Máximo de repos a parchar en esta ejecución (tamaño de la ola, 1-100)."
+    required: false
+    default: "10"
+  platform-reviewers-team:
+    description: "Slug del equipo de plataforma a agregar como reviewer de release y prod en los repos parchados (vacío = no se toca)."
+    required: false
+    default: ""
+  dry-run:
+    description: "Solo plan / estado de la flota (true) o crear las ramas de parche (false)."
+    required: false
+    default: "true"
+
+outputs:
+  patched:
+    description: "Repos parchados en esta ejecución (repo:rama, separados por coma)."
+    value: ${{ steps.fleet.outputs.patched }}
+  pending:
+    description: "Repos que aún requieren parche (quedaron fuera por el límite de la ola o por dry-run)."
+    value: ${{ steps.fleet.outputs.pending }}
+  manual:
+    description: "Repos que requieren revisión manual."
+    value: ${{ steps.fleet.outputs.manual }}
+
+runs:
+  using: composite
+  steps:
+    - name: Fleet patch
+      id: fleet
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ORG: ${{ inputs.organization }}
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ inputs.digest }}
+        REASON: ${{ inputs.reason }}
+        FAMILY: ${{ inputs.family }}
+        STACK: ${{ inputs.stack }}
+        REPOS: ${{ inputs.repositories }}
+        EXCLUDE: ${{ inputs.exclude }}
+        DF: ${{ inputs.dockerfile }}
+        LIMIT: ${{ inputs.limit }}
+        DRY: ${{ inputs.dry-run }}
+        PLATFORM: ${{ inputs.platform-reviewers-team }}
+      run: |
+        set -euo pipefail
+        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
+        [[ "$IMAGE" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] || { echo "::error::image inválida (registro/ruta, sin tag ni digest)"; exit 1; }
+        [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest debe ser sha256:<64 hex>"; exit 1; }
+        [[ "$REASON" =~ ^[A-Za-z0-9\ ._:/#()-]{3,120}$ ]] || { echo "::error::reason: 3-120 caracteres (letras, números, espacios y . _ : / # ( ) -)"; exit 1; }
+        for v in "$FAMILY" "$STACK"; do [[ -z "$v" || "$v" =~ ^[a-z0-9-]{1,30}$ ]] || { echo "::error::family/stack inválidos"; exit 1; }; done
+        [[ "$REPOS$EXCLUDE" =~ ^[A-Za-z0-9_.,\ -]*$ ]] || { echo "::error::repositories/exclude inválidos"; exit 1; }
+        [[ "$DF" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$DF" != *..* ]] || { echo "::error::dockerfile inválido"; exit 1; }
+        [[ "$LIMIT" =~ ^[0-9]+$ ]] && (( LIMIT >= 1 && LIMIT <= 100 )) || { echo "::error::limit entre 1 y 100"; exit 1; }
+        [[ "$DRY" =~ ^(true|false)$ ]] || { echo "::error::dry-run debe ser true|false"; exit 1; }
+        [[ -z "$PLATFORM" || "$PLATFORM" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::platform-reviewers-team inválido"; exit 1; }
+        PLATFORM_ID=""
+        if [[ -n "$PLATFORM" && "$DRY" == "false" ]]; then
+          PLATFORM_ID=$(gh api "orgs/$ORG/teams/$PLATFORM" --jq '.id' 2>/dev/null) || { echo "::error::No existe el equipo $PLATFORM"; exit 1; }
+        fi
+        [[ -n "$REPOS" || -n "$FAMILY" || -n "$STACK" ]] || { echo "::error::Indica repositories o al menos un selector (family / stack): no se recorre toda la organización a ciegas"; exit 1; }
+        T="$RUNNER_TEMP/fleet"; mkdir -p "$T"
+        DATE=$(date -u +%F)
+        list() { tr ',' '\n' <<<"$1" | tr -d ' ' | grep -v '^$' || true; }
+
+        # ---------------- selección de repos
+        if [[ -n "$REPOS" ]]; then
+          list "$REPOS" > "$T/repos"
+        else
+          Q=""; [[ -z "$FAMILY" ]] || Q+="props.family:$FAMILY "; [[ -z "$STACK" ]] || Q+="props.stack:$STACK"
+          gh api --paginate -X GET "orgs/$ORG/properties/values" -f repository_query="${Q% }" --jq '.[].repository_name' > "$T/repos" 2>/dev/null || : > "$T/repos"
+          if [[ ! -s "$T/repos" ]]; then
+            # Sin custom properties: topics family-<x> / stack-<y> que pone github-repo-create
+            S="org:$ORG archived:false"; [[ -z "$FAMILY" ]] || S+=" topic:family-$FAMILY"; [[ -z "$STACK" ]] || S+=" topic:stack-$STACK"
+            gh api --paginate -X GET search/repositories -f q="$S" --jq '.items[].name' > "$T/repos"
+          fi
+        fi
+        list "$EXCLUDE" > "$T/exclude"
+        sort -u "$T/repos" | grep -vxF -f "$T/exclude" > "$T/selected" || true
+        TOTAL=$(wc -l < "$T/selected" | tr -d ' ')
+        (( TOTAL > 0 )) || { echo "::error::Ningún repositorio coincide con la selección"; exit 1; }
+        echo "Repos seleccionados: $TOTAL"
+
+        # ---------------- helpers
+        file_at() { gh api "repos/$ORG/$1/contents/$2?ref=$3" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null; }
+        published() { local s; s=$(gh release view "$2" --repo "$ORG/$1" --json isPrerelease,isDraft \
+          --jq 'if .isDraft or .isPrerelease then "no" else "si" end' 2>/dev/null) || s=no; [[ "$s" == "si" ]]; }
+        # Reescribe los FROM de la imagen: conserva --platform, tag y alias; fija @digest. Sale 3 si no usa la imagen, 4 si ya está
+        patch_df() { IMAGE="$IMAGE" DIGEST="$DIGEST" python3 -I -c '
+        import os, re, sys
+        img, dig = os.environ["IMAGE"], os.environ["DIGEST"]
+        src = sys.stdin.read()
+        rx = re.compile(r"^(\s*FROM\s+(?:--platform=\S+\s+)?)" + re.escape(img) + r"(:[\w][\w.-]*)?(@sha256:[0-9a-f]{64})?(\s+AS\s+\S+)?\s*$", re.I | re.M)
+        hits = list(rx.finditer(src))
+        if not hits: sys.exit(3)
+        if all(m.group(3) == "@" + dig for m in hits): sys.exit(4)
+        sys.stdout.write(rx.sub(lambda m: m.group(1) + img + (m.group(2) or "") + "@" + dig + (m.group(4) or ""), src))
+        '; }
+
+        # Agrega el equipo de plataforma como reviewer de un environment sin perder su configuración
+        # (el PUT reemplaza: se reenvían reviewers, wait timer, prevent_self_review y la política de refs)
+        ensure_reviewer() { # $1 repo, $2 environment -> 0 ok, 1 error
+          local cur
+          cur=$(gh api "repos/$ORG/$1/environments/$2" 2>/dev/null) || return 1
+          jq -e --argjson id "$PLATFORM_ID" '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?
+            | select(.type == "Team" and .reviewer.id == $id)] | length > 0' <<<"$cur" >/dev/null && return 0
+          jq --argjson id "$PLATFORM_ID" '
+            ([.protection_rules[]? | select(.type == "required_reviewers")][0] // {}) as $rr
+            | {wait_timer: ([.protection_rules[]? | select(.type == "wait_timer") | .wait_timer][0] // 0),
+               prevent_self_review: ($rr.prevent_self_review // true),
+               reviewers: ([$rr.reviewers[]? | {type, id: .reviewer.id}] + [{type: "Team", id: $id}]),
+               deployment_branch_policy: .deployment_branch_policy}' <<<"$cur" \
+            | gh api --method PUT "repos/$ORG/$1/environments/$2" --input - --silent 2>/dev/null
+        }
+
+        PATCHED=(); PENDING=(); MANUAL=(); N=0
+        row() { echo "| \`$1\` | ${2:-—} | $3 | $4 |" >> "$T/table"; }
+        : > "$T/table"
+
+        while read -r R; do
+          [[ "$R" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || continue
+          INFO=$(gh api "repos/$ORG/$R" 2>/dev/null) || { row "$R" "" "manual" "no existe o la App no tiene acceso"; MANUAL+=("$R"); continue; }
+          [[ "$(jq -r .archived <<<"$INFO")" == "false" ]] || { row "$R" "" "omitido" "archivado"; continue; }
+
+          LAST=$(gh release list --repo "$ORG/$R" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1) || LAST=""
+          [[ -n "$LAST" ]] || { row "$R" "" "omitido" "sin versión publicada (nada en prod que parchar)"; continue; }
+
+          file_at "$R" "$DF" "$LAST" > "$T/df" || true
+          [[ -s "$T/df" ]] || { row "$R" "$LAST" "omitido" "sin $DF"; continue; }
+          RC=0; patch_df < "$T/df" > "$T/df.new" || RC=$?
+          case "$RC" in
+            0) ;;
+            3) row "$R" "$LAST" "omitido" "no usa $IMAGE"; continue ;;
+            4) row "$R" "$LAST" "✅ parchado" "la versión en prod ya usa el digest"; continue ;;
+            *) row "$R" "$LAST" "manual" "no se pudo leer el $DF"; MANUAL+=("$R"); continue ;;
+          esac
+
+          # Parche ya en curso: una rama release/* o hotfix/* sin publicar cuyo Dockerfile ya tiene el digest
+          INFLIGHT=""
+          for b in $(gh api "repos/$ORG/$R/git/matching-refs/heads/release/" --jq '.[].ref' 2>/dev/null; gh api "repos/$ORG/$R/git/matching-refs/heads/hotfix/" --jq '.[].ref' 2>/dev/null); do
+            b="${b#refs/heads/}"; x="${b#*/}"; x="${x#v}"
+            [[ "$x" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            published "$R" "v$x" && continue
+            if file_at "$R" "$DF" "$b" | grep -qF "@$DIGEST"; then INFLIGHT="$b"; break; fi
+          done
+          [[ -z "$INFLIGHT" ]] || { row "$R" "$LAST" "⏳ en curso" "\`$INFLIGHT\` (rc → qa → prod)"; continue; }
+
+          # Estrategia: custom property branching, o topic branching-*
+          BRANCHING=$(gh api "repos/$ORG/$R/properties/values" --jq '.[] | select(.property_name == "branching") | .value // empty' 2>/dev/null || true)
+          [[ -n "$BRANCHING" ]] || BRANCHING=$(gh api "repos/$ORG/$R/topics" --jq '.names[]' 2>/dev/null | sed -n 's/^branching-//p' | head -1)
+          [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { row "$R" "$LAST" "manual" "sin estrategia de ramas (regularizar con github-repo-adopt)"; MANUAL+=("$R"); continue; }
+
+          IFS=. read -r MA MI PA <<<"${LAST#v}"; V="$MA.$MI.$((PA + 1))"
+          if [[ "$BRANCHING" == "tbd" ]]; then BR="release/$V"; else BR="hotfix/$V"; fi
+          if gh api "repos/$ORG/$R/git/ref/heads/$BR" >/dev/null 2>&1 || gh api "repos/$ORG/$R/git/ref/tags/v$V" >/dev/null 2>&1; then
+            row "$R" "$LAST" "manual" "ya existe \`$BR\` o \`v$V\` (otro hotfix en curso: agrega el digest ahí)"; MANUAL+=("$R"); continue
+          fi
+          NOTE=""
+          if [[ "$BRANCHING" == "gitflow" ]] && gh api "repos/$ORG/$R/git/matching-refs/heads/release/" --jq '.[].ref' 2>/dev/null | grep -q .; then
+            NOTE=" · hay una release/* activa: comparte el turno de qa"
+          fi
+
+          if [[ "$DRY" == "true" ]]; then row "$R" "$LAST" "🔜 por parchar" "\`$BR\` ($BRANCHING)$NOTE"; PENDING+=("$R"); continue; fi
+          if (( N >= LIMIT )); then row "$R" "$LAST" "🔜 siguiente ola" "\`$BR\` ($BRANCHING)"; PENDING+=("$R"); continue; fi
+
+          # ---------------- reviewer de plataforma en release y prod (aprobación en lote de la ola)
+          if [[ -n "$PLATFORM_ID" ]]; then
+            for e in release prod; do
+              ensure_reviewer "$R" "$e" || NOTE+=" · ⚠️ sin $PLATFORM en \`$e\` (lo aprueba solo el squad)"
+            done
+          fi
+
+          # ---------------- commit firmado: Dockerfile + CHANGELOG sobre el tag publicado
+          file_at "$R" CHANGELOG.md "$LAST" > "$T/cl" || true
+          grep -qE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$T/cl" 2>/dev/null || { row "$R" "$LAST" "manual" "CHANGELOG.md sin versiones en $LAST"; MANUAL+=("$R"); continue; }
+          awk -v v="$V" -v d="$DATE" -v img="$IMAGE" -v dig="$DIGEST" -v why="$REASON" '
+            !done && /^## \[[0-9]/ {
+              print "## [" v "] - " d; print ""; print "### Security"
+              print "- Imagen base `" img "` actualizada a `" dig "` (" why "). Parche de flota (platform-selfservice)."
+              print ""; done = 1 }
+            { print }' "$T/cl" > "$T/cl.new"
+          BASE_SHA=$(gh api "repos/$ORG/$R/commits/$LAST" --jq '.sha')
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { row "$R" "$LAST" "manual" "no se resolvió el commit de $LAST"; MANUAL+=("$R"); continue; }
+          WORK="fleet/base-image-$V"
+          if gh api "repos/$ORG/$R/git/ref/heads/$WORK" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$ORG/$R/git/refs/heads/$WORK" -f sha="$BASE_SHA" -F force=true >/dev/null
+          else
+            gh api "repos/$ORG/$R/git/refs" -f ref="refs/heads/$WORK" -f sha="$BASE_SHA" >/dev/null
+          fi
+          base64 < "$T/df.new" | tr -d '\n' > "$T/df.b64"; base64 < "$T/cl.new" | tr -d '\n' > "$T/cl.b64"
+          jq -n --arg repo "$ORG/$R" --arg br "$WORK" --arg head "$BASE_SHA" --arg path "$DF" \
+            --arg title "fix(security): imagen base $IMAGE@${DIGEST:0:19}… ($REASON)" \
+            --rawfile df "$T/df.b64" --rawfile cl "$T/cl.b64" '{
+            query: "mutation($i: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $i) { commit { oid } } }",
+            variables: {i: {branch: {repositoryNameWithOwner: $repo, branchName: $br}, expectedHeadOid: $head,
+              message: {headline: $title},
+              fileChanges: {additions: [{path: $path, contents: $df}, {path: "CHANGELOG.md", contents: $cl}]}}}}' > "$T/commit.json"
+          OID=$(gh api graphql --input "$T/commit.json" --jq '.data.createCommitOnBranch.commit.oid' 2>/dev/null) || OID=""
+          if [[ ! "$OID" =~ ^[0-9a-f]{40}$ ]]; then
+            gh api -X DELETE "repos/$ORG/$R/git/refs/heads/$WORK" >/dev/null 2>&1 || true
+            row "$R" "$LAST" "❌ error" "no se pudo crear el commit"; MANUAL+=("$R"); continue
+          fi
+          # La rama de parche apunta al commit firmado (release/* y hotfix/* exigen PR: no se escribe en ellas)
+          gh api "repos/$ORG/$R/git/refs" -f ref="refs/heads/$BR" -f sha="$OID" >/dev/null
+          gh api -X DELETE "repos/$ORG/$R/git/refs/heads/$WORK" >/dev/null 2>&1 || true
+          row "$R" "$LAST" "🚀 parchado" "\`$BR\` → v$V-rc.1 en qa$NOTE"
+          PATCHED+=("$R:$BR"); N=$((N + 1))
+        done < "$T/selected"
+
+        join() { local IFS=,; echo "$*"; }
+        { echo "patched=$(join "${PATCHED[@]+"${PATCHED[@]}"}")"; echo "pending=$(join "${PENDING[@]+"${PENDING[@]}"}")"
+          echo "manual=$(join "${MANUAL[@]+"${MANUAL[@]}"}")"; } >> "$GITHUB_OUTPUT"
+        MODE="aplicado (ola de hasta $LIMIT)"; [[ "$DRY" != "true" ]] || MODE="dry-run"
+        { echo "### Parche de flota · \`$IMAGE@${DIGEST:0:19}…\` · $MODE"
+          echo "Motivo: $REASON · repos seleccionados: $TOTAL · parchados en esta ejecución: ${#PATCHED[@]} · pendientes: ${#PENDING[@]} · revisión manual: ${#MANUAL[@]}"
+          echo; echo "| Repositorio | En prod | Estado | Detalle |"; echo "|---|---|---|---|"; cat "$T/table"
+          echo; echo "Siguiente ola: re-ejecutar con el mismo image/digest; los repos parchados o en curso no se repiten."
+        } >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,8 @@
 name: github-repo-environments
 description: >-
   Crea o actualiza (idempotente) los GitHub Environments que exigen los pipelines de plataforma: dev, qa, release
-  y prod. Reviewers de equipo en release (sign-off QA) y prod, y deployment refs según la estrategia de ramas.
+  y prod. Reviewers de equipo en release (sign-off QA) y prod (más el equipo de plataforma si se indica, para
+  aprobar parches de flota en lote), y deployment refs según la estrategia de ramas.
   La usan github-repo-protect (alta de repo) y el self-service github-repo-environments (repos existentes).
 author: DevSecOps
 
@@ -28,6 +29,10 @@ inputs:
   prod-reviewers-team:
     description: "Slug del equipo que aprueba el environment prod."
     required: true
+  platform-reviewers-team:
+    description: "Slug del equipo de plataforma que además puede aprobar release y prod (parches de flota). Vacío = solo el squad."
+    required: false
+    default: ""
 
 outputs:
   branching-strategy:
@@ -48,12 +53,13 @@ runs:
         ENVS: ${{ inputs.environments }}
         REL: ${{ inputs.release-reviewers-team }}
         PROD: ${{ inputs.prod-reviewers-team }}
+        PLATFORM: ${{ inputs.platform-reviewers-team }}
       run: |
         set -euo pipefail
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
         [[ "$BRANCHING" =~ ^(tbd|gitflow|auto)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow|auto"; exit 1; }
-        for t in "$REL" "$PROD"; do [[ "$t" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::slug de equipo inválido: $t"; exit 1; }; done
+        for t in "$REL" "$PROD" ${PLATFORM:+"$PLATFORM"}; do [[ "$t" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::slug de equipo inválido: $t"; exit 1; }; done
         LIST=$(tr ',' ' ' <<<"$ENVS" | xargs -n1 | sort -u | xargs)
         [[ -n "$LIST" ]] || { echo "::error::environments vacío"; exit 1; }
         for e in $LIST; do [[ "$e" =~ ^(dev|qa|release|prod)$ ]] || { echo "::error::environment no soportado: $e (dev|qa|release|prod)"; exit 1; }; done
@@ -67,6 +73,11 @@ runs:
         fi
         echo "branching=$BRANCHING" >> "$GITHUB_OUTPUT"
 
+        reviewers() { # $1 equipo del squad -> JSON de reviewers (+ plataforma si aplica, sin duplicar)
+          local a b=""; a=$(team_id "$1") || return 1
+          if [[ -n "$PLATFORM" && "$PLATFORM" != "$1" ]]; then b=$(team_id "$PLATFORM") || return 1; fi
+          jq -n --argjson a "$a" --arg b "$b" '[$a] + (if $b == "" then [] else [$b | tonumber] end) | map({type: "Team", id: .})'
+        }
         team_id() { local id; id=$(gh api "orgs/$ORG/teams/$1" --jq '.id' 2>/dev/null) || { echo "::error::No existe el equipo $1" >&2; return 1; }; echo "$id"; }
         env_put() { # $1 nombre, $2 reviewers JSON, $3 refs (branch:patrón tag:patrón ...) vacío = sin restricción
           local custom=false; [[ -z "$3" ]] || custom=true
@@ -90,7 +101,7 @@ runs:
           case "$e" in
             dev)     env_put dev '[]' "$DEV_REFS" ;;
             qa)      env_put qa '[]' "branch:main branch:develop branch:release/* branch:hotfix/* tag:v*" ;;
-            release) ID=$(team_id "$REL"); env_put release "$(jq -n --argjson i "$ID" '[{type: "Team", id: $i}]')" "branch:release/* branch:hotfix/* tag:v*" "$REL" ;;
-            prod)    ID=$(team_id "$PROD"); env_put prod "$(jq -n --argjson i "$ID" '[{type: "Team", id: $i}]')" "$PROD_REFS" "$PROD" ;;
+            release) R=$(reviewers "$REL"); env_put release "$R" "branch:release/* branch:hotfix/* tag:v*" "$REL${PLATFORM:+, $PLATFORM}" ;;
+            prod)    R=$(reviewers "$PROD"); env_put prod "$R" "$PROD_REFS" "$PROD${PLATFORM:+, $PLATFORM}" ;;
           esac
         done

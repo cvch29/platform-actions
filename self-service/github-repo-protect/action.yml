@@ -33,6 +33,10 @@ inputs:
   prod-reviewers-team:
     description: "Slug del equipo que aprueba el environment prod."
     required: true
+  platform-reviewers-team:
+    description: "Slug del equipo de plataforma que además puede aprobar release y prod (parches de flota). Vacío = solo el squad."
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -47,8 +51,10 @@ runs:
         APPROVALS: ${{ inputs.required-approvals }}
         REL: ${{ inputs.release-reviewers-team }}
         PROD: ${{ inputs.prod-reviewers-team }}
+        PLATFORM: ${{ inputs.platform-reviewers-team }}
       run: |
         set -euo pipefail
+        [[ -z "$PLATFORM" || "$PLATFORM" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::platform-reviewers-team inválido"; exit 1; }
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
         [[ "$BRANCHING" =~ ^(tbd|gitflow)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow"; exit 1; }
@@ -118,3 +124,4 @@ runs:
         branching-strategy: ${{ inputs.branching-strategy }}
         release-reviewers-team: ${{ inputs.release-reviewers-team }}
         prod-reviewers-team: ${{ inputs.prod-reviewers-team }}
+        platform-reviewers-team: ${{ inputs.platform-reviewers-team }}
