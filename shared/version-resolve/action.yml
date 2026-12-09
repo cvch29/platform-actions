@@ -68,14 +68,15 @@ runs:
               if grep -qE '^[a-z]+(\([^)]*\))?!: |^BREAKING[ -]CHANGE' <<<"$LOG"; then VERSION="$((MA + 1)).0.0"; BUMP="major"
               elif grep -qE '^feat(\([^)]*\))?: ' <<<"$LOG"; then VERSION="$MA.$((MI + 1)).0"; BUMP="minor"
               else VERSION="$MA.$MI.$((PA + 1))"; BUMP="patch"; fi
-              echo "::notice::v$MA.$MI.$PA ya liberada: próxima versión $VERSION ($BUMP según los commits desde el tag)"
+              echo "::notice::v$MA.$MI.$PA ya certificada: próxima versión $VERSION ($BUMP según los commits desde el tag)"
             fi
             TAG="v$VERSION-dev.$RUN_NUMBER" ;;
           rc|final)
             if [[ -n "$EXPECTED" && "$EXPECTED" != "$VERSION" ]]; then
               echo "::error::La rama indica $EXPECTED pero CHANGELOG.md declara $VERSION"; exit 1
             fi
-            $RELEASED && { echo "::error::v$VERSION ya fue liberada. Agrega una nueva versión en CHANGELOG.md"; exit 1; }
+            # El tag final lo crea el sign-off de QA: una versión certificada no admite más rc (aunque no esté en prod)
+            $RELEASED && { echo "::error::v$VERSION ya fue certificada por QA (tag final). Agrega una nueva versión en CHANGELOG.md"; exit 1; }
             LAST_RC=$(git tag -l "v$VERSION-rc.*" | sed -E 's/.*-rc\.//' | sort -n | tail -1)
             if [[ "$MODE" == "rc" ]]; then
               TAG="v$VERSION-rc.$(( ${LAST_RC:-0} + 1 ))"

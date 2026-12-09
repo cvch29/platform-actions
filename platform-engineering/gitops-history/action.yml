@@ -61,7 +61,7 @@ runs:
         [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
         CURRENT=$(yq -r '.image.tag' "$VALUES")
         FOUND=""; SRC=""; SKIPPED=""
-        # prod: solo versiones con Release publicado (el tag final se crea antes del deploy y se publica tras verificarlo)
+        # prod: solo versiones con Release publicado (el tag final lo crea el sign-off de QA y se publica tras verificar prod)
         published() {
           [[ "$ENVIRONMENT" == "prod" && -n "$GH_TOKEN" ]] || return 0
           [[ "$(github_api release view "$1" --repo "$REPO" --jq '.prerelease or .draft' 2>/dev/null)" == "false" ]]

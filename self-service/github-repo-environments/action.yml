@@ -1,7 +1,7 @@
 name: github-repo-environments
 description: >-
   Crea o actualiza (idempotente) los GitHub Environments que exigen los pipelines de plataforma: dev, qa, release
-  y prod. Reviewers de equipo en release (sign-off QA) y prod (más el equipo de plataforma si se indica, para
+  y prod. Reviewers de equipo en release (sign-off de QA: crea el tag final vX.Y.Z) y prod (más el equipo de plataforma si se indica, para
   aprobar parches de flota en lote), y deployment refs según la estrategia de ramas.
   La usan github-repo-protect (alta de repo) y el self-service github-repo-environments (repos existentes).
 author: DevSecOps
@@ -85,17 +85,25 @@ runs:
           jq -n --argjson r "$2" --argjson c "$custom" '{wait_timer: 0, prevent_self_review: ($r | length > 0), reviewers: $r,
             deployment_branch_policy: (if $c then {protected_branches: false, custom_branch_policies: true} else null end)}' \
             | github_api --method PUT "repos/$ORG/$REPO/environments/$1" --input - --silent
-          local existing; existing=$(github_api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"' 2>/dev/null) || existing=""
+          local existing; existing=$(github_api "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --jq '.branch_policies[] | "\(.id) \(.type):\(.name)"' 2>/dev/null) || existing=""
           for ref in $3; do
-            grep -qxF "$ref" <<<"$existing" && continue
+            cut -d' ' -f2- <<<"$existing" | grep -qxF "$ref" && continue
             jq -n --arg t "${ref%%:*}" --arg n "${ref#*:}" '{type: $t, name: $n}' \
               | github_api --method POST "repos/$ORG/$REPO/environments/$1/deployment-branch-policies" --input - --silent
           done
+          # Conciliación: quita refs que ya no corresponden (ej. release/* en prod tras el modelo de versión certificada)
+          local id ref
+          while read -r id ref; do
+            [[ -n "$id" && " $3 " != *" $ref "* ]] || continue
+            github_api --method DELETE "repos/$ORG/$REPO/environments/$1/deployment-branch-policies/$id" --silent
+            echo "Environment $1: ref $ref eliminada"
+          done <<<"$existing"
           echo "| \`$1\` | ${4:-—} | ${3:-sin restricción} |" >> "$GITHUB_STEP_SUMMARY"
         }
 
-        if [[ "$BRANCHING" == "tbd" ]]; then DEV_REFS="branch:main"; PROD_REFS="branch:main branch:release/* tag:v*"
-        else DEV_REFS="branch:develop"; PROD_REFS="branch:main branch:release/* branch:hotfix/* tag:v*"; fi
+        # prod.yml corre desde main (con release-tag) o desde el tag certificado vX.Y.Z, igual en TBD y GitFlow
+        PROD_REFS="branch:main tag:v*"
+        if [[ "$BRANCHING" == "tbd" ]]; then DEV_REFS="branch:main"; else DEV_REFS="branch:develop"; fi
         { echo "### Environments de \`$REPO\` ($BRANCHING)"; echo "| Environment | Reviewers | Deployment refs |"; echo "|---|---|---|"; } >> "$GITHUB_STEP_SUMMARY"
         for e in dev qa release prod; do
           [[ " $LIST " == *" $e "* ]] || continue

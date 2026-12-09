@@ -23,7 +23,7 @@ inputs:
     required: false
     default: ""
   inputs-json:
-    description: 'Inputs del workflow como objeto JSON (ej. {"rc-tag": "v1.2.3-rc.2"}). Vacío = {}.'
+    description: 'Inputs del workflow como objeto JSON (ej. {"release-tag": "v1.2.3"}). Vacío = {}.'
     required: false
     default: "{}"
   actor:

@@ -1,26 +1,27 @@
 name: release-readiness
 description: >-
-  Verifica que un rc puede liberarse a producción antes de crear el tag final:
-  existe, es el último rc de su versión, la versión no fue liberada, (opcional) su commit ya está
-  integrado en la rama de producción y (opcional) el workflow de gates terminó en verde para ese commit.
-  Reintento: si el tag final ya existe sobre el MISMO commit del rc y su GitHub Release sigue en pre-release
-  (o borrador), el despliegue a prod no terminó: se permite re-ejecutar el pipeline con la misma versión.
-  Requiere checkout con fetch-depth 0.
+  Verifica que una versión certificada por QA puede desplegarse a producción (orquestadores workflow-*-prod).
+  El tag final vX.Y.Z lo crea SOLO el sign-off de QA del pipeline de release (environment release, después de los
+  gates de qa) con la App de plataforma, junto con su GitHub Release en pre-release. Comprueba: el tag existe, su
+  Release sigue en pre-release (publicado = ya está en prod: usar rollback para volver a una versión), el Release lo
+  creó la App de plataforma, el rc de origen apunta al mismo commit y (opcional) el commit ya está integrado en la
+  rama de producción. Reintento: un despliegue a prod fallido deja el Release en pre-release, así que se puede
+  re-ejecutar con la misma versión. Requiere checkout con fetch-depth 0.
 author: DevSecOps
 
 inputs:
-  rc-tag:
-    description: "Tag candidato a liberar (vX.Y.Z-rc.N)."
+  release-tag:
+    description: "Versión certificada a desplegar (vX.Y.Z)."
     required: true
   github-token:
-    description: "Token con actions read y contents read (runs del workflow de gates y estado del GitHub Release)."
+    description: "Token con contents read (estado del GitHub Release)."
     required: true
   require-merged-to:
-    description: "Rama que debe contener el commit del rc (GitFlow: main). Vacío = no validar."
+    description: "Rama que debe contener el commit del tag (GitFlow: main). Vacío = no validar."
     required: false
     default: ""
-  gates-workflow:
-    description: "Archivo del workflow cuyos gates deben estar en verde para el commit del rc (ej. release.yml). Vacío = no validar."
+  app-slug:
+    description: "Slug de la GitHub App de plataforma: el Release debe ser de <app-slug>[bot]. Vacío = no validar (avisa)."
     required: false
     default: ""
 
@@ -31,64 +32,67 @@ outputs:
   final-tag:
     description: "Tag final vX.Y.Z."
     value: ${{ steps.check.outputs.final-tag }}
-  rc-sha:
-    description: "Commit del rc."
-    value: ${{ steps.check.outputs.rc-sha }}
-  retry:
-    description: "true si el tag final ya existía sin publicar (reintento de un despliegue a prod fallido)."
-    value: ${{ steps.check.outputs.retry }}
+  rc-tag:
+    description: "rc certificado del que proviene el tag final (vX.Y.Z-rc.N)."
+    value: ${{ steps.check.outputs.rc-tag }}
+  sha:
+    description: "Commit del tag final."
+    value: ${{ steps.check.outputs.sha }}
 
 runs:
   using: composite
   steps:
-    - name: Check RC
+    - name: Check release
       id: check
       shell: bash
       env:
-        RC: ${{ inputs.rc-tag }}
+        TAG: ${{ inputs.release-tag }}
         BRANCH: ${{ inputs.require-merged-to }}
-        GATES: ${{ inputs.gates-workflow }}
+        APP_SLUG: ${{ inputs.app-slug }}
         GH_TOKEN: ${{ inputs.github-token }}
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
         github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        [[ "$RC" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "::error::rc-tag debe ser vX.Y.Z-rc.N"; exit 1; }
+        [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::release-tag debe ser vX.Y.Z (tag creado por el sign-off de QA)"; exit 1; }
         [[ -z "$BRANCH" || "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::require-merged-to inválido"; exit 1; }
-        [[ -z "$GATES" || "$GATES" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]] || { echo "::error::gates-workflow inválido"; exit 1; }
+        [[ -z "$APP_SLUG" || "$APP_SLUG" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "::error::app-slug inválido"; exit 1; }
         # Sin git fetch: el checkout (fetch-depth: 0) ya trae tags y ramas origin/* y no deja credenciales
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0 (historial, ramas y tags)"; exit 1; }
-        git rev-parse -q --verify "refs/tags/$RC" >/dev/null || { echo "::error::No existe el tag $RC"; exit 1; }
-        SHA=$(git rev-list -n1 "$RC")
-        FINAL="${RC%-rc.*}"
-        RETRY=false
-        if git rev-parse -q --verify "refs/tags/$FINAL" >/dev/null; then
-          # El tag final se crea tras la aprobación de prod y el Release se publica tras verificar prod:
-          # tag sobre el mismo commit + Release en pre-release/borrador = despliegue no terminado -> reintento
-          [[ "$(git rev-list -n1 "$FINAL")" == "$SHA" ]] || { echo "::error::$FINAL ya existe sobre otro commit: libera una nueva versión"; exit 1; }
-          STATE=$(github_api release view "$FINAL" --repo "$REPO" --jq 'if .draft or .prerelease then "pending" else "published" end' 2>/dev/null) || STATE="none"
-          [[ "$STATE" =~ ^(pending|published)$ ]] || STATE="none"
-          [[ "$STATE" != "published" ]] || { echo "::error::$FINAL ya fue liberada"; exit 1; }
-          RETRY=true
-          echo "::notice::$FINAL existe sobre $SHA sin publicar ($STATE): reintento del despliegue a prod"
+        git rev-parse -q --verify "refs/tags/$TAG" >/dev/null \
+          || { echo "::error::No existe el tag $TAG: QA aún no certificó la versión (sign-off del pipeline de release)"; exit 1; }
+        SHA=$(git rev-list -n1 "$TAG")
+
+        # Release: lo crea el sign-off de QA en pre-release y se publica (Latest) solo tras verificar prod
+        github_api release view "$TAG" --repo "$REPO" > "$RUNNER_TEMP/release.json" 2>/dev/null \
+          || { echo "::error::$TAG no tiene GitHub Release: el tag no lo creó el sign-off de QA"; exit 1; }
+        STATE=$(jq -r 'if .draft or .prerelease then "pending" else "published" end' "$RUNNER_TEMP/release.json")
+        [[ "$STATE" == "pending" ]] \
+          || { echo "::error::$TAG ya está liberada en prod. Para volver a una versión anterior usa rollback; para cambios, una nueva versión"; exit 1; }
+        AUTHOR=$(jq -r '.author.login // ""' "$RUNNER_TEMP/release.json")
+        if [[ -n "$APP_SLUG" ]]; then
+          [[ "$AUTHOR" == "$APP_SLUG[bot]" ]] \
+            || { echo "::error::El Release $TAG lo creó '$AUTHOR', no la App de plataforma ($APP_SLUG[bot]): solo se despliegan versiones certificadas por el pipeline"; exit 1; }
+        else
+          echo "::warning::Sin app-slug: no se verificó el autor del Release $TAG ($AUTHOR)"
         fi
-        LAST=$(git tag -l "$FINAL-rc.*" | sort -t. -k4 -n | tail -1)
-        [[ "$LAST" == "$RC" ]] || { echo "::error::Solo se libera el último rc de $FINAL ($LAST), no $RC"; exit 1; }
+
+        # rc certificado: el último rc de la versión sobre el mismo commit (de él salen imagen, zip, binarios y build-info)
+        RC=""
+        for t in $(git tag -l "$TAG-rc.*" | sort -t. -k4 -n -r); do
+          [[ "$(git rev-list -n1 "$t")" == "$SHA" ]] && { RC="$t"; break; }
+        done
+        [[ -n "$RC" ]] || { echo "::error::Ningún rc de $TAG apunta al commit del tag final ($SHA)"; exit 1; }
+
         if [[ -n "$BRANCH" ]]; then
           git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null || { echo "::error::No existe la rama $BRANCH en el checkout"; exit 1; }
           git merge-base --is-ancestor "$SHA" "origin/$BRANCH" \
-            || { echo "::error::El commit de $RC no está en $BRANCH: completa el PR (merge commit, sin squash) antes de liberar"; exit 1; }
+            || { echo "::error::El commit de $TAG no está en $BRANCH: completa el PR (merge commit, sin squash) antes de desplegar a prod"; exit 1; }
         fi
-        if [[ -n "$GATES" ]]; then
-          OK=$(github_api "repos/$REPO/actions/workflows/$GATES/runs?head_sha=$SHA&status=success&per_page=1" --jq '.total_count')
-          [[ "$OK" -gt 0 ]] || { echo "::error::No hay una ejecución exitosa de $GATES para $RC ($SHA): gates de qa sin aprobar"; exit 1; }
-        fi
-        { echo "version=${FINAL#v}"; echo "final-tag=$FINAL"; echo "rc-sha=$SHA"; echo "retry=$RETRY"; } >> "$GITHUB_OUTPUT"
+        { echo "version=${TAG#v}"; echo "final-tag=$TAG"; echo "rc-tag=$RC"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
         {
           echo "### Release readiness ✔"
-          echo "- rc: \`$RC\` ($SHA)"
-          echo "- final: \`$FINAL\`"
+          echo "- versión certificada: \`$TAG\` ($SHA), Release en pre-release de \`$AUTHOR\`"
+          echo "- rc de origen: \`$RC\`"
           [[ -z "$BRANCH" ]] || echo "- integrado en \`$BRANCH\`"
-          [[ -z "$GATES" ]] || echo "- gates de \`$GATES\` en verde"
-          [[ "$RETRY" == "false" ]] || echo "- **reintento**: \`$FINAL\` ya existe sin publicar"
         } >> "$GITHUB_STEP_SUMMARY"
