@@ -46,6 +46,9 @@ outputs:
   apk-path:
     description: "Ruta al APK firmado (distribución interna / Kobiton)."
     value: ${{ steps.build.outputs.apk }}
+  mapping-path:
+    description: "Ruta al mapping.txt de R8/ProGuard (vacío si la app no ofusca: minifyEnabled false)."
+    value: ${{ steps.build.outputs.mapping }}
 
 runs:
   using: composite
@@ -84,7 +87,9 @@ runs:
         APK=$(find "$MODULE/build/outputs/apk/release" -name '*.apk' | head -1)
         [[ -f "$AAB" && -f "$APK" ]] || { echo "::error::No se generaron AAB/APK"; exit 1; }
         "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -3
-        { echo "aab=$WD/$AAB"; echo "apk=$WD/$APK"; } >> "$GITHUB_OUTPUT"
+        MAPPING="$MODULE/build/outputs/mapping/release/mapping.txt"
+        if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; echo "::notice::Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
+        { echo "aab=$WD/$AAB"; echo "apk=$WD/$APK"; echo "mapping=$MAPPING"; } >> "$GITHUB_OUTPUT"
         sha256sum "$AAB" "$APK" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload artifact

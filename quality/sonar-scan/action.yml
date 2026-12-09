@@ -1,7 +1,8 @@
 name: sonar-scan
 description: >-
   Análisis de calidad con SonarQube esperando el Quality Gate (falla el job si no pasa), para cualquier stack:
-  scanner maven (Java) o cli (Node.js, Go, Python, Kotlin/Android, Swift/iOS, React Native).
+  scanner maven (Java con Maven), gradle (Android / Kotlin con Gradle) o cli (Node.js, Go, Python, Swift/iOS,
+  React Native). maven y gradle usan su propio scanner con la versión del plugin fijada en el build del servicio.
   Detecta PR vs rama automáticamente.
 author: DevSecOps
 
@@ -16,9 +17,13 @@ inputs:
     description: "Clave del proyecto en SonarQube."
     required: true
   scanner:
-    description: "Scanner. Valores permitidos: maven | cli."
+    description: "Scanner. Valores permitidos: maven | gradle | cli."
     required: false
     default: "cli"
+  gradle:
+    description: "Comando Gradle (scanner gradle): ./gradlew | gradle (salida de mobile/android/setup)."
+    required: false
+    default: "./gradlew"
   working-directory:
     description: "Directorio base del análisis."
     required: false
@@ -42,6 +47,7 @@ runs:
         HOST: ${{ inputs.sonar-host-url }}
         KEY: ${{ inputs.project-key }}
         SCANNER: ${{ inputs.scanner }}
+        GRADLE: ${{ inputs.gradle }}
         TIMEOUT: ${{ inputs.quality-gate-timeout }}
         EXTRA: ${{ inputs.extra-properties }}
         EVENT_NAME: ${{ github.event_name }}
@@ -53,7 +59,8 @@ runs:
         set -euo pipefail
         [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https"; exit 1; }
         [[ "$KEY" =~ ^[A-Za-z0-9_.:-]{3,100}$ ]] || { echo "::error::project-key inválido"; exit 1; }
-        [[ "$SCANNER" =~ ^(maven|cli)$ ]] || { echo "::error::scanner debe ser maven|cli"; exit 1; }
+        [[ "$SCANNER" =~ ^(maven|gradle|cli)$ ]] || { echo "::error::scanner debe ser maven|gradle|cli"; exit 1; }
+        [[ "$SCANNER" != "gradle" || "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle debe ser ./gradlew | gradle"; exit 1; }
         [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::quality-gate-timeout fuera de rango"; exit 1; }
         ARGS="-Dsonar.projectKey=$KEY -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=$TIMEOUT"
         if [[ "$EVENT_NAME" == "pull_request" ]]; then
@@ -80,6 +87,24 @@ runs:
         # La versión del plugin se fija en pluginManagement del pom del servicio.
         # shellcheck disable=SC2086
         mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar $ARGS
+
+    - name: Sonar
+      if: inputs.scanner == 'gradle'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+        GRADLE: ${{ inputs.gradle }}
+        ARGS: ${{ steps.args.outputs.args }}
+      run: |
+        # SonarScanner for Gradle: el servicio aplica el plugin org.sonarqube (versión fijada en su build, vía Renovate).
+        # Sin el plugin la tarea no existe: fallar con un mensaje claro en vez del error genérico de Gradle.
+        set -euo pipefail
+        "$GRADLE" --no-daemon -q help --task sonar >/dev/null 2>&1 \
+          || { echo "::error::El proyecto no aplica el plugin org.sonarqube: agrégalo al build.gradle(.kts) raíz (id(\"org.sonarqube\") version \"7.5.0.8588\")"; exit 1; }
+        # shellcheck disable=SC2086
+        "$GRADLE" --no-daemon sonar $ARGS
 
     - name: Sonar
       if: inputs.scanner == 'cli'

@@ -46,6 +46,9 @@ outputs:
   ipa-path:
     description: "Ruta a la IPA firmada."
     value: ${{ steps.build.outputs.ipa }}
+  dsyms-path:
+    description: "Carpeta con los dSYM del archive de este build (build/dsyms-<export-method>), para symbolication."
+    value: ${{ steps.build.outputs.dsyms }}
 
 runs:
   using: composite
@@ -116,7 +119,12 @@ runs:
         EOF
         xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/ipa | tail -10
         IPA=$(ls build/ipa/*.ipa | head -1)
-        echo "ipa=$WD/$IPA" >> "$GITHUB_OUTPUT"
+        # Copia propia por método: un segundo build (ad hoc) reescribe build/App.xcarchive
+        DSYMS="build/dsyms-$METHOD"
+        rm -rf "$DSYMS"; mkdir -p "$DSYMS"
+        if compgen -G "build/App.xcarchive/dSYMs/*.dSYM" >/dev/null; then cp -R build/App.xcarchive/dSYMs/*.dSYM "$DSYMS/"
+        else echo "::warning::El archive no trae dSYM (DEBUG_INFORMATION_FORMAT debe ser dwarf-with-dsym en Release)"; fi
+        { echo "ipa=$WD/$IPA"; echo "dsyms=$WD/$DSYMS"; } >> "$GITHUB_OUTPUT"
         shasum -a 256 "$IPA" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Delete keychain

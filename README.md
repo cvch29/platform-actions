@@ -55,7 +55,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | commitlint, merge commits, commits firmados |
-| | `sonar-scan` | SonarQube (`maven` o scanner CLI con propiedades extra) + Quality Gate |
+| | `sonar-scan` | SonarQube + Quality Gate con el scanner de cada build: `maven` (Java), `gradle` (Android; el servicio aplica el plugin `org.sonarqube`) o `cli` (Node, Go, Python, iOS, React Native) |
 | | `workflow-lint` | yamllint, actionlint, zizmor, pinning por SHA |
 | **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs · gitleaks (CLI fijado por versión + SHA256; commits del PR o historial completo) |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
@@ -83,6 +83,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
+| **domains/mobile/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado) |
 | **domains/mobile/distribute** | `firebase` · `google-play` · `app-store` | App Distribution (WIF) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
 
 ## Convenciones
