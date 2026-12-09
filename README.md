@@ -29,7 +29,7 @@ platform-actions/
         ├── android/                setup · build-test · build-release
         ├── ios/                    setup · build-test · build-release
         ├── react-native/           setup · build-test (el binario lo hacen android/ios tras expo prebuild)
-        └── distribute/             firebase · google-play · app-store
+        └── distribute/             firebase · kobiton · google-play · app-store
 ```
 
 Cada stack implementa el mismo contrato, así los workflows de plataforma solo eligen el stack:
@@ -63,7 +63,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN) |
 | **testing-automation** | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno) |
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
-| | `kobiton-appium` | Sube el binario a Kobiton y corre WebdriverIO en dispositivos reales |
+| | `kobiton-appium` | Corre WebdriverIO en dispositivos reales sobre `kobiton-app` (o sube `app-path` con `distribute/kobiton`) |
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
 | **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime con el binario ya construido en el runner / rc → final con el mismo digest |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout Healthy |
@@ -84,7 +84,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
 | **domains/mobile/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado) |
-| **domains/mobile/distribute** | `firebase` · `google-play` · `app-store` | App Distribution (WIF) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
+| **domains/mobile/distribute** | `firebase` · `kobiton` · `google-play` · `app-store` | App Distribution (WIF) · App Repository de Kobiton (`uploadUrl` → S3 → `POST /apps`; outputs `app`, `version-id`, `app-id`) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
 
 ## Convenciones
 

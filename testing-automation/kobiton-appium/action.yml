@@ -1,13 +1,19 @@
 name: kobiton-appium
 description: >-
-  Pruebas E2E móviles en dispositivos reales de Kobiton: sube el APK/IPA al App Repository de Kobiton y
-  ejecuta la suite Appium (WebdriverIO) de platform-testing-automation/mobile/<suite> contra esa versión.
+  Pruebas E2E móviles en dispositivos reales de Kobiton: ejecuta la suite Appium (WebdriverIO) de
+  platform-testing-automation/mobile/<suite> contra una versión ya subida (kobiton-app, output de
+  mobile/distribute/kobiton) o, si no se indica, sube antes el APK/IPA de app-path.
 author: DevSecOps
 
 inputs:
+  kobiton-app:
+    description: "Versión ya subida a Kobiton (kobiton-store:v<versionId>). Si se indica, no se sube app-path."
+    required: false
+    default: ""
   app-path:
-    description: "Ruta al .apk o .ipa a probar."
-    required: true
+    description: "Ruta al .apk o .ipa a subir y probar (solo si kobiton-app está vacío)."
+    required: false
+    default: ""
   platform:
     description: "Plataforma. Valores permitidos: android | ios."
     required: true
@@ -42,35 +48,29 @@ runs:
     - name: Validate inputs
       shell: bash
       env:
+        KAPP: ${{ inputs.kobiton-app }}
         APP: ${{ inputs.app-path }}
         PLATFORM: ${{ inputs.platform }}
         SUITE: ${{ inputs.suite }}
         DEVICES: ${{ inputs.devices }}
       run: |
         set -euo pipefail
-        [[ -f "$APP" && "$APP" =~ \.(apk|ipa)$ ]] || { echo "::error::app-path debe ser .apk o .ipa existente"; exit 1; }
+        if [[ -n "$KAPP" ]]; then
+          [[ "$KAPP" =~ ^kobiton-store:v[0-9]+$ ]] || { echo "::error::kobiton-app debe ser kobiton-store:v<versionId>"; exit 1; }
+        else
+          [[ -f "$APP" && "$APP" =~ \.(apk|ipa)$ ]] || { echo "::error::Indica kobiton-app o un app-path .apk/.ipa existente"; exit 1; }
+        fi
         [[ "$PLATFORM" =~ ^(android|ios)$ ]] || { echo "::error::platform inválida"; exit 1; }
         [[ "$SUITE" =~ ^[a-z0-9-]+$ && "$DEVICES" =~ ^[a-z0-9-]+$ ]] || { echo "::error::suite/devices inválidos"; exit 1; }
 
     - name: Upload app
       id: upload
-      shell: bash
-      env:
-        APP: ${{ inputs.app-path }}
-        KU: ${{ inputs.kobiton-username }}
-        KK: ${{ inputs.kobiton-api-key }}
-      run: |
-        set -euo pipefail
-        API=https://api.kobiton.com/v1
-        NAME=$(basename "$APP")
-        UP=$(curl -fsS -u "$KU:$KK" -H 'Content-Type: application/json' -d "{\"filename\":\"$NAME\"}" "$API/apps/uploadUrl")
-        curl -fsS -X PUT -H 'Content-Type: application/octet-stream' -H 'x-amz-tagging: unsaved=true' \
-          --upload-file "$APP" "$(jq -r .url <<<"$UP")"
-        RES=$(curl -fsS -u "$KU:$KK" -H 'Content-Type: application/json' \
-          -d "{\"filename\":\"$NAME\",\"appPath\":\"$(jq -r .appPath <<<"$UP")\"}" "$API/apps")
-        VID=$(jq -r '.versionId' <<<"$RES")
-        [[ "$VID" =~ ^[0-9]+$ ]] || { echo "::error::Kobiton no devolvió versionId"; exit 1; }
-        echo "app=kobiton-store:v$VID" >> "$GITHUB_OUTPUT"
+      if: inputs.kobiton-app == ''
+      uses: cvch29/platform-actions/domains/mobile/distribute/kobiton@main
+      with:
+        file: ${{ inputs.app-path }}
+        kobiton-username: ${{ inputs.kobiton-username }}
+        kobiton-api-key: ${{ inputs.kobiton-api-key }}
 
     - name: Checkout tests
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,7 +94,7 @@ runs:
       env:
         KOBITON_USERNAME: ${{ inputs.kobiton-username }}
         KOBITON_API_KEY: ${{ inputs.kobiton-api-key }}
-        KOBITON_APP: ${{ steps.upload.outputs.app }}
+        KOBITON_APP: ${{ inputs.kobiton-app || steps.upload.outputs.app }}
         PLATFORM: ${{ inputs.platform }}
         SUITE: ${{ inputs.suite }}
         DEVICES: ${{ inputs.devices }}

@@ -1,0 +1,67 @@
+name: mobile-distribute-kobiton
+description: >-
+  Sube un APK / IPA al App Repository de Kobiton (API v1: uploadUrl → PUT a S3 → POST /v1/apps) y devuelve la
+  versión creada para usarla en pruebas manuales o E2E (Appium) sin volver a subir el binario.
+author: DevSecOps
+
+inputs:
+  file:
+    description: "Ruta al .apk o .ipa."
+    required: true
+  kobiton-username:
+    description: "Usuario de Kobiton (secret)."
+    required: true
+  kobiton-api-key:
+    description: "API key de Kobiton (secret)."
+    required: true
+  api-url:
+    description: "URL base de la API de Kobiton."
+    required: false
+    default: "https://api.kobiton.com/v1"
+
+outputs:
+  app:
+    description: "Referencia para Appium (capability app): kobiton-store:v<versionId>."
+    value: ${{ steps.upload.outputs.app }}
+  version-id:
+    description: "ID de la versión creada en Kobiton."
+    value: ${{ steps.upload.outputs.version-id }}
+  app-id:
+    description: "ID de la app en Kobiton (vacío si la API no lo devuelve)."
+    value: ${{ steps.upload.outputs.app-id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Upload to Kobiton
+      id: upload
+      shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        KU: ${{ inputs.kobiton-username }}
+        KK: ${{ inputs.kobiton-api-key }}
+        API: ${{ inputs.api-url }}
+      run: |
+        set -euo pipefail
+        [[ -f "$FILE" && "$FILE" =~ \.(apk|ipa)$ ]] || { echo "::error::file debe ser un .apk o .ipa existente"; exit 1; }
+        [[ -n "$KU" && -n "$KK" ]] || { echo "::error::Faltan KOBITON_USERNAME / KOBITON_API_KEY"; exit 1; }
+        [[ "$API" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::api-url inválida"; exit 1; }
+        API="${API%/}"
+        # Credenciales en un archivo de configuración de curl (no en la línea de comandos del proceso)
+        CFG="$RUNNER_TEMP/kobiton.curl"; umask 077
+        esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
+        printf 'user = "%s:%s"\n' "$(esc "$KU")" "$(esc "$KK")" > "$CFG"
+        trap 'rm -f "$CFG"' EXIT
+        NAME=$(basename "$FILE")
+        UP=$(curl -fsS -K "$CFG" -H 'Content-Type: application/json' -d "$(jq -cn --arg f "$NAME" '{filename:$f}')" "$API/apps/uploadUrl")
+        URL=$(jq -r '.url // empty' <<<"$UP"); APP_PATH=$(jq -r '.appPath // empty' <<<"$UP")
+        [[ -n "$URL" && -n "$APP_PATH" ]] || { echo "::error::Kobiton no devolvió la URL de subida"; exit 1; }
+        curl -fsS -X PUT -H 'Content-Type: application/octet-stream' -H 'x-amz-tagging: unsaved=true' --upload-file "$FILE" "$URL"
+        RES=$(curl -fsS -K "$CFG" -H 'Content-Type: application/json' \
+          -d "$(jq -cn --arg f "$NAME" --arg p "$APP_PATH" '{filename:$f, appPath:$p}')" "$API/apps")
+        VID=$(jq -r '.versionId // empty' <<<"$RES"); AID=$(jq -r '.appId // empty' <<<"$RES")
+        [[ "$VID" =~ ^[0-9]+$ ]] || { echo "::error::Kobiton no devolvió versionId"; exit 1; }
+        [[ -z "$AID" || "$AID" =~ ^[0-9]+$ ]] || AID=""
+        { echo "app=kobiton-store:v$VID"; echo "version-id=$VID"; echo "app-id=$AID"; } >> "$GITHUB_OUTPUT"
+        { echo "### Kobiton"; echo "| App | Versión | Capability |"; echo "|---|---|---|"
+          echo "| ${AID:-—} | $VID | \`kobiton-store:v$VID\` |"; } >> "$GITHUB_STEP_SUMMARY"
