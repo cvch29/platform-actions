@@ -2,7 +2,7 @@ name: github-repo-diagnose
 description: >-
   Diagnóstico de la configuración de plataforma de un repositorio de componente, sin leer valores de secretos:
   custom properties, auto-merge, secretos requeridos (por nombre: repo, organización visible y environments),
-  variables y sus valores (PLATFORM_APP_ID, PORT_ENABLED, PLATFORM_*_REF contra las refs reales), environments,
+  variables y sus valores (PLATFORM_APP_CLIENT_ID, PORT_ENABLED, PLATFORM_*_REF contra las refs reales), environments,
   rulesets de plataforma, labels del flujo TBD, rama develop (GitFlow) y workflows esperados.
   No detecta colisiones de valores de secretos (ej. un secreto con valor "v" que GitHub enmascara en los outputs):
   eso solo es visible desde un workflow del propio repo.
@@ -78,10 +78,11 @@ runs:
         { api --paginate "repos/$R/actions/organization-variables" --jq '.variables[] | [.name, .value] | @tsv' || true
           api --paginate "repos/$R/actions/variables" --jq '.variables[] | [.name, .value] | @tsv' || true; } > "$T/vars"
         var() { awk -F'\t' -v n="$1" '$1 == n { v = $2 } END { print v }' "$T/vars"; }
-        APP_ID=$(var PLATFORM_APP_ID)
-        if [[ "$APP_ID" =~ ^[0-9]{1,12}$ ]]; then ok "var \`PLATFORM_APP_ID\`" "$APP_ID"
-        elif [[ -z "$APP_ID" ]]; then bad "var \`PLATFORM_APP_ID\`" "falta"
-        else bad "var \`PLATFORM_APP_ID\`" "no es numérico (${#APP_ID} caracteres): debe ser el App ID"; fi
+        CLIENT_ID=$(var PLATFORM_APP_CLIENT_ID); APP_ID=$(var PLATFORM_APP_ID)
+        if [[ "$CLIENT_ID" =~ ^Iv[0-9A-Za-z.]{6,40}$ ]]; then ok "var \`PLATFORM_APP_CLIENT_ID\`" "$CLIENT_ID"
+        elif [[ -n "$CLIENT_ID" ]]; then bad "var \`PLATFORM_APP_CLIENT_ID\`" "formato inválido (${#CLIENT_ID} caracteres): debe ser el Client ID (Iv…)"
+        elif [[ "$APP_ID" =~ ^[0-9]{1,12}$ ]]; then warn "var \`PLATFORM_APP_CLIENT_ID\`" "falta: se usa PLATFORM_APP_ID ($APP_ID, obsoleto); crea la variable con el Client ID"
+        else bad "var \`PLATFORM_APP_CLIENT_ID\`" "falta (y PLATFORM_APP_ID tampoco es un App ID válido)"; fi
         PE=$(var PORT_ENABLED)
         if [[ -z "$PE" || "$PE" =~ ^(true|false)$ ]]; then ok "var \`PORT_ENABLED\`" "${PE:-true (default)}"; else bad "var \`PORT_ENABLED\`" "'$PE' (true | false)"; fi
         for spec in PLATFORM_CHARTS_REF:platform-charts:v2.2.0 PLATFORM_TESTING_REF:platform-testing-automation:v3.0.0 PLATFORM_CHAOS_REF:platform-chaos-engineering:v2.0.0; do
