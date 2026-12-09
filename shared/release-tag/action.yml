@@ -61,20 +61,22 @@ runs:
           TARGET="$SHA"
         elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
           [[ "$RC" =~ ^${TAG}-rc\.[0-9]+$ ]] || { echo "::error::source-rc-tag debe ser ${TAG}-rc.N"; exit 1; }
-          TARGET=$(gh api "repos/$REPO/commits/$RC" --jq .sha)
+          TARGET=$(gh api "repos/$REPO/commits/tags/$RC" --jq .sha 2>/dev/null) || TARGET=""
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No existe el tag $RC"; exit 1; }
         else
           echo "::error::tag inválido"; exit 1
         fi
         # Idempotente: un tag existente solo se acepta si apunta al mismo commit (los tags v* son inmutables)
-        current() { gh api "repos/$REPO/commits/$TAG" --jq .sha 2>/dev/null || true; }
-        CUR=$(current)
+        # gh api imprime el cuerpo del error (422/404) por stdout: solo vale un SHA de 40 caracteres
+        current() { local s; s=$(gh api "repos/$REPO/commits/tags/$TAG" --jq .sha 2>/dev/null) || s=""; [[ "$s" =~ ^[0-9a-f]{40}$ ]] && echo "$s" || true; }
+        CUR=$(current); ERR=""
         if [[ -z "$CUR" ]]; then
-          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" >/dev/null 2>&1 || CUR=$(current)
+          ERR=$(gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" --jq '.ref' 2>&1) || CUR=$(current)
         fi
         if [[ -n "$CUR" && "$CUR" != "$TARGET" ]]; then
           echo "::error::$TAG ya existe sobre $CUR y no sobre $TARGET: los tags de versión son inmutables"; exit 1
         fi
-        [[ -n "$(current)" ]] || { echo "::error::No se pudo crear $TAG"; exit 1; }
+        [[ -n "$(current)" ]] || { echo "::error::No se pudo crear $TAG: $(jq -r '.message // empty' <<<"$ERR" 2>/dev/null || echo "$ERR")"; exit 1; }
         echo "sha=$TARGET" >> "$GITHUB_OUTPUT"
         if [[ -n "$CUR" ]]; then echo "::notice::$TAG ya existía sobre $TARGET (reintento)"; fi
         echo "Tag $TAG sobre $TARGET" >> "$GITHUB_STEP_SUMMARY"
