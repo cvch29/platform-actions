@@ -1,0 +1,211 @@
+name: aks-cluster-report
+description: >-
+  Reporte de solo lectura de un clúster AKS, por secciones para no cargar el API server:
+  cluster (solo Azure/ARM, no toca Kubernetes): versión, SKU, red (plugin, policy, CIDRs, DNS, salida e IPs públicas),
+  API server, identidad, add-ons y node pools (VM, familia, vCPU, RAM, nodos, autoscaling, zonas, max pods).
+  nodes: por nodo pool, VM, zona, estado, IP, capacidad vs. uso (CPU/memoria, metrics-server) y pods.
+  pods: totales por namespace y fase, capacidad de pods del clúster y pods con problemas.
+  network: Services LoadBalancer e Ingress con sus IPs.
+  Cada sección de Kubernetes hace UNA lectura (list) del recurso. Requiere az login y, para nodes/pods/network,
+  kubectl conectado (shared/aks-connect) con el ClusterRole platform-selfservice-readonly.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group del AKS."
+    required: true
+  cluster-name:
+    description: "Nombre del AKS."
+    required: true
+  sections:
+    description: "Secciones separadas por coma. Valores permitidos: cluster, nodes, pods, network, all."
+    required: false
+    default: "cluster"
+
+outputs:
+  report-dir:
+    description: "Directorio con el reporte (report.md y los JSON de cada sección)."
+    value: ${{ steps.report.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Report
+      id: report
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        CL: ${{ inputs.cluster-name }}
+        SECTIONS: ${{ inputs.sections }}
+      run: |
+        set -euo pipefail
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$CL" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ ]] || { echo "::error::cluster-name inválido"; exit 1; }
+        LIST=$(tr ',' ' ' <<<"$SECTIONS" | xargs -n1 | sort -u | xargs)
+        for s in $LIST; do [[ "$s" =~ ^(cluster|nodes|pods|network|all)$ ]] || { echo "::error::sección no soportada: $s"; exit 1; }; done
+        [[ " $LIST " != *" all "* ]] || LIST="cluster nodes pods network"
+        has() { [[ " $LIST " == *" $1 "* ]]; }
+        D="$RUNNER_TEMP/aks-report"; mkdir -p "$D"
+        echo "report-dir=$D" >> "$GITHUB_OUTPUT"
+        MD="$D/report.md"; echo "## AKS \`$CL\` · $(date -u '+%F %H:%M UTC')" > "$MD"
+
+        # ---------------- cluster: solo ARM
+        if has cluster; then
+          az aks show -g "$RG" -n "$CL" -o json --only-show-errors > "$D/cluster.json"
+          az aks nodepool list -g "$RG" --cluster-name "$CL" -o json --only-show-errors > "$D/nodepools.json"
+          LOC=$(jq -r .location "$D/cluster.json")
+          # Familia, vCPU y RAM de cada tamaño de VM (una consulta por tamaño distinto)
+          echo '{}' > "$D/skus.json"
+          for size in $(jq -r '[.[].vmSize] | unique[]' "$D/nodepools.json"); do
+            [[ "$size" =~ ^[A-Za-z0-9_]{1,64}$ ]] || continue
+            az vm list-skus -l "$LOC" --size "$size" --resource-type virtualMachines -o json --only-show-errors \
+              | jq --arg s "$size" '[.[] | select(.name == $s)][0] // {} | {($s): {family: .family,
+                  vcpus: ([.capabilities[]? | select(.name == "vCPUs") | .value][0]),
+                  memoryGB: ([.capabilities[]? | select(.name == "MemoryGB") | .value][0])}}' > "$D/sku.json" || echo '{}' > "$D/sku.json"
+            jq -s '.[0] * .[1]' "$D/skus.json" "$D/sku.json" > "$D/skus.tmp" && mv "$D/skus.tmp" "$D/skus.json"
+          done
+          # IPs públicas de salida (load balancer)
+          : > "$D/egress.txt"
+          for id in $(jq -r '.networkProfile.loadBalancerProfile.effectiveOutboundIPs[]?.id // empty' "$D/cluster.json"); do
+            az network public-ip show --ids "$id" --query ipAddress -o tsv --only-show-errors >> "$D/egress.txt" 2>/dev/null || true
+          done
+          python3 -I - "$D" >> "$MD" <<'PY'
+        import json, sys, os
+        d = sys.argv[1]
+        c = json.load(open(os.path.join(d, "cluster.json")))
+        pools = json.load(open(os.path.join(d, "nodepools.json")))
+        skus = json.load(open(os.path.join(d, "skus.json")))
+        egress = [l.strip() for l in open(os.path.join(d, "egress.txt")) if l.strip()]
+        n = c.get("networkProfile") or {}
+        api = c.get("apiServerAccessProfile") or {}
+        g = lambda *ks, src=c: next((v for v in [src.get(k) for k in ks] if v not in (None, "", [])), "—")
+        addons = ", ".join(k for k, v in (c.get("addonProfiles") or {}).items() if (v or {}).get("enabled")) or "—"
+        sec = c.get("securityProfile") or {}
+        rows = [
+            ("Kubernetes", f"{c.get('kubernetesVersion')} (actual {c.get('currentKubernetesVersion', '—')})"),
+            ("Estado", f"{(c.get('powerState') or {}).get('code', '—')} · {c.get('provisioningState')}"),
+            ("SKU", f"{(c.get('sku') or {}).get('name', '—')} / {(c.get('sku') or {}).get('tier', '—')}"),
+            ("Región", c.get("location")),
+            ("Upgrade", f"{(c.get('autoUpgradeProfile') or {}).get('upgradeChannel') or 'none'} · node OS {(c.get('autoUpgradeProfile') or {}).get('nodeOSUpgradeChannel') or '—'}"),
+            ("Red", f"plugin {g('networkPlugin', src=n)} · modo {g('networkPluginMode', src=n)} · dataplane {g('networkDataplane', src=n)} · policy {g('networkPolicy', src=n)}"),
+            ("CIDRs", f"pods {g('podCidr', src=n)} · services {g('serviceCidr', src=n)} · DNS {g('dnsServiceIp', src=n)}"),
+            ("Salida", f"{g('outboundType', src=n)} · LB {g('loadBalancerSku', src=n)} · IPs {', '.join(egress) or '—'}"),
+            ("API server", ("privado · " + str(c.get("privateFqdn") or "—")) if api.get("enablePrivateCluster") else ("público · " + str(c.get("fqdn") or "—"))),
+            ("IPs autorizadas API", ", ".join(api.get("authorizedIpRanges") or []) or "—"),
+            ("Identidad", f"{(c.get('identity') or {}).get('type', '—')} · OIDC {((c.get('oidcIssuerProfile') or {}).get('enabled'))} · workload identity {((sec.get('workloadIdentity') or {}).get('enabled'))}"),
+            ("Entra ID / RBAC", f"AAD {'sí' if c.get('aadProfile') else 'no'} · Azure RBAC {((c.get('aadProfile') or {}).get('enableAzureRbac'))} · local accounts {'off' if c.get('disableLocalAccounts') else 'on'}"),
+            ("Add-ons", addons),
+            ("RG de nodos", c.get("nodeResourceGroup")),
+        ]
+        print("\n### Clúster (Azure)\n\n| | |\n|---|---|")
+        for k, v in rows: print(f"| {k} | {v} |")
+        print("\n### Node pools\n\n| Pool | Modo | VM | Familia | vCPU | RAM GB | Nodos | Autoscaling | Zonas | OS | Max pods | Versión |")
+        print("|---|---|---|---|---|---|---|---|---|---|---|---|")
+        tot_nodes = tot_vcpu = tot_ram = tot_pods = 0
+        for p in sorted(pools, key=lambda p: (p.get("mode") != "System", p.get("name"))):
+            s = skus.get(p.get("vmSize"), {})
+            cnt = p.get("count") or 0
+            auto = f"{p.get('minCount')}-{p.get('maxCount')}" if p.get("enableAutoScaling") else "no"
+            try:
+                tot_vcpu += cnt * int(s.get("vcpus") or 0); tot_ram += cnt * float(s.get("memoryGB") or 0)
+            except ValueError: pass
+            tot_nodes += cnt; tot_pods += cnt * (p.get("maxPods") or 0)
+            print(f"| {p.get('name')} | {p.get('mode')} | {p.get('vmSize')} | {s.get('family') or '—'} | {s.get('vcpus') or '—'} | {s.get('memoryGB') or '—'} "
+                  f"| {cnt} | {auto} | {','.join(p.get('availabilityZones') or []) or '—'} | {p.get('osType')}/{p.get('osSku') or '—'} "
+                  f"| {p.get('maxPods')} | {p.get('orchestratorVersion')} |")
+        print(f"\n**Total:** {len(pools)} pools · {tot_nodes} nodos · {tot_vcpu} vCPU · {tot_ram:g} GB RAM · capacidad {tot_pods} pods")
+        PY
+        fi
+
+        # ---------------- Kubernetes: una lectura por recurso
+        if has nodes || has pods; then
+          kubectl get nodes -o json > "$D/nodes.json"
+          kubectl get pods -A -o json --chunk-size=500 \
+            | jq '{items: [.items[] | {ns: .metadata.namespace, name: .metadata.name, node: .spec.nodeName, phase: .status.phase,
+                reason: (.status.reason // ([.status.containerStatuses[]?.state.waiting.reason // empty][0]) // ""),
+                ready: ([.status.containerStatuses[]? | .ready] | all), restarts: ([.status.containerStatuses[]?.restartCount] | add // 0)}]}' \
+            > "$D/pods.json"
+        fi
+        if has nodes; then
+          kubectl top nodes --no-headers 2>/dev/null > "$D/top-nodes.txt" || { : > "$D/top-nodes.txt"; echo "::warning::kubectl top nodes no disponible (metrics-server o RBAC nodes de metrics.k8s.io)"; }
+          python3 -I - "$D" >> "$MD" <<'PY'
+        import json, sys, os, re
+        d = sys.argv[1]
+        nodes = json.load(open(os.path.join(d, "nodes.json")))["items"]
+        pods = json.load(open(os.path.join(d, "pods.json")))["items"]
+        top = {}
+        for l in open(os.path.join(d, "top-nodes.txt")):
+            f = l.split()
+            if len(f) >= 5: top[f[0]] = (f[1], f[2], f[3], f[4])
+        def mem_gi(q):
+            m = re.match(r"^(\d+)(Ki|Mi|Gi)?$", q or "")
+            if not m: return 0.0
+            v, u = int(m.group(1)), m.group(2) or ""
+            return v / {"Ki": 1024**2, "Mi": 1024, "Gi": 1, "": 1024**3}[u]
+        per = {}
+        for p in pods:
+            if p["phase"] in ("Running", "Pending") and p.get("node"): per[p["node"]] = per.get(p["node"], 0) + 1
+        print("\n### Nodos\n\n| Nodo | Pool | VM | Zona | Estado | IP interna | CPU usada | Memoria usada | Memoria asignable | Pods |")
+        print("|---|---|---|---|---|---|---|---|---|---|")
+        tot_alloc = 0.0
+        for n in sorted(nodes, key=lambda n: n["metadata"]["name"]):
+            md, st = n["metadata"], n["status"]
+            lb = md.get("labels", {})
+            ready = next((c["status"] for c in st.get("conditions", []) if c["type"] == "Ready"), "?")
+            sched = " · cordon" if n.get("spec", {}).get("unschedulable") else ""
+            ip = next((a["address"] for a in st.get("addresses", []) if a["type"] == "InternalIP"), "—")
+            alloc = mem_gi(st.get("allocatable", {}).get("memory")); tot_alloc += alloc
+            t = top.get(md["name"], ("—", "—", "—", "—"))
+            print(f"| {md['name']} | {lb.get('kubernetes.azure.com/agentpool', '—')} | {lb.get('node.kubernetes.io/instance-type', '—')} "
+                  f"| {lb.get('topology.kubernetes.io/zone', '—')} | {'Ready' if ready == 'True' else 'NotReady'}{sched} | {ip} "
+                  f"| {t[0]} ({t[1]}) | {t[2]} ({t[3]}) | {alloc:.1f} Gi | {per.get(md['name'], 0)}/{st.get('allocatable', {}).get('pods', '—')} |")
+        print(f"\n**{len(nodes)} nodos** · memoria asignable total {tot_alloc:.1f} Gi")
+        PY
+        fi
+        if has pods; then
+          python3 -I - "$D" >> "$MD" <<'PY'
+        import json, sys, os
+        d = sys.argv[1]
+        pods = json.load(open(os.path.join(d, "pods.json")))["items"]
+        cap = 0
+        if os.path.exists(os.path.join(d, "nodes.json")):
+            cap = sum(int(n["status"].get("allocatable", {}).get("pods", 0)) for n in json.load(open(os.path.join(d, "nodes.json")))["items"])
+        phases = ["Running", "Pending", "Succeeded", "Failed", "Unknown"]
+        ns = {}
+        for p in pods:
+            ns.setdefault(p["ns"], {k: 0 for k in phases + ["NotReady", "Restarts"]})
+            ns[p["ns"]][p["phase"] if p["phase"] in phases else "Unknown"] += 1
+            if p["phase"] == "Running" and not p["ready"]: ns[p["ns"]]["NotReady"] += 1
+            ns[p["ns"]]["Restarts"] += p["restarts"]
+        active = sum(1 for p in pods if p["phase"] in ("Running", "Pending"))
+        print(f"\n### Pods\n\n**{len(pods)} pods** en {len(ns)} namespaces · activos {active}" + (f" de {cap} de capacidad ({100 * active / cap:.0f}%)" if cap else ""))
+        print("\n| Namespace | Running | Pending | Failed | Succeeded | Running no Ready | Reinicios |\n|---|---|---|---|---|---|---|")
+        for k in sorted(ns, key=lambda k: -sum(ns[k][p] for p in phases)):
+            v = ns[k]
+            print(f"| {k} | {v['Running']} | {v['Pending']} | {v['Failed']} | {v['Succeeded']} | {v['NotReady']} | {v['Restarts']} |")
+        bad = [p for p in pods if p["phase"] in ("Pending", "Failed", "Unknown") or (p["phase"] == "Running" and not p["ready"]) or p["reason"] in ("CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull")]
+        if bad:
+            print(f"\n**Pods con problemas ({len(bad)}, máx. 50)**\n\n| Namespace | Pod | Fase | Motivo | Reinicios | Nodo |\n|---|---|---|---|---|---|")
+            for p in sorted(bad, key=lambda p: -p["restarts"])[:50]:
+                print(f"| {p['ns']} | {p['name']} | {p['phase']} | {p['reason'] or '—'} | {p['restarts']} | {p.get('node') or '—'} |")
+        PY
+        fi
+        if has network; then
+          kubectl get services -A -o json \
+            | jq '[.items[] | select(.spec.type == "LoadBalancer") | {ns: .metadata.namespace, name: .metadata.name,
+                internal: (.metadata.annotations["service.beta.kubernetes.io/azure-load-balancer-internal"] // "false"),
+                ip: ([.status.loadBalancer.ingress[]? | .ip // .hostname] | join(",")),
+                ports: ([.spec.ports[] | "\(.port)/\(.protocol)"] | join(","))}]' > "$D/lb.json"
+          kubectl get ingress -A -o json 2>/dev/null \
+            | jq '[.items[] | {ns: .metadata.namespace, name: .metadata.name, class: (.spec.ingressClassName // "—"),
+                hosts: ([.spec.rules[]?.host // empty] | join(",")), ip: ([.status.loadBalancer.ingress[]? | .ip // .hostname] | join(","))}]' \
+            > "$D/ingress.json" || echo '[]' > "$D/ingress.json"
+          {
+            echo; echo "### Red (Kubernetes)"; echo
+            echo "**Services LoadBalancer**"; echo; echo "| Namespace | Service | Interno | IP | Puertos |"; echo "|---|---|---|---|---|"
+            jq -r '.[] | "| \(.ns) | \(.name) | \(.internal) | \(if .ip == "" then "pendiente" else .ip end) | \(.ports) |"' "$D/lb.json"
+            echo; echo "**Ingress**"; echo; echo "| Namespace | Ingress | Clase | Hosts | IP |"; echo "|---|---|---|---|---|"
+            jq -r '.[] | "| \(.ns) | \(.name) | \(.class) | \(if .hosts == "" then "—" else .hosts end) | \(if .ip == "" then "—" else .ip end) |"' "$D/ingress.json"
+          } >> "$MD"
+        fi
+        cat "$MD" >> "$GITHUB_STEP_SUMMARY"

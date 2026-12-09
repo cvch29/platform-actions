@@ -82,6 +82,9 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `tf-github-repo` · `tf-github-repo-archive` | Igual que `github-repo-create` + `github-repo-protect` / `github-repo-archive`, con Terraform (state en Azure Storage; adopta con `import` lo creado con `gh`) |
 | | `tf-github-team` · `tf-github-team-members` | Igual que `github-team-create` / `github-team-members`, con Terraform (leer-modificar-aplicar sobre el state del equipo) |
 | | `tf-github-repo-access` | Igual que `github-repo-access`, con Terraform (mapa de accesos del repo en su state) |
+| | `github-workflow-dispatch` | Ejecuta el workflow de un repo (`workflow_dispatch`) validando antes el trigger, los inputs declarados, los obligatorios y los valores `choice`/`boolean`; opcionalmente espera la conclusión |
+| | `github-package-download` | Última versión final (`X.Y.Z`) de un package de GitHub Packages (maven, npm o container) con `SHA256SUMS` |
+| | `aks-cluster-report` | Reporte de solo lectura de un AKS por secciones (`cluster` solo ARM · `nodes` · `pods` · `network`), una lectura por recurso |
 | | `aks-restart-workload` · `aks-diagnostics` | Reinicio de Rollout/Deployment esperando Healthy · diagnóstico de solo lectura |
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
