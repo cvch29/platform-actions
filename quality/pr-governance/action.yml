@@ -68,28 +68,24 @@ runs:
           const errors = [];
           const work = '(feature|fix|chore|docs|refactor|test|ci|perf|build|deps|renovate)/[a-z0-9._-]+';
 
-          // 1. Flujo de ramas permitido por estrategia
           const flows = {
             tbd: [
               { base: '^main$', head: `^${work}$` },
-              // ramas de estabilización: cherry-picks de fixes ya integrados en main; fix/* solo con el label release-only (regla 6c)
-              { base: '^release/v?[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(cherry-pick|fix)/[a-z0-9._-]+$' },
+              { base: '^release/v?[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(hotfix|fix)/[a-z0-9._-]+$' },
             ],
             gitflow: [
               { base: '^develop$', head: `^${work}$` },
-              { base: '^develop$', head: '^main$' },                          // back-merge
+              { base: '^develop$', head: '^main$' },
               { base: '^main$', head: '^(release|hotfix)/v?[0-9]+\\.[0-9]+\\.[0-9]+$' },
-              { base: '^(release|hotfix)/', head: `^${work}$` },            // fixes sobre release/hotfix
+              { base: '^(release|hotfix)/', head: `^${work}$` },
             ],
           }[process.env.STRATEGY];
           const allowed = flows.some(f => new RegExp(f.base).test(base) && new RegExp(f.head).test(head));
           if (!allowed) errors.push(`Flujo no permitido en ${process.env.STRATEGY}: '${head}' -> '${base}'`);
           const isBackmerge = process.env.STRATEGY === 'gitflow' && head === 'main' && base === 'develop';
           const isBot = /^(renovate|deps)\//.test(head);
-          // PR de corte de versión abierto por release-cut (CHANGELOG [Unreleased] -> [X.Y.Z]): sin ticket
           const isCut = /^chore\/release-[0-9]+\.[0-9]+\.[0-9]+$/.test(head) && /^chore\(release\): /.test(title);
 
-          // 2. Estructura del título: tipo(scope)!: asunto [TICKET]
           const ticketRe = process.env.TICKET_PATTERN ? new RegExp(process.env.TICKET_PATTERN) : null;
           const titleNoTicket = ticketRe ? title.replace(new RegExp(`\\s*\\[?\\(?${process.env.TICKET_PATTERN}\\)?\\]?$`), '') : title;
           if (!new RegExp(process.env.TITLE_PATTERN).test(titleNoTicket)) {
@@ -106,34 +102,29 @@ runs:
             errors.push('PR de release/hotfix: usar "chore(release): ..." o "fix(...): ..."');
           }
 
-          // 3. Plantilla
           const body = pr.body || '';
           for (const s of process.env.SECTIONS.split(',').map(x => x.trim()).filter(Boolean)) {
             if (!body.includes(s)) errors.push(`Falta la sección '${s}' en la descripción`);
           }
           if (/- \[ \] .*\(obligatorio\)/i.test(body)) errors.push('Hay ítems obligatorios del checklist sin marcar');
 
-          // 4. Tamaño (no aplica a release/back-merge, que agregan trabajo ya revisado)
           const changed = pr.additions + pr.deletions;
           const exempt = isBackmerge || /^(release|hotfix)\//.test(head);
           if (!exempt && changed > Number(process.env.MAX)) {
             errors.push(`PR demasiado grande: ${changed} líneas (máx ${process.env.MAX}). Divídelo.`);
           }
 
-          // 5. CHANGELOG
           const fileList = await github.paginate(github.rest.pulls.listFiles, {
             ...context.repo, pull_number: pr.number, per_page: 100,
           });
           const files = fileList.map(f => f.filename);
-          // 5b. Marcas de conflicto sin resolver (ej. PR de cherry-pick abierto en borrador con conflictos)
           const markers = fileList.filter(f => /^\+(<{7}|>{7})( |$)/m.test(f.patch || '')).map(f => f.filename);
           if (markers.length) errors.push(`Marcas de conflicto sin resolver (<<<<<<< / >>>>>>>) en: ${markers.join(', ')}`);
           if (process.env.REQUIRE_CHANGELOG === 'true' && !exempt
               && files.some(n => n.startsWith('src/')) && !files.includes('CHANGELOG.md')) {
             errors.push('El PR cambia código pero no agrega entrada en CHANGELOG.md [Unreleased]');
           }
-          // 6. Versión de la rama release/hotfix = CHANGELOG
-          const m = head.match(/^(release|hotfix)\/v?([0-9]+\.[0-9]+\.[0-9]+)$/); // release/X.Y.Z o release/vX.Y.Z
+          const m = head.match(/^(release|hotfix)\/v?([0-9]+\.[0-9]+\.[0-9]+)$/);
           if (m) {
             const { data } = await github.rest.repos.getContent({ ...context.repo, path: 'CHANGELOG.md', ref: pr.head.sha });
             const text = Buffer.from(data.content, 'base64').toString();
@@ -141,10 +132,7 @@ runs:
             if (top !== m[2]) errors.push(`La rama ${head} exige '## [${m[2]}]' como primera versión del CHANGELOG (hay ${top})`);
           }
 
-          // 6b. TBD · cherry-pick/* -> release/*: al menos un commit con "(cherry picked from commit <sha>)" (git cherry-pick -x
-          //     o tbd-cherry-pick) y cada sha referenciado ya en la rama principal. Commits sin marca encima = resolución de
-          //     conflictos: se permiten (los revisa CODEOWNERS) y se listan.
-          if (process.env.STRATEGY === 'tbd' && /^cherry-pick\//.test(head) && /^release\//.test(base)) {
+          if (process.env.STRATEGY === 'tbd' && /^hotfix\//.test(head) && /^release\//.test(base)) {
             const trunk = context.payload.repository.default_branch;
             const commits = await github.paginate(github.rest.pulls.listCommits, { ...context.repo, pull_number: pr.number, per_page: 100 });
             const picked = commits.filter(c => /cherry picked from commit [0-9a-f]{40}/.test(c.commit.message));
@@ -161,9 +149,6 @@ runs:
             }
           }
 
-          // 6c. TBD · fix/* -> release/*: excepción para un bug que solo existe en la release (en main ya no aplica).
-          //     Exige el label release-only puesto por un maintainer/admin distinto del autor (labels leídos en vivo:
-          //     tras poner el label basta con re-ejecutar el check).
           if (process.env.STRATEGY === 'tbd' && /^fix\//.test(head) && /^release\//.test(base)) {
             const live = (await github.rest.issues.listLabelsOnIssue({ ...context.repo, issue_number: pr.number, per_page: 100 })).data.map(l => l.name);
             if (!live.includes('release-only')) {
@@ -184,7 +169,6 @@ runs:
             }
           }
 
-          // 7. Etiqueta de tamaño
           const size = changed <= 50 ? 'XS' : changed <= 200 ? 'S' : changed <= 400 ? 'M' : changed <= 800 ? 'L' : 'XL';
           for (const l of pr.labels.map(x => x.name).filter(n => n.startsWith('size/') && n !== `size/${size}`)) {
             await github.rest.issues.removeLabel({ ...context.repo, issue_number: pr.number, name: l }).catch(() => {});

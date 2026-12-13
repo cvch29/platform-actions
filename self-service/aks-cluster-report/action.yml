@@ -49,12 +49,10 @@ runs:
         echo "report-dir=$D" >> "$GITHUB_OUTPUT"
         MD="$D/report.md"; echo "## AKS \`$CL\` · $(date -u '+%F %H:%M UTC')" > "$MD"
 
-        # ---------------- cluster: solo ARM
         if has cluster; then
           az aks show -g "$RG" -n "$CL" -o json --only-show-errors > "$D/cluster.json"
           az aks nodepool list -g "$RG" --cluster-name "$CL" -o json --only-show-errors > "$D/nodepools.json"
           LOC=$(jq -r .location "$D/cluster.json")
-          # Familia, vCPU y RAM de cada tamaño de VM (una consulta por tamaño distinto)
           echo '{}' > "$D/skus.json"
           for size in $(jq -r '[.[].vmSize] | unique[]' "$D/nodepools.json"); do
             [[ "$size" =~ ^[A-Za-z0-9_]{1,64}$ ]] || continue
@@ -64,7 +62,6 @@ runs:
                   memoryGB: ([.capabilities[]? | select(.name == "MemoryGB") | .value][0])}}' > "$D/sku.json" || echo '{}' > "$D/sku.json"
             jq -s '.[0] * .[1]' "$D/skus.json" "$D/sku.json" > "$D/skus.tmp" && mv "$D/skus.tmp" "$D/skus.json"
           done
-          # IPs públicas de salida (load balancer)
           : > "$D/egress.txt"
           for id in $(jq -r '.networkProfile.loadBalancerProfile.effectiveOutboundIPs[]?.id // empty' "$D/cluster.json"); do
             az network public-ip show --ids "$id" --query ipAddress -o tsv --only-show-errors >> "$D/egress.txt" 2>/dev/null || true
@@ -117,7 +114,6 @@ runs:
         PY
         fi
 
-        # ---------------- Kubernetes: una lectura por recurso
         if has nodes || has pods; then
           kubectl get nodes -o json > "$D/nodes.json"
           kubectl get pods -A -o json --chunk-size=500 \

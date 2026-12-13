@@ -1,0 +1,23 @@
+name: github-repo-integrations
+description: >-
+  Define o elimina variables de integración de un repositorio desde una lista permitida (DAST, Fortify, Jira,
+  Dynatrace, target SDK). No admite URLs ni variables que relajen controles.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con actions-variables: write en el repositorio."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  repository:
+    description: "Repositorio (sin owner)."
+    required: true
+  variables:
+    description: "NOMBRE=valor, una por línea o separadas por ';'. Valor vacío = eliminar."
+    required: true
+
+runs:
+  using: node24
+  main: dist/index.mjs

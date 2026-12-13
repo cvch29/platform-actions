@@ -38,69 +38,9 @@ inputs:
 outputs:
   requester:
     description: "Identidad del solicitante usada para auditoría."
-    value: ${{ steps.authz.outputs.requester }}
   mode:
     description: "Cómo se autorizó: team | admin | delegated."
-    value: ${{ steps.authz.outputs.mode }}
 
 runs:
-  using: composite
-  steps:
-    - name: Validate inputs
-      shell: bash
-      env:
-        ORG: ${{ inputs.organization }}
-        ACTOR: ${{ inputs.actor }}
-        TEAMS: ${{ inputs.teams }}
-        ROLE: ${{ inputs.role }}
-        ADMIN: ${{ inputs.admin-team }}
-        REQ: ${{ inputs.requested-by }}
-      run: |
-        set -euo pipefail
-        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
-        [[ "$ACTOR" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$ ]] || { echo "::error::actor inválido"; exit 1; }
-        [[ "$TEAMS" =~ ^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$ ]] || { echo "::error::teams debe ser una lista de slugs separada por coma"; exit 1; }
-        [[ "$ROLE" =~ ^(member|maintainer)$ ]] || { echo "::error::role debe ser member|maintainer"; exit 1; }
-        [[ -z "$ADMIN" || "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
-        [[ -z "$REQ" || "$REQ" =~ ^[A-Za-z0-9._%+@-]{1,100}$ ]] || { echo "::error::requested-by inválido"; exit 1; }
-
-    - name: Check membership
-      id: authz
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        ACTOR: ${{ inputs.actor }}
-        TEAMS: ${{ inputs.teams }}
-        ROLE: ${{ inputs.role }}
-        ADMIN: ${{ inputs.admin-team }}
-        TRUSTED: ${{ inputs.trusted-dispatchers }}
-        REQ: ${{ inputs.requested-by }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        done_ok() { echo "mode=$1" >> "$GITHUB_OUTPUT"; echo "requester=$2" >> "$GITHUB_OUTPUT"
-                    echo "Autorizado ($1): $2" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
-        # 1) Dispatcher de confianza (Port): la política (RBAC + aprobación) se aplica en el portal
-        IFS=',' read -ra BOTS <<<"$TRUSTED"
-        for b in "${BOTS[@]}"; do
-          b="${b// /}"
-          if [[ -n "$b" && "$b" == "$ACTOR" ]]; then
-            [[ -n "$REQ" ]] || { echo "::error::$ACTOR es dispatcher de confianza pero no informó requested-by"; exit 1; }
-            done_ok delegated "$REQ (vía $ACTOR)"
-          fi
-        done
-        [[ "$ACTOR" != *"[bot]" ]] || { echo "::error::El bot $ACTOR no está en trusted-dispatchers"; exit 1; }
-        # 404 = no es miembro (github_api falla sin imprimir): solo se acepta un rol válido con exit 0
-        role_in() { local r; r=$(github_api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 0
-                    [[ "$r" =~ ^(member|maintainer)$ ]] && echo "$r"; return 0; }
-        # 2) Equipo administrador de plataforma
-        if [[ -n "$ADMIN" && -n "$(role_in "$ADMIN")" ]]; then done_ok admin "$ACTOR"; fi
-        # 3) Equipos dueños (se consulta cada uno: no se asume herencia padre/hijo)
-        IFS=',' read -ra LIST <<<"$TEAMS"
-        for t in "${LIST[@]}"; do
-          r=$(role_in "$t")
-          if [[ -n "$r" ]] && [[ "$ROLE" == "member" || "$r" == "maintainer" ]]; then done_ok team "$ACTOR"; fi
-        done
-        echo "::error::$ACTOR no es $ROLE de ${TEAMS//,/ ni } (ni del equipo administrador). Solicita acceso a un maintainer del squad."
-        exit 1
+  using: node24
+  main: dist/index.mjs

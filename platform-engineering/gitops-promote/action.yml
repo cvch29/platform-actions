@@ -66,7 +66,7 @@ runs:
         repository: ${{ inputs.gitops-repository }}
         token: ${{ inputs.gitops-token }}
         path: .gitops
-        persist-credentials: true # necesario para el push del commit GitOps
+        persist-credentials: true
 
     - name: Update image tag
       id: push
@@ -83,7 +83,7 @@ runs:
       run: |
         set -euo pipefail
         FILE="envs/$ENVIRONMENT/$SVC/values.yaml"
-        APP="envs/$ENVIRONMENT/$SVC/app.yaml" # sourceRevision: values del servicio en el mismo tag
+        APP="envs/$ENVIRONMENT/$SVC/app.yaml"
         [[ -f "$FILE" && -f "$APP" ]] || { echo "::error::No existen $FILE / $APP en el repo GitOps"; exit 1; }
         git config user.name "platform-gitops-bot"
         git config user.email "platform-gitops-bot@users.noreply.github.com"
@@ -92,7 +92,6 @@ runs:
           CURRENT=$(yq -r '.image.tag' "$FILE")
           if [[ "$CURRENT" == "$TAG" ]]; then echo "Ya estaba en $TAG"; break; fi
           yq -i ".image.tag = \"$TAG\"" "$FILE"
-          # tags dev (GitFlow develop) no tienen tag Git: el helm/values del servicio se fija al commit
           if [[ -n "$SRC_REV" ]]; then REV="$SRC_REV"
           elif [[ "$TAG" == *-dev.* ]]; then REV="$COMMIT"; else REV="$TAG"; fi
           yq -i ".sourceRevision = \"$REV\"" "$APP"

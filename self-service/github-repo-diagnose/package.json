@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/github-repo-diagnose",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Diagnóstico de la configuración de plataforma de un repositorio de componente, sin leer valores de secretos: custom properties, auto-merge, secretos requeridos (por nombre: repo, organización visible…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

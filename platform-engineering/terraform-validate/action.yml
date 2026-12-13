@@ -1,0 +1,73 @@
+name: terraform-validate
+description: >-
+  Comprueba módulos o root modules de Terraform sin credenciales: formato, init sin backend (con el lockfile de solo
+  lectura donde existe), validate y terraform test en los que tienen tests/.
+author: DevSecOps
+
+inputs:
+  root:
+    description: "Carpeta cuyos subdirectorios son los módulos (ej. modules, stacks)."
+    required: true
+  require-lockfile:
+    description: "Exigir .terraform.lock.hcl en cada uno: true para root modules, false para módulos reutilizables."
+    required: false
+    default: "false"
+  modules-token:
+    description: "Token de lectura para descargar módulos de repos privados de GitHub. Vacío = no aplica."
+    required: false
+    default: ""
+  terraform-version:
+    description: "Versión de Terraform CLI (SemVer)."
+    required: false
+    default: "1.17.3"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        LOCKFILE: ${{ inputs.require-lockfile }}
+        TFV: ${{ inputs.terraform-version }}
+      run: |
+        [[ "$ROOT" =~ ^[A-Za-z0-9_./-]+$ && "$ROOT" != /* && "$ROOT" != *..* && -d "$ROOT" ]] || { echo "::error::root inválido"; exit 1; }
+        [[ "$LOCKFILE" =~ ^(true|false)$ ]] || { echo "::error::require-lockfile debe ser true|false"; exit 1; }
+        [[ "$TFV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::terraform-version debe ser SemVer"; exit 1; }
+
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        terraform_wrapper: false
+
+    - name: Check
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        LOCKFILE: ${{ inputs.require-lockfile }}
+        MODULES_TOKEN: ${{ inputs.modules-token }}
+        TF_IN_AUTOMATION: "true"
+      run: |
+        set -euo pipefail
+        source "$GITHUB_ACTION_PATH/../terraform/scripts/modules-auth.sh"
+        export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"; mkdir -p "$TF_PLUGIN_CACHE_DIR"
+        FAIL=0
+        terraform fmt -check -recursive -diff "$ROOT" || { echo "::error::Falta terraform fmt -recursive $ROOT"; FAIL=1; }
+        check() {
+          local d=$1; local args=(-backend=false -input=false -no-color)
+          if [[ -f "$d/.terraform.lock.hcl" ]]; then args+=(-lockfile=readonly)
+          elif [[ "$LOCKFILE" == true ]]; then echo "falta .terraform.lock.hcl"; return 1; fi
+          terraform -chdir="$d" init "${args[@]}" > /dev/null || return 1
+          terraform -chdir="$d" validate -no-color || return 1
+          if [[ -d "$d/tests" ]]; then terraform -chdir="$d" test -no-color || return 1; fi
+        }
+        echo "### Terraform · $ROOT" >> "$GITHUB_STEP_SUMMARY"
+        for d in "$ROOT"/*/; do
+          compgen -G "$d*.tf" > /dev/null || continue
+          echo "::group::$d"
+          if check "$d"; then R="✅"; else R="❌"; FAIL=1; echo "::error::$d no es válido"; fi
+          echo "::endgroup::"
+          echo "- $R \`${d%/}\`" >> "$GITHUB_STEP_SUMMARY"
+        done
+        exit "$FAIL"

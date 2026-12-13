@@ -1,0 +1,96 @@
+name: js-actions-build
+description: >-
+  Compila las actions JavaScript (TypeScript) de un workspace pnpm: instala con el lockfile congelado, verifica
+  (formato, typecheck y tests) y empaqueta cada action en <action>/dist/index.mjs. Devuelve los archivos de dist/ que
+  cambiaron respecto del checkout, para que js-actions-publish los commitee.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Raíz del workspace pnpm (donde están package.json, pnpm-workspace.yaml y pnpm-lock.yaml)."
+    required: false
+    default: "."
+  node-version:
+    description: "Versión de Node (la del runtime de las actions: 24)."
+    required: false
+    default: "24"
+  check:
+    description: "true = formato + typecheck + tests antes de empaquetar. Valores permitidos: true | false."
+    required: false
+    default: "true"
+  cache:
+    description: "true = cache del store de pnpm (no usar en workflows que publican). Valores permitidos: true | false."
+    required: false
+    default: "false"
+
+outputs:
+  changed:
+    description: "Archivos de dist/ nuevos, modificados o eliminados (uno por línea, relativos al repositorio)."
+    value: ${{ steps.diff.outputs.changed }}
+  count:
+    description: "Cantidad de archivos de dist/ que cambiaron."
+    value: ${{ steps.diff.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        NODE: ${{ inputs.node-version }}
+        CHECK: ${{ inputs.check }}
+        CACHE: ${{ inputs.cache }}
+      run: |
+        set -euo pipefail
+        [[ "$WD" =~ ^[A-Za-z0-9._/-]+$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
+        [[ -f "$WD/pnpm-workspace.yaml" && -f "$WD/pnpm-lock.yaml" ]] || { echo "::error::$WD no es un workspace pnpm con lockfile"; exit 1; }
+        [[ "$NODE" =~ ^[0-9]{2}$ ]] || { echo "::error::node-version debe ser la versión mayor (p. ej. 24)"; exit 1; }
+        [[ "$CHECK" =~ ^(true|false)$ ]] || { echo "::error::check debe ser true|false"; exit 1; }
+        [[ "$CACHE" =~ ^(true|false)$ ]] || { echo "::error::cache debe ser true|false"; exit 1; }
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: ${{ inputs.working-directory }}/package.json
+
+    - name: Setup Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
+        cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+
+    - name: Install
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pnpm install --frozen-lockfile
+
+    - name: Check
+      if: inputs.check == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        pnpm format:check
+        pnpm typecheck
+        pnpm test
+
+    - name: Build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pnpm build
+
+    - name: Changed dist
+      id: diff
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        CHANGED=$(git status --porcelain --untracked-files=all --no-renames -- ':(glob)**/dist/**' | cut -c4- | sort -u)
+        COUNT=$(grep -c . <<<"$CHANGED" || true)
+        { echo "count=$COUNT"; echo "changed<<__DIST__"; echo "$CHANGED"; echo "__DIST__"; } >> "$GITHUB_OUTPUT"
+        {
+          echo "### Actions JavaScript compiladas"
+          if (( COUNT == 0 )); then echo "dist/ ya estaba al día."; else echo "dist/ cambió en $COUNT archivo(s):"; sed 's/^/- `/; s/$/`/' <<<"$CHANGED"; fi
+        } >> "$GITHUB_STEP_SUMMARY"

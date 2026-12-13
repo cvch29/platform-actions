@@ -1,0 +1,69 @@
+name: mobile-android-sdk-setup
+description: >-
+  Android SDK listo para Gradle: reutiliza el SDK del runner (ANDROID_HOME) si trae sdkmanager; si no, instala las
+  Command-line Tools oficiales de Google (versión fijada y verificada por SHA-256, solo Linux). Acepta las licencias,
+  instala los paquetes pedidos y deja ANDROID_HOME / ANDROID_SDK_ROOT y el PATH para los pasos siguientes.
+author: DevSecOps
+
+inputs:
+  packages:
+    description: "Paquetes de sdkmanager separados por espacio (las platforms y build-tools del proyecto las descarga AGP)."
+    required: false
+    default: "platform-tools"
+  cmdline-tools-build:
+    description: "Build de las Command-line Tools a instalar si el runner no trae SDK (va con cmdline-tools-sha256)."
+    required: false
+    default: "17093898"
+  cmdline-tools-sha256:
+    description: "SHA-256 de commandlinetools-linux-<build>_latest.zip (dl.google.com/android/repository)."
+    required: false
+    default: "c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3"
+
+outputs:
+  sdk-root:
+    description: "Ruta del Android SDK (también exportada como ANDROID_HOME y ANDROID_SDK_ROOT)."
+    value: ${{ steps.sdk.outputs.root }}
+
+runs:
+  using: composite
+  steps:
+    - name: Android SDK
+      id: sdk
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        BUILD: ${{ inputs.cmdline-tools-build }}
+        SHA256: ${{ inputs.cmdline-tools-sha256 }}
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        [[ "$PACKAGES" =~ ^[A-Za-z0-9.\;_\ -]+$ ]] || { echo "::error::packages inválido (ids de sdkmanager separados por espacio)"; exit 1; }
+        [[ "$BUILD" =~ ^[0-9]{6,10}$ ]] || { echo "::error::cmdline-tools-build inválido"; exit 1; }
+        [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::cmdline-tools-sha256 inválido"; exit 1; }
+
+        SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        SDKMANAGER=""
+        for c in "$SDK/cmdline-tools/latest/bin/sdkmanager" "$SDK"/cmdline-tools/*/bin/sdkmanager; do
+          [[ -n "$SDK" && -x "$c" ]] && { SDKMANAGER="$c"; break; }
+        done
+        if [[ -z "$SDKMANAGER" ]]; then
+          [[ "$RUNNER_OS" == "Linux" ]] || { echo "::error::Sin Android SDK en el runner: la instalación automática es solo para Linux"; exit 1; }
+          SDK="${SDK:-$RUNNER_TOOL_CACHE/android-sdk}"
+          ZIP="$RUNNER_TEMP/commandlinetools-$BUILD.zip"
+          curl -fsSL --retry 3 -o "$ZIP" "https://dl.google.com/android/repository/commandlinetools-linux-${BUILD}_latest.zip"
+          echo "$SHA256  $ZIP" | sha256sum -c --quiet - || { echo "::error::SHA-256 de las Command-line Tools no coincide"; exit 1; }
+          rm -rf "$SDK/cmdline-tools/latest" "$RUNNER_TEMP/clt"
+          mkdir -p "$SDK/cmdline-tools" && unzip -q "$ZIP" -d "$RUNNER_TEMP/clt" && mv "$RUNNER_TEMP/clt/cmdline-tools" "$SDK/cmdline-tools/latest"
+          rm -f "$ZIP"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          echo "Command-line Tools $BUILD instaladas en $SDK"
+        fi
+        [[ "$SDK" =~ ^[A-Za-z0-9._/\ -]+$ ]] || { echo "::error::Ruta del SDK no soportada: $SDK"; exit 1; }
+
+        yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
+        read -r -a PKGS <<<"$PACKAGES"
+        "$SDKMANAGER" --sdk_root="$SDK" --install "${PKGS[@]}" > "$RUNNER_TEMP/sdkmanager.log" || { cat "$RUNNER_TEMP/sdkmanager.log"; exit 1; }
+
+        { echo "ANDROID_HOME=$SDK"; echo "ANDROID_SDK_ROOT=$SDK"; } >> "$GITHUB_ENV"
+        { echo "$(dirname "$SDKMANAGER")"; echo "$SDK/platform-tools"; } >> "$GITHUB_PATH"
+        echo "root=$SDK" >> "$GITHUB_OUTPUT"
+        "$SDKMANAGER" --sdk_root="$SDK" --version | sed 's/^/sdkmanager /'

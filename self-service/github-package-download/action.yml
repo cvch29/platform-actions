@@ -24,110 +24,11 @@ inputs:
 outputs:
   version:
     description: "Versión descargada."
-    value: ${{ steps.resolve.outputs.version }}
   repository:
     description: "Repositorio al que está vinculado el package (vacío si ninguno)."
-    value: ${{ steps.resolve.outputs.repository }}
   download-dir:
     description: "Directorio con los archivos descargados y SHA256SUMS."
-    value: ${{ steps.download.outputs.dir }}
 
 runs:
-  using: composite
-  steps:
-    - name: Resolve latest version
-      id: resolve
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        TYPE: ${{ inputs.package-type }}
-        PKG: ${{ inputs.package }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
-        ORG_LC=$(tr '[:upper:]' '[:lower:]' <<<"$ORG")
-        case "$TYPE" in
-          maven)
-            [[ "$PKG" =~ ^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$ ]] || { echo "::error::maven: package debe ser groupId:artifactId"; exit 1; }
-            NAME="${PKG%%:*}.${PKG#*:}" ;;
-          npm)
-            PKG="${PKG#@"$ORG_LC"/}"
-            [[ "$PKG" =~ ^[a-z0-9][a-z0-9._-]{0,213}$ ]] || { echo "::error::npm: package debe ser nombre o @$ORG_LC/nombre"; exit 1; }
-            NAME="$PKG" ;;
-          container)
-            [[ "$PKG" =~ ^[a-z0-9][a-z0-9._/-]{0,127}$ && "$PKG" != *..* ]] || { echo "::error::container: nombre de imagen inválido"; exit 1; }
-            NAME="$PKG" ;;
-          *) echo "::error::package-type debe ser maven|npm|container"; exit 1 ;;
-        esac
-        ENC=$(jq -rn --arg n "$NAME" '$n | @uri')
-        INFO=$(github_api "orgs/$ORG/packages/$TYPE/$ENC" 2>&1) || {
-          echo "::error::No existe el package $TYPE '$NAME' en $ORG o el token no tiene acceso (read:packages; con GITHUB_TOKEN, el package debe dar acceso a este repositorio)"; exit 1; }
-        REPO=$(jq -r '.repository.name // empty' <<<"$INFO")
-        # Versiones finales X.Y.Z (container: tags X.Y.Z o vX.Y.Z); la más alta por semver
-        if [[ "$TYPE" == "container" ]]; then
-          github_api --paginate "orgs/$ORG/packages/container/$ENC/versions?per_page=100" --jq '.[].metadata.container.tags[]' > "$RUNNER_TEMP/versions" || true
-        else
-          github_api --paginate "orgs/$ORG/packages/$TYPE/$ENC/versions?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/versions" || true
-        fi
-        V=$(grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' "$RUNNER_TEMP/versions" | awk '{ k = $0; sub(/^v/, "", k); print k "\t" $0 }' \
-          | sort -t "$(printf '\t')" -k1,1V | tail -1 | cut -f2) || V=""
-        [[ -n "$V" ]] || { echo "::error::$NAME no tiene versiones finales X.Y.Z (solo pre-releases o ninguna): $(head -5 "$RUNNER_TEMP/versions" | xargs)"; exit 1; }
-        echo "Última versión final de $NAME: $V (de $(wc -l < "$RUNNER_TEMP/versions" | tr -d ' ') versiones/tags)"
-        { echo "version=$V"; echo "repository=$REPO"; echo "name=$NAME"; echo "org-lc=$ORG_LC"; } >> "$GITHUB_OUTPUT"
-
-    - name: Download
-      id: download
-      shell: bash
-      env:
-        TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        ORG_LC: ${{ steps.resolve.outputs.org-lc }}
-        TYPE: ${{ inputs.package-type }}
-        PKG: ${{ inputs.package }}
-        NAME: ${{ steps.resolve.outputs.name }}
-        V: ${{ steps.resolve.outputs.version }}
-        REPO: ${{ steps.resolve.outputs.repository }}
-      run: |
-        set -euo pipefail
-        OUT="$RUNNER_TEMP/package"; mkdir -p "$OUT"; echo "dir=$OUT" >> "$GITHUB_OUTPUT"
-        CFG="$RUNNER_TEMP/curl.cfg"; umask 077
-        printf 'user = "x:%s"\n' "$TOKEN" > "$CFG"
-        case "$TYPE" in
-          maven)
-            [[ -n "$REPO" ]] || { echo "::error::El package maven no está vinculado a un repositorio (URL maven.pkg.github.com/<org>/<repo>)"; exit 1; }
-            G="${PKG%%:*}"; A="${PKG#*:}"
-            BASE="https://maven.pkg.github.com/$ORG/$REPO/${G//./\/}/$A/$V"
-            curl -fsSL -K "$CFG" -o "$OUT/$A-$V.pom" "$BASE/$A-$V.pom" || { echo "::error::No se pudo descargar $A-$V.pom"; exit 1; }
-            PACKAGING=$(python3 -I -c 'import sys, xml.etree.ElementTree as E
-        r = E.parse(sys.argv[1]).getroot(); ns = {"m": r.tag.split("}")[0].strip("{")} if r.tag.startswith("{") else {}
-        p = r.find("m:packaging", ns) if ns else r.find("packaging"); print((p.text or "jar").strip() if p is not None else "jar")' "$OUT/$A-$V.pom")
-            case "$PACKAGING" in pom) EXT="" ;; war) EXT=war ;; aar) EXT=aar ;; *) EXT=jar ;; esac
-            [[ -z "$EXT" ]] || curl -fsSL -K "$CFG" -o "$OUT/$A-$V.$EXT" "$BASE/$A-$V.$EXT" || { echo "::error::No se pudo descargar $A-$V.$EXT"; exit 1; }
-            curl -fsSL -K "$CFG" -o "$OUT/$A-$V-sources.jar" "$BASE/$A-$V-sources.jar" 2>/dev/null || rm -f "$OUT/$A-$V-sources.jar"
-            ;;
-          npm)
-            NPMRC="$RUNNER_TEMP/.npmrc"
-            # shellcheck disable=SC2016 # ${NODE_AUTH_TOKEN} lo expande npm, no el shell
-            printf '@%s:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' "$ORG_LC" > "$NPMRC"
-            (cd "$OUT" && NODE_AUTH_TOKEN="$TOKEN" npm pack "@$ORG_LC/$NAME@$V" --userconfig "$NPMRC" --ignore-scripts --silent >/dev/null) \
-              || { echo "::error::npm pack @$ORG_LC/$NAME@$V falló"; exit 1; }
-            ;;
-          container)
-            IMG="ghcr.io/$ORG_LC/$NAME:$V"
-            DCFG="$RUNNER_TEMP/docker"; mkdir -p "$DCFG"
-            printf '%s' "$TOKEN" | docker --config "$DCFG" login ghcr.io -u x --password-stdin >/dev/null
-            docker --config "$DCFG" pull --quiet "$IMG" >/dev/null
-            docker image inspect --format '{{index .RepoDigests 0}}' "$IMG" > "$OUT/DIGEST"
-            docker save "$IMG" | gzip -1 > "$OUT/${NAME//\//_}-$V.tar.gz"
-            docker --config "$DCFG" logout ghcr.io >/dev/null || true
-            ;;
-        esac
-        rm -f "$CFG"
-        (cd "$OUT" && sha256sum -- * | grep -v ' SHA256SUMS$' > SHA256SUMS)
-        { echo "### Package \`$NAME\` ($TYPE) · versión \`$V\`"
-          [[ -z "$REPO" ]] || echo "- Repositorio: \`$REPO\`"
-          echo; echo '```'; cat "$OUT/SHA256SUMS"; echo '```'
-          [[ ! -f "$OUT/DIGEST" ]] || echo "- Digest: \`$(cat "$OUT/DIGEST")\`"
-        } >> "$GITHUB_STEP_SUMMARY"
+  using: node24
+  main: dist/index.mjs

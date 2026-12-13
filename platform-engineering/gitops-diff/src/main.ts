@@ -1,0 +1,127 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import * as core from '@actions/core';
+import { exec, getExecOutput } from '@actions/exec';
+import { context } from '@actions/github';
+
+import { fail, run } from '@platform-actions/lib/action';
+import { git, out, requireFullHistory, revParse } from '@platform-actions/lib/git';
+import { client, fileAt, type GitHub } from '@platform-actions/lib/github';
+import { str } from '@platform-actions/lib/inputs';
+import { stickyComment } from '@platform-actions/lib/pulls';
+
+import { affected, commentBody, githubRepo, parseApp, redactSecrets, type App, type Result } from './diff.js';
+
+const MARKER = '<!-- platform:gitops-diff -->';
+const CHART = 'charts/microservice-base';
+
+async function show(rev: string, path: string): Promise<string | null> {
+  const r = await git(['show', `${rev}:${path}`], { allowFail: true });
+  return r.ok ? r.out : null;
+}
+
+async function render(rev: string, app: App, work: string, reader: GitHub): Promise<string> {
+  const appYaml = await show(rev, `envs/${app.env}/${app.service}/app.yaml`);
+  if (appYaml === null) return '';
+  const spec = parseApp(appYaml);
+  const dir = await mkdtemp(join(work, `${app.env}-${app.service}-`));
+
+  const chartRef = (await revParse(spec.chartRevision)) ?? rev;
+  if (chartRef === rev)
+    core.warning(`${app.env}/${app.service}: ${spec.chartRevision} no existe, se usa el chart de ${rev.slice(0, 7)}`);
+  await exec('bash', ['-c', 'git archive "$REF" "$CHART" | tar -x -C "$DIR"'], {
+    env: { ...(process.env as Record<string, string>), REF: chartRef, CHART, DIR: dir },
+    silent: true,
+  });
+
+  const files: string[] = [];
+  const src = githubRepo(spec.sourceRepo);
+  if (!src) core.warning(`${app.env}/${app.service}: sourceRepo no es de GitHub, se omiten sus values`);
+  else
+    for (const name of ['values.yaml', `values-${app.env}.yaml`]) {
+      const text = await fileAt(reader, src.owner, src.repo, `helm/${name}`, spec.sourceRevision);
+      if (text === null) continue;
+      const f = join(dir, `svc-${name}`);
+      await writeFile(f, text);
+      files.push(f);
+    }
+  const gitops = await show(rev, `envs/${app.env}/${app.service}/values.yaml`);
+  if (gitops !== null) {
+    const f = join(dir, 'gitops-values.yaml');
+    await writeFile(f, gitops);
+    files.push(f);
+  }
+
+  const r = await getExecOutput(
+    'helm',
+    ['template', spec.service, join(dir, CHART), '-n', spec.namespace, ...files.flatMap((f) => ['-f', f])],
+    { silent: true, ignoreReturnCode: true },
+  );
+  if (r.exitCode !== 0)
+    throw new Error(`helm template (${rev.slice(0, 7)}): ${r.stderr.trim().split('\n').slice(-3).join(' ')}`);
+  return redactSecrets(r.stdout);
+}
+
+async function diff(a: string, b: string, work: string): Promise<string> {
+  const fa = join(work, 'a.yaml');
+  const fb = join(work, 'b.yaml');
+  await writeFile(fa, a);
+  await writeFile(fb, b);
+  const r = await getExecOutput('git', ['diff', '--no-index', '--no-color', '-U3', fa, fb], {
+    silent: true,
+    ignoreReturnCode: true,
+  });
+  return r.stdout
+    .split('\n')
+    .filter((l) => !/^(diff --git|index |--- |\+\+\+ )/.test(l))
+    .join('\n')
+    .trim();
+}
+
+async function main(): Promise<void> {
+  const pr = context.payload.pull_request;
+  if (!pr) fail('gitops-diff se ejecuta en eventos pull_request');
+  const base = String(pr.base.sha);
+  const head = String(pr.head.sha);
+  const reader = client(str('read-token', { required: true }));
+  const commenter = client(str('github-token', { required: true }));
+  await requireFullHistory();
+
+  const changed = (await out(['diff', '--name-only', `${base}...${head}`])).split('\n').filter(Boolean);
+  const apps = affected(changed);
+  if (changed.some((f) => f.startsWith(`${CHART}/`)))
+    core.notice(
+      'El PR cambia el chart base: las apps lo usan al subir chartRevision en su app.yaml (no se renderiza aquí)',
+    );
+
+  const work = await mkdtemp(join(tmpdir(), 'gitops-diff-'));
+  const results: Result[] = [];
+  try {
+    for (const app of apps) {
+      core.startGroup(`${app.env}/${app.service}`);
+      try {
+        const [a, b] = [await render(base, app, work, reader), await render(head, app, work, reader)];
+        const note = !a ? 'app nueva' : !b ? 'app eliminada' : undefined;
+        results.push({ app, diff: await diff(a, b, work), ...(note ? { note } : {}) });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        core.error(`${app.env}/${app.service}: ${msg}`);
+        results.push({ app, diff: '', note: `❌ no renderiza: ${msg.replace(/\|/g, '\\|').slice(0, 200)}` });
+      } finally {
+        core.endGroup();
+      }
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+
+  const body = commentBody(results);
+  await core.summary.addRaw(commentBody(results, 900_000)).write();
+  await stickyComment(commenter, context.repo.owner, context.repo.repo, pr.number, MARKER, body);
+  core.setOutput('apps', apps.map((a) => `${a.env}/${a.service}`).join(','));
+  if (results.some((r) => r.note?.startsWith('❌'))) fail('Hay apps que no renderizan');
+}
+
+run(main);

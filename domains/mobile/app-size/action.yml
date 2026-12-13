@@ -1,0 +1,70 @@
+name: mobile-app-size
+description: >-
+  Tamaño de los binarios móviles (APK / AAB / IPA) en el resumen del job y presupuesto opcional: falla si un binario
+  supera max-mb o crece más que max-growth-percent respecto de baseline-bytes (p. ej. la versión anterior del mismo binario).
+  Para el IPA reporta también el payload sin comprimir. Sin herramientas externas.
+author: DevSecOps
+
+inputs:
+  files:
+    description: "Binarios a medir, uno por línea o separados por espacio (.apk, .aab, .ipa)."
+    required: true
+  max-mb:
+    description: "Tamaño máximo en MB por binario (0 = sin límite)."
+    required: false
+    default: "0"
+  baseline-bytes:
+    description: "Tamaño de referencia en bytes para comparar el crecimiento (vacío = sin comparación)."
+    required: false
+    default: ""
+  max-growth-percent:
+    description: "Crecimiento máximo permitido respecto de baseline-bytes, en % (0 = sin límite)."
+    required: false
+    default: "0"
+
+outputs:
+  sizes:
+    description: "JSON con el tamaño en bytes de cada binario ({\"app-release.apk\": 12345678, ...})."
+    value: ${{ steps.size.outputs.sizes }}
+
+runs:
+  using: composite
+  steps:
+    - name: App size
+      id: size
+      shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        MAX_MB: ${{ inputs.max-mb }}
+        BASE: ${{ inputs.baseline-bytes }}
+        GROWTH: ${{ inputs.max-growth-percent }}
+      run: |
+        set -euo pipefail
+        [[ "$MAX_MB" =~ ^[0-9]{1,4}$ ]] || { echo "::error::max-mb debe ser entero (0 = sin límite)"; exit 1; }
+        [[ -z "$BASE" || "$BASE" =~ ^[0-9]{1,12}$ ]] || { echo "::error::baseline-bytes debe ser entero"; exit 1; }
+        [[ "$GROWTH" =~ ^[0-9]{1,3}$ ]] || { echo "::error::max-growth-percent debe ser entero"; exit 1; }
+        read -r -a LIST <<<"$(tr '\n' ' ' <<<"$FILES")"
+        (( ${#LIST[@]} > 0 )) || { echo "::error::files vacío"; exit 1; }
+        SIZES='{}'; FAIL=0
+        {
+          echo "### Tamaño de la app"
+          echo "| Binario | Tamaño | Sin comprimir | Δ vs referencia | Estado |"; echo "|---|---|---|---|---|"
+        } >> "$GITHUB_STEP_SUMMARY"
+        mb() { awk -v b="$1" 'BEGIN { printf "%.2f MB", b / 1048576 }'; }
+        for f in "${LIST[@]}"; do
+          [[ -f "$f" && "$f" =~ \.(apk|aab|ipa)$ ]] || { echo "::error::No existe o no es .apk/.aab/.ipa: $f"; exit 1; }
+          BYTES=$(wc -c < "$f" | tr -d ' ')
+          RAW="-"
+          if [[ "$f" == *.ipa ]]; then RAW=$(mb "$(unzip -l "$f" | awk 'END { print $1 }')"); fi
+          DELTA="-"; STATE="✅"
+          if (( MAX_MB > 0 && BYTES > MAX_MB * 1048576 )); then STATE="❌ supera ${MAX_MB} MB"; FAIL=1; fi
+          if [[ -n "$BASE" && "$BASE" -gt 0 ]]; then
+            PCT=$(awk -v n="$BYTES" -v b="$BASE" 'BEGIN { printf "%.1f", (n - b) * 100 / b }')
+            DELTA="${PCT}%"
+            if (( GROWTH > 0 )) && awk -v p="$PCT" -v g="$GROWTH" 'BEGIN { exit !(p > g) }'; then STATE="❌ crece más de ${GROWTH}%"; FAIL=1; fi
+          fi
+          echo "| \`$(basename "$f")\` | $(mb "$BYTES") | $RAW | $DELTA | $STATE |" >> "$GITHUB_STEP_SUMMARY"
+          SIZES=$(jq -c --arg k "$(basename "$f")" --argjson v "$BYTES" '. + {($k): $v}' <<<"$SIZES")
+        done
+        echo "sizes=$SIZES" >> "$GITHUB_OUTPUT"
+        (( FAIL == 0 )) || { echo "::error::Presupuesto de tamaño superado (ver resumen)"; exit 1; }

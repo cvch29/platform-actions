@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-package-download",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Descarga la ÚLTIMA versión final (X.Y.Z, sin -rc/-dev/-SNAPSHOT) de un package de GitHub Packages de la organización: maven (pom + jar/war/aar según packaging, y -sources si existe), npm (tarball de…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

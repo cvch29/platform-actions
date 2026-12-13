@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/release-publish",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Publica el GitHub Release final (pre-release → release \"Latest\") después de verificar el despliegue en producción. Idempotente: si ya está publicado, no hace nada. El tag lo creó antes release-tag…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

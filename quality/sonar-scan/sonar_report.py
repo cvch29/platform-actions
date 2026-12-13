@@ -33,7 +33,6 @@ SEV_ORDER = {"BLOCKER": 0, "CRITICAL": 1, "HIGH": 1, "MAJOR": 2, "MEDIUM": 2, "M
 TYPE_ES = {"BUG": "Bug", "VULNERABILITY": "Vulnerabilidad", "CODE_SMELL": "Code smell",
            "RELIABILITY": "Confiabilidad", "SECURITY": "Seguridad", "MAINTAINABILITY": "Mantenibilidad"}
 METRICS = [
-    # (clave código nuevo, clave global, etiqueta, tipo)
     ("new_violations", "violations", "Issues", "int"),
     ("new_bugs", "bugs", "Bugs", "int"),
     ("new_vulnerabilities", "vulnerabilities", "Vulnerabilidades", "int"),
@@ -188,7 +187,6 @@ def main():
                      "effort": i.get("effort", ""), "url": scope_url("project/issues", open=i.get("key", ""))})
     rows.sort(key=lambda r: SEV_ORDER.get(r["sev"], 9))
 
-    # ---------------- anotaciones en el diff del PR
     if MODE == "pr":
         base = E.get("BASE_DIR", ".").strip("./")
         for r in rows[:MAX_ANNOTATIONS]:
@@ -202,7 +200,6 @@ def main():
     scope_txt = f"PR #{SCOPE.get('pullRequest')}" if MODE == "pr" else f"rama {SCOPE.get('branch')}"
     icon = {"OK": "✅", "ERROR": "❌", "WARN": "⚠️"}.get(status, "➖")
 
-    # ---------------- resumen del job
     s = [f"### SonarQube · Quality Gate {icon} `{status}` ({md(scope_txt)})", "", f"[Abrir en SonarQube]({dashboard})", ""]
     failed = [c for c in qg.get("conditions", []) if c.get("status") == "ERROR"]
     if qg.get("conditions"):
@@ -228,7 +225,6 @@ def main():
     with open(E["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
         f.write("\n".join(s) + "\n")
 
-    # ---------------- reporte HTML
     h = html.escape
     out_dir = E["OUT_DIR"]
     os.makedirs(out_dir, exist_ok=True)

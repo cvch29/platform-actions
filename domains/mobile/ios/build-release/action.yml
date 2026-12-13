@@ -119,7 +119,6 @@ runs:
         EOF
         xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/ipa | tail -10
         IPA=$(ls build/ipa/*.ipa | head -1)
-        # Copia propia por método: un segundo build (ad hoc) reescribe build/App.xcarchive
         DSYMS="build/dsyms-$METHOD"
         rm -rf "$DSYMS"; mkdir -p "$DSYMS"
         if compgen -G "build/App.xcarchive/dSYMs/*.dSYM" >/dev/null; then cp -R build/App.xcarchive/dSYMs/*.dSYM "$DSYMS/"

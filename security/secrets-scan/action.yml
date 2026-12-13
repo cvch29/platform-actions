@@ -29,7 +29,7 @@ runs:
       shell: bash
       env:
         VERSION: "8.30.1"
-        SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" # gitleaks_8.30.1_linux_x64.tar.gz
+        SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
       run: |
         set -euo pipefail
         [[ "$RUNNER_OS" == "Linux" && "$RUNNER_ARCH" == "X64" ]] || { echo "::error::secrets-scan requiere runner Linux x64"; exit 1; }

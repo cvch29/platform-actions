@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/tbd-cherry-pick",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TBD: lleva un fix ya fusionado en main a la rama de estabilización release/X.Y.Z abriendo un PR hotfix/<X.Y.Z>-pr-<N> -> release/X.Y.Z (el PR pasa por pr.yml y su merge genera el rc.N+1). El…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

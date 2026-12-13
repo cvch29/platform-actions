@@ -1,0 +1,51 @@
+name: dynatrace-deployment
+description: >-
+  Registra el despliegue en Dynatrace (evento CUSTOM_DEPLOYMENT de la Events API v2 sobre las entidades del servicio,
+  con versión, ambiente, commit y enlace al pipeline) para correlacionarlo con los problemas que detecte Davis. Con
+  verify-minutes > 0 espera ese tiempo y revisa los problemas abiertos desde el despliegue.
+author: DevSecOps
+
+inputs:
+  url:
+    description: "URL https del entorno de Dynatrace (https://<env>.live.dynatrace.com), variable DYNATRACE_URL."
+    required: true
+  api-token:
+    description: "Token de API (secret DYNATRACE_API_TOKEN) con scopes events.ingest y, si verify-minutes > 0, problems.read."
+    required: true
+  service-name:
+    description: "Nombre del servicio desplegado."
+    required: true
+  environment:
+    description: "Ambiente desplegado."
+    required: true
+  version:
+    description: "Versión desplegada."
+    required: true
+  entity-selector:
+    description: >-
+      Selector de entidades de Dynatrace; admite {{service}} y {{environment}} (variable DYNATRACE_ENTITY_SELECTOR si las
+      etiquetas del tenant son otras).
+    required: false
+    default: 'type(SERVICE),tag("app:{{service}}"),tag("environment:{{environment}}")'
+  verify-minutes:
+    description: "Minutos de observación tras el despliegue antes de revisar problemas (0-60). 0 = solo registra el evento."
+    required: false
+    default: "0"
+  severities:
+    description: "Severidades que cuentan (AVAILABILITY, ERROR, PERFORMANCE, RESOURCE_CONTENTION, CUSTOM_ALERT), separadas por coma. Vacío = todas."
+    required: false
+    default: "AVAILABILITY,ERROR"
+  fail-on-problems:
+    description: "true = falla si hay problemas nuevos (para disparar el rollback); false = solo avisa (true | false)."
+    required: false
+    default: "false"
+
+outputs:
+  correlation-id:
+    description: "correlationId del evento en Dynatrace."
+  problems:
+    description: "Problemas nuevos encontrados (solo con verify-minutes > 0)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

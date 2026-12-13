@@ -43,7 +43,7 @@ runs:
         java-version: ${{ inputs.java-version }}
 
     - name: Android SDK
-      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      uses: cvch29/platform-actions/domains/mobile/android/sdk-setup@main
 
     - name: Gradle command
       id: gradle-cmd

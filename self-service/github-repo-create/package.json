@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/github-repo-create",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su tribu/squad: custom properties tribu, squad, family, stack, branching; topics para Port;…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

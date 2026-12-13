@@ -1,0 +1,84 @@
+name: db-migration
+description: >-
+  Migraciones de base de datos versionadas con Flyway o Liquibase (imágenes oficiales fijadas por digest):
+  validate / info para el PR y migrate antes del despliegue (el esquema debe ser compatible hacia atrás con la versión
+  que sigue corriendo durante el canary). Credenciales solo por variables de entorno del contenedor.
+author: DevSecOps
+
+inputs:
+  tool:
+    description: "flyway | liquibase."
+    required: false
+    default: "flyway"
+  command:
+    description: "validate | info | migrate (en Liquibase: validate | status | update)."
+    required: true
+  path:
+    description: "Flyway: directorio de scripts (db/migration). Liquibase: changelog raíz (db/changelog/db.changelog-master.yaml)."
+    required: false
+    default: "db/migration"
+  jdbc-url:
+    description: "URL JDBC de la base (jdbc:postgresql://…, jdbc:sqlserver://…)."
+    required: true
+  username:
+    description: "Usuario de migraciones."
+    required: true
+  password:
+    description: "Password del usuario (secret)."
+    required: true
+  image:
+    description: "Imagen a usar (por digest). Vacío = la oficial fijada en la action."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        CMD: ${{ inputs.command }}
+        DBPATH: ${{ inputs.path }}
+        URL: ${{ inputs.jdbc-url }}
+        IMAGE: ${{ inputs.image }}
+      run: |
+        [[ "$TOOL" =~ ^(flyway|liquibase)$ ]] || { echo "::error::tool debe ser flyway|liquibase"; exit 1; }
+        if [[ "$TOOL" == flyway ]]; then
+          [[ "$CMD" =~ ^(validate|info|migrate)$ ]] || { echo "::error::command (flyway) debe ser validate|info|migrate"; exit 1; }
+          [[ -d "$DBPATH" ]] || { echo "::error::No existe el directorio $DBPATH"; exit 1; }
+        else
+          [[ "$CMD" =~ ^(validate|status|update)$ ]] || { echo "::error::command (liquibase) debe ser validate|status|update"; exit 1; }
+          [[ -f "$DBPATH" ]] || { echo "::error::No existe el changelog $DBPATH"; exit 1; }
+        fi
+        [[ "$DBPATH" =~ ^[A-Za-z0-9_./-]+$ && "$DBPATH" != /* && "$DBPATH" != *..* ]] || { echo "::error::path inválido"; exit 1; }
+        [[ "$URL" =~ ^jdbc:[a-z0-9]+: ]] || { echo "::error::jdbc-url debe empezar con jdbc:<driver>:"; exit 1; }
+        [[ -z "$IMAGE" || "$IMAGE" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9/._-]+(:[A-Za-z0-9._-]+)?@sha256:[a-f0-9]{64}$ ]] || { echo "::error::image debe ir por digest"; exit 1; }
+
+    - name: Migrate
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        CMD: ${{ inputs.command }}
+        DBPATH: ${{ inputs.path }}
+        IMAGE: ${{ inputs.image }}
+        DB_URL: ${{ inputs.jdbc-url }}
+        DB_USER: ${{ inputs.username }}
+        DB_PASSWORD: ${{ inputs.password }}
+      run: |
+        set -euo pipefail
+        if [[ "$TOOL" == flyway ]]; then
+          IMG=${IMAGE:-flyway/flyway:13.13.0@sha256:53b3979ee3928ffab3019aadac89704dc939d54489e02dc3a600d86a4afb110c}
+          export FLYWAY_URL="$DB_URL" FLYWAY_USER="$DB_USER" FLYWAY_PASSWORD="$DB_PASSWORD" FLYWAY_LOCATIONS=filesystem:/flyway/sql
+          docker run --rm --network host -e FLYWAY_URL -e FLYWAY_USER -e FLYWAY_PASSWORD -e FLYWAY_LOCATIONS \
+            -v "$GITHUB_WORKSPACE/$DBPATH:/flyway/sql:ro" "$IMG" -validateMigrationNaming=true "$CMD" | tee "$RUNNER_TEMP/db.txt"
+        else
+          IMG=${IMAGE:-liquibase/liquibase:5.0.5@sha256:215960c6d9530618ebd13d89fdd350df624b99c6f553d91a8ca4656baea2df1f}
+          export LIQUIBASE_COMMAND_URL="$DB_URL" LIQUIBASE_COMMAND_USERNAME="$DB_USER" LIQUIBASE_COMMAND_PASSWORD="$DB_PASSWORD"
+          export LIQUIBASE_COMMAND_CHANGELOG_FILE="$DBPATH" LIQUIBASE_SEARCH_PATH=/liquibase/changelog
+          docker run --rm --network host -e LIQUIBASE_COMMAND_URL -e LIQUIBASE_COMMAND_USERNAME -e LIQUIBASE_COMMAND_PASSWORD \
+            -e LIQUIBASE_COMMAND_CHANGELOG_FILE -e LIQUIBASE_SEARCH_PATH \
+            -v "$GITHUB_WORKSPACE:/liquibase/changelog:ro" "$IMG" "$CMD" | tee "$RUNNER_TEMP/db.txt"
+        fi
+        { echo "### Migraciones ($TOOL $CMD)"; echo '```'; tail -c 30000 "$RUNNER_TEMP/db.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        rm -f "$RUNNER_TEMP/db.txt"

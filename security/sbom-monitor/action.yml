@@ -1,0 +1,91 @@
+name: sbom-monitor
+description: >-
+  Vuelve a analizar imágenes ya desplegadas con la SBOM atestada en el build (Cosign + SPDX): detecta CVE publicados
+  después del despliegue sin reconstruir nada. Requiere login previo al registry. Una imagen que no se puede analizar
+  se informa como tal, nunca como limpia.
+author: DevSecOps
+
+inputs:
+  images:
+    description: "Imágenes (registry/nombre:tag o @sha256), una por línea."
+    required: true
+  severity:
+    description: "Severidades a reportar. Valores permitidos: CRITICAL | CRITICAL,HIGH."
+    required: false
+    default: "CRITICAL,HIGH"
+  certificate-identity-regexp:
+    description: "Identidad del firmante. Vacío = workflows de <owner>/platform-workflows en main o en un tag vX.Y.Z."
+    required: false
+    default: ""
+
+outputs:
+  vulnerable:
+    description: "Imágenes con vulnerabilidades que tienen corrección."
+    value: ${{ steps.scan.outputs.vulnerable }}
+  failed:
+    description: "Imágenes que no se pudieron analizar."
+    value: ${{ steps.scan.outputs.failed }}
+  facts:
+    description: "Resumen en líneas 'Nombre: valor' (para notify-teams)."
+    value: ${{ steps.scan.outputs.facts }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+        SEVERITY: ${{ inputs.severity }}
+      run: |
+        set -euo pipefail
+        [[ "$SEVERITY" =~ ^(CRITICAL|CRITICAL,HIGH)$ ]] || { echo "::error::severity inválido"; exit 1; }
+        N=0
+        while read -r i; do
+          [[ -n "$i" ]] || continue
+          [[ "$i" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9/._-]+(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$ ]] || { echo "::error::imagen inválida: $i"; exit 1; }
+          N=$((N+1))
+        done <<< "$IMAGES"
+        (( N > 0 )) || { echo "::error::images vacío"; exit 1; }
+
+    - name: Install Cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+    - name: Install Trivy
+      uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+        SEVERITY: ${{ inputs.severity }}
+        IDENTITY: ${{ inputs.certificate-identity-regexp }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$IDENTITY" ]]; then
+          OWNER=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | sed 's/[.]/\\./g')
+          IDENTITY="^https://github\.com/${OWNER}/platform-workflows/\.github/workflows/[^@]+@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$"
+        fi
+        DIR=$(mktemp -d); VULN=0; FAILED=0; FACTS=""
+        { echo "### CVE en imágenes desplegadas ($SEVERITY, con corrección)"; echo; echo "| Imagen | Críticas | Altas |"; echo "|---|---|---|"; } >> "$GITHUB_STEP_SUMMARY"
+        while read -r IMG; do
+          [[ -n "$IMG" ]] || continue
+          NAME=${IMG#*/}
+          if ! cosign verify-attestation --type spdxjson --certificate-identity-regexp "$IDENTITY" \
+                 --certificate-oidc-issuer https://token.actions.githubusercontent.com "$IMG" 2> "$DIR/err" | sed -n 1p \
+               | jq -e '.payload | @base64d | fromjson | .predicate' > "$DIR/sbom.json" \
+             || ! trivy sbom --quiet --scanners vuln --severity "$SEVERITY" --ignore-unfixed --format json --output "$DIR/out.json" "$DIR/sbom.json"; then
+            FAILED=$((FAILED+1)); FACTS+="$NAME: no se pudo analizar"$'\n'
+            echo "::warning::$IMG: no se pudo analizar ($(tail -n 1 "$DIR/err" | cut -c1-200))"
+            echo "| $NAME | sin analizar | sin analizar |" >> "$GITHUB_STEP_SUMMARY"
+            continue
+          fi
+          C=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique | length' "$DIR/out.json")
+          H=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH") | .VulnerabilityID] | unique | length' "$DIR/out.json")
+          echo "| $NAME | $C | $H |" >> "$GITHUB_STEP_SUMMARY"
+          if (( C + H > 0 )); then VULN=$((VULN+1)); FACTS+="$NAME: $C críticas, $H altas"$'\n'; fi
+        done <<< "$IMAGES"
+        rm -rf "$DIR"
+        EOF_ID="EOF_$(openssl rand -hex 8)"
+        { echo "vulnerable=$VULN"; echo "failed=$FAILED"; echo "facts<<$EOF_ID"; printf '%s' "$FACTS"; echo "$EOF_ID"; } >> "$GITHUB_OUTPUT"

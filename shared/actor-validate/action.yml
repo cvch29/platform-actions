@@ -39,85 +39,9 @@ inputs:
 outputs:
   requester:
     description: "Identidad registrada para auditoría."
-    value: ${{ steps.check.outputs.requester }}
   mode:
     description: "Cómo se autorizó: system | bot | repo | squad | admin | maintainer."
-    value: ${{ steps.check.outputs.mode }}
 
 runs:
-  using: composite
-  steps:
-    - name: Validate inputs
-      shell: bash
-      env:
-        ACTOR: ${{ inputs.actor }}
-        EVENT: ${{ inputs.event }}
-        REQ_SQUAD: ${{ inputs.require-squad }}
-        ALLOW_BOTS: ${{ inputs.allow-bots }}
-        TRUSTED: ${{ inputs.trusted-bots }}
-        ADMIN: ${{ inputs.admin-team }}
-      run: |
-        set -euo pipefail
-        [[ "$ACTOR" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$ ]] || { echo "::error::actor inválido"; exit 1; }
-        [[ "$EVENT" =~ ^[a-z_]{1,40}$ ]] || { echo "::error::event inválido"; exit 1; }
-        [[ "$REQ_SQUAD" =~ ^(true|false)$ && "$ALLOW_BOTS" =~ ^(true|false)$ ]] || { echo "::error::require-squad y allow-bots deben ser true|false"; exit 1; }
-        [[ -z "$TRUSTED" || "$TRUSTED" =~ ^[A-Za-z0-9-]+(\[bot\])?(,[A-Za-z0-9-]+(\[bot\])?)*$ ]] || { echo "::error::trusted-bots inválido"; exit 1; }
-        [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::admin-team inválido"; exit 1; }
-
-    - name: Validate actor
-      id: check
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token }}
-        APP_TOKEN: ${{ inputs.app-token }}
-        ACTOR: ${{ inputs.actor }}
-        EVENT: ${{ inputs.event }}
-        REQ_SQUAD: ${{ inputs.require-squad }}
-        ALLOW_BOTS: ${{ inputs.allow-bots }}
-        TRUSTED: ${{ inputs.trusted-bots }}
-        ADMIN: ${{ inputs.admin-team }}
-        REPO: ${{ github.repository }}
-        ORG: ${{ github.repository_owner }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        ok() { echo "mode=$1" >> "$GITHUB_OUTPUT"; echo "requester=$2" >> "$GITHUB_OUTPUT"
-               echo "Ejecutor autorizado ($1): $2" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
-        # 1) Ejecución programada: la dispara GitHub, no una persona
-        [[ "$EVENT" != "schedule" ]] || ok system "schedule"
-        # 2) Bots: solo los de confianza y solo donde la etapa lo permite
-        if [[ "$ACTOR" == *"[bot]" ]]; then
-          [[ "$ALLOW_BOTS" == "true" ]] || { echo "::error::$ACTOR: los bots no pueden ejecutar esta etapa"; exit 1; }
-          [[ ",${TRUSTED// /}," == *",$ACTOR,"* ]] || { echo "::error::$ACTOR no está en la lista de bots de confianza (PIPELINE_TRUSTED_BOTS)"; exit 1; }
-          ok bot "$ACTOR"
-        fi
-        # 3) Persona: permiso efectivo en el repo (solo vale con exit 0)
-        PERM=$(github_api "repos/$REPO/collaborators/$ACTOR/permission" --jq '.permission' 2>/dev/null) || PERM=""
-        [[ "$PERM" =~ ^(admin|maintain|write)$ ]] || { echo "::error::$ACTOR no tiene permiso de escritura en $REPO (permiso: ${PERM:-ninguno})"; exit 1; }
-        [[ "$REQ_SQUAD" == "true" ]] || ok repo "$ACTOR"
-        # 4) Ejecución manual / prod / rollback: squad dueño o plataforma
-        if [[ -z "$APP_TOKEN" ]]; then
-          echo "::warning::Sin token de la App (cuenta personal, o la instalación no tiene Members/Custom properties read): no se puede comprobar el squad; se exige maintain/admin"
-          [[ "$PERM" =~ ^(admin|maintain)$ ]] || { echo "::error::$ACTOR necesita maintain/admin en $REPO para ejecutar esta etapa (tiene $PERM)"; exit 1; }
-          ok maintainer "$ACTOR"
-        fi
-        member() { local r; r=$(GH_TOKEN="$APP_TOKEN" github_api "orgs/$ORG/teams/$1/memberships/$ACTOR" --jq 'select(.state == "active") | .role' 2>/dev/null) || return 1
-                   [[ "$r" =~ ^(member|maintainer)$ ]]; }
-        if member "$ADMIN"; then ok admin "$ACTOR"; fi
-        PROPS=$(GH_TOKEN="$APP_TOKEN" github_api "repos/$REPO/properties/values" 2>/dev/null) || PROPS='[]'
-        TRIBU=$(jq -r '.[] | select(.property_name == "tribu") | .value // empty' <<<"$PROPS" 2>/dev/null || true)
-        SQUAD=$(jq -r '.[] | select(.property_name == "squad") | .value // empty' <<<"$PROPS" 2>/dev/null || true)
-        if [[ -z "$TRIBU" || -z "$SQUAD" ]]; then
-          TOPICS=$(github_api "repos/$REPO/topics" --jq '.names[]' 2>/dev/null) || TOPICS=""
-          TRIBU=$(grep -m1 '^tribu-' <<<"$TOPICS" | sed 's/^tribu-//' || true)
-          SQUAD=$(grep -m1 '^squad-' <<<"$TOPICS" | sed 's/^squad-//' || true)
-        fi
-        NAME='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
-        if [[ "$TRIBU" =~ $NAME && "$SQUAD" =~ $NAME ]]; then
-          TEAM="squad-$TRIBU-$SQUAD"
-          if member "$TEAM"; then ok squad "$ACTOR ($TEAM)"; fi
-          echo "::error::$ACTOR no pertenece al squad dueño ($TEAM) ni a $ADMIN: no puede ejecutar esta etapa manualmente"; exit 1
-        fi
-        echo "::warning::$REPO no declara tribu/squad (custom properties o topics): se exige maintain/admin"
-        [[ "$PERM" =~ ^(admin|maintain)$ ]] || { echo "::error::Sin squad dueño declarado, $ACTOR necesita maintain/admin (tiene $PERM)"; exit 1; }
-        ok maintainer "$ACTOR"
+  using: node24
+  main: dist/index.mjs

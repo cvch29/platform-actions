@@ -55,7 +55,6 @@ runs:
       run: |
         set -euo pipefail
         go test -race -covermode=atomic -coverprofile=coverage.out ./...
-        # Los entrypoints (cmd/*) solo cablean dependencias: se excluyen del umbral (igual que en Sonar)
         grep -v '/cmd/' coverage.out > coverage.gate.out
         TOTAL=$(go tool cover -func=coverage.gate.out | awk '/^total:/ {gsub("%","",$3); print $3}')
         echo "Cobertura: ${TOTAL}% (mínimo ${MIN}%)" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -15,6 +15,10 @@ inputs:
     description: "Severidades que bloquean. Valores permitidos: CRITICAL | CRITICAL,HIGH | CRITICAL,HIGH,MEDIUM."
     required: false
     default: "CRITICAL,HIGH"
+  sarif-category:
+    description: "Categoría en Code scanning (distinta por imagen si un workflow revisa varias)."
+    required: false
+    default: "trivy-iac"
 
 runs:
   using: composite
@@ -62,7 +66,7 @@ runs:
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: trivy-iac.sarif
-        category: trivy-iac
+        category: ${{ inputs.sarif-category }}
 
     - name: IaC gate
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

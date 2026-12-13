@@ -1,0 +1,46 @@
+name: js-actions-publish
+description: >-
+  Publica la versión actualizada de las actions JavaScript: commitea en la rama, por la API y firmado por la GitHub App,
+  los archivos de dist/ que recompiló js-actions-build (fast-forward desde base-sha; si la rama avanzó no hace nada y
+  lo resuelve la ejecución siguiente) y crea el tag vX.Y.Z del repositorio con su GitHub Release (Latest). La versión sale
+  de los commits convencionales desde el último tag (feat = minor, ! o BREAKING CHANGE = major, resto = patch).
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de la GitHub App con contents write (y bypass del ruleset de la rama y de los tags v*)."
+    required: true
+  branch:
+    description: "Rama donde se commitea dist/ (la del push)."
+    required: false
+    default: "main"
+  base-sha:
+    description: "Commit sobre el que se compiló (github.sha): el commit de dist/ es su hijo."
+    required: true
+  files:
+    description: "Archivos de dist/ cambiados, uno por línea (output changed de js-actions-build)."
+    required: false
+    default: ""
+  working-directory:
+    description: "Raíz del repositorio en el runner, desde donde se leen los archivos."
+    required: false
+    default: "."
+  release:
+    description: "changed = Release solo si cambió dist/ · always = siempre · never = solo commitea dist/."
+    required: false
+    default: "changed"
+  initial-version:
+    description: "Versión X.Y.Z del primer Release si el repositorio no tiene tags vX.Y.Z (version del package.json raíz)."
+    required: true
+
+outputs:
+  commit:
+    description: "SHA del commit con dist/ (vacío si no hubo cambios)."
+  version:
+    description: "Versión publicada X.Y.Z (vacío si no hubo Release)."
+  release-url:
+    description: "URL del Release publicado."
+
+runs:
+  using: node24
+  main: dist/index.mjs

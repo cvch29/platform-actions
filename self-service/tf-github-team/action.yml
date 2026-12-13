@@ -48,7 +48,7 @@ inputs:
 outputs:
   team-slug:
     description: "Slug del equipo."
-    value: ${{ steps.vars.outputs.slug }}
+    value: ${{ steps.slug.outputs.slug }}
   has-changes:
     description: "true si el plan tenía cambios."
     value: ${{ steps.tf.outputs.has-changes }}
@@ -96,52 +96,14 @@ runs:
 
     - name: Variables
       id: vars
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        TRIBU: ${{ inputs.tribu }}
-        SQUAD: ${{ inputs.squad }}
-        SLUG: ${{ steps.slug.outputs.slug }}
-        DESCRIPTION: ${{ inputs.description }}
-        MAINTAINERS: ${{ inputs.maintainers }}
-        HAS_STATE: ${{ steps.state.outputs.has-state }}
-        STATE: ${{ steps.state.outputs.outputs-json }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        if [[ -n "$SQUAD" ]]; then
-          github_api "orgs/$ORG/teams/tribu-$TRIBU" --silent 2>/dev/null || { echo "::error::No existe la tribu tribu-$TRIBU: créala primero"; exit 1; }
-        fi
-        MEMBERS='{}'; IMPORT=false; IMPORT_MEMBERS='[]'
-        if [[ "$HAS_STATE" == "true" ]]; then
-          MEMBERS=$(jq -c '.members // {}' <<<"$STATE")
-        elif github_api "orgs/$ORG/teams/$SLUG" --silent 2>/dev/null; then
-          IMPORT=true
-          echo "::notice::$SLUG existe pero no está en el state: se adopta con sus miembros actuales"
-          for r in member maintainer; do
-            M=$(github_api --paginate "orgs/$ORG/teams/$SLUG/members?role=$r&per_page=100" --jq '.[].login' \
-              | jq -R -s -c --arg r "$r" 'split("\n") | map(select(. != "") | {(.): $r}) | add // {}')
-            MEMBERS=$(jq -c --argjson m "$M" '. + $m' <<<"$MEMBERS")
-          done
-          IMPORT_MEMBERS=$(jq -c 'keys' <<<"$MEMBERS")
-        fi
-        for u in $(tr ', ' '\n\n' <<<"$MAINTAINERS" | sed '/^$/d' | sort -u); do
-          github_api "orgs/$ORG/members/$u" --silent 2>/dev/null || { echo "::error::$u no es miembro de $ORG (el alta en la organización la hace el IdP)"; exit 1; }
-          MEMBERS=$(jq -c --arg u "$u" '. + {($u): "maintainer"}' <<<"$MEMBERS")
-        done
-        jq -n --arg org "$ORG" --arg tribu "$TRIBU" --arg squad "$SQUAD" --arg description "$DESCRIPTION" \
-          --argjson members "$MEMBERS" --argjson import "$IMPORT" --argjson im "$IMPORT_MEMBERS" \
-          '{organization: $org, tribu: $tribu, squad: $squad, description: $description, members: $members,
-            import_existing: $import, import_members: $im}' > "$RUNNER_TEMP/tf-team.tfvars.json"
-        echo "file=$RUNNER_TEMP/tf-team.tfvars.json" >> "$GITHUB_OUTPUT"
-        echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
-        {
-          echo "### Equipo \`$SLUG\` · Terraform"
-          echo "- En state: $HAS_STATE · adopción (import): $IMPORT"
-          echo "| Usuario | Rol |"; echo "|---|---|"
-          jq -r 'to_entries[] | "| `\(.key)` | \(.value) |"' <<<"$MEMBERS"
-        } >> "$GITHUB_STEP_SUMMARY"
+      uses: cvch29/platform-actions/self-service/tf-github-vars@main
+      with:
+        token: ${{ inputs.token }}
+        resource: team
+        params: ${{ toJSON(inputs) }}
+        has-state: ${{ steps.state.outputs.has-state }}
+        state-json: ${{ steps.state.outputs.outputs-json }}
+        team-slug-computed: ${{ steps.slug.outputs.slug }}
 
     - name: Terraform plan/apply
       id: tf

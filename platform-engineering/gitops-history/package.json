@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/gitops-history",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Resuelve la versión destino de un rollback a partir del historial Git del repo GitOps (envs/<ambiente>/<servicio>/values.yaml). Solo permite volver a versiones que YA estuvieron desplegadas en ese…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*",
+    "yaml": "catalog:"
+  }
+}

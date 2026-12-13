@@ -30,64 +30,11 @@ inputs:
 outputs:
   current-tag:
     description: "Tag desplegado actualmente."
-    value: ${{ steps.resolve.outputs.current-tag }}
   target-tag:
     description: "Tag al que se hará rollback."
-    value: ${{ steps.resolve.outputs.target-tag }}
   source-revision:
     description: "sourceRevision (helm/values del servicio) que acompañaba a target-tag."
-    value: ${{ steps.resolve.outputs.source-revision }}
 
 runs:
-  using: composite
-  steps:
-    - name: Resolve version
-      id: resolve
-      shell: bash
-      working-directory: ${{ inputs.gitops-path }}
-      env:
-        ENVIRONMENT: ${{ inputs.environment }}
-        SVC: ${{ inputs.service-name }}
-        TARGET: ${{ inputs.target-version }}
-        GH_TOKEN: ${{ inputs.github-token }}
-        REPO: ${{ github.repository }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
-        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
-        [[ -z "$TARGET" || "$TARGET" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::target-version inválido"; exit 1; }
-        VALUES="envs/$ENVIRONMENT/$SVC/values.yaml"; APP="envs/$ENVIRONMENT/$SVC/app.yaml"
-        [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
-        CURRENT=$(yq -r '.image.tag' "$VALUES")
-        FOUND=""; SRC=""; SKIPPED=""
-        # prod: solo versiones con Release publicado (el tag final lo crea el sign-off de QA y se publica tras verificar prod)
-        published() {
-          [[ "$ENVIRONMENT" == "prod" && -n "$GH_TOKEN" ]] || return 0
-          [[ "$(github_api release view "$1" --repo "$REPO" --jq '.prerelease or .draft' 2>/dev/null)" == "false" ]]
-        }
-        # Recorre el historial del archivo del ambiente (más reciente primero)
-        while read -r C; do
-          T=$(git show "$C:$VALUES" 2>/dev/null | yq -r '.image.tag' 2>/dev/null || true)
-          [[ -z "$T" || "$T" == "null" || "$T" == "$CURRENT" ]] && continue
-          # Por defecto solo hacia atrás (SemVer menor): tras un rollback no se "vuelve" a la versión que falló
-          LOWER=$(printf '%s\n%s\n' "$T" "$CURRENT" | sort -V | head -1)
-          if [[ ( -z "$TARGET" && "$LOWER" == "$T" ) || "$T" == "$TARGET" ]]; then
-            if ! published "$T"; then
-              [[ -n "$TARGET" ]] && { echo "::error::$TARGET no tiene un Release publicado: su despliegue a prod nunca se verificó"; exit 1; }
-              SKIPPED+="$T "; continue
-            fi
-            FOUND="$T"
-            SRC=$(git show "$C:$APP" 2>/dev/null | yq -r '.sourceRevision' 2>/dev/null || true)
-            break
-          fi
-        done < <(git log --format=%H -- "$VALUES")
-        if [[ -z "$FOUND" ]]; then
-          if [[ -n "$TARGET" ]]; then echo "::error::$TARGET nunca estuvo desplegada en $ENVIRONMENT (o es la actual): rollback no permitido"
-          else echo "::error::No hay una versión anterior desplegada en $ENVIRONMENT"; fi
-          exit 1
-        fi
-        [[ -z "$SKIPPED" ]] || echo "::notice::Descartadas (Release sin publicar): $SKIPPED"
-        [[ -n "$SRC" && "$SRC" != "null" ]] || SRC="$FOUND"
-        { echo "current-tag=$CURRENT"; echo "target-tag=$FOUND"; echo "source-revision=$SRC"; } >> "$GITHUB_OUTPUT"
-        echo "### Rollback $SVC@$ENVIRONMENT: \`$CURRENT\` → \`$FOUND\` (sourceRevision $SRC)" >> "$GITHUB_STEP_SUMMARY"
+  using: node24
+  main: dist/index.mjs

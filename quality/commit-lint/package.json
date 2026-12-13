@@ -1,0 +1,23 @@
+{
+  "name": "@platform-actions/commit-lint",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Commits del PR: Conventional Commits (commitlint empaquetado), sin merge commits y firmas verificadas.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/github": "catalog:",
+    "@commitlint/config-conventional": "catalog:",
+    "@commitlint/lint": "catalog:",
+    "@commitlint/types": "catalog:",
+    "@platform-actions/lib": "workspace:*",
+    "conventional-changelog-conventionalcommits": "catalog:",
+    "yaml": "catalog:"
+  }
+}

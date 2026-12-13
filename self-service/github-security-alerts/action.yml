@@ -1,0 +1,35 @@
+name: github-security-alerts
+description: >-
+  Alertas abiertas de Code scanning, Dependabot y Secret scanning de la organización por squad dueño, con SLA por
+  severidad: resumen del job, CSV con el detalle y datos para Teams. Si una fuente no se puede leer, lo indica.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con security-events, vulnerability-alerts y secret-scanning-alerts read, y custom properties read."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  sla:
+    description: "Días por severidad (critical=7,high=30,medium=90,low=180)."
+    required: false
+    default: ""
+  csv-path:
+    description: "Archivo CSV a generar en el workspace."
+    required: false
+    default: "security-alerts.csv"
+
+outputs:
+  open:
+    description: "Alertas abiertas."
+  overdue:
+    description: "Alertas fuera de SLA."
+  partial:
+    description: "true si alguna fuente no se pudo leer."
+  facts:
+    description: "Resumen en líneas 'Nombre: valor' (para notify-teams)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

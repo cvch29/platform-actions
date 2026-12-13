@@ -1,0 +1,58 @@
+name: image-verify
+description: >-
+  Verifica antes de promover o desplegar que la imagen esté firmada con Cosign keyless por un workflow de la
+  plataforma y que tenga la SBOM atestada (SPDX). Es el mismo control que aplica Kyverno al admitir el pod, pero
+  adelantado al pipeline. Requiere login previo al registry (azure-login).
+author: DevSecOps
+
+inputs:
+  image-ref:
+    description: "Imagen por digest (registry/nombre@sha256:...)."
+    required: true
+  certificate-identity-regexp:
+    description: >-
+      Regexp de la identidad del firmante (job_workflow_ref). Vacío = workflows de <owner>/platform-workflows en main o
+      en un tag vX.Y.Z.
+    required: false
+    default: ""
+  require-sbom:
+    description: "true = exige también la attestation SPDX (true | false)."
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        REF: ${{ inputs.image-ref }}
+        SBOM: ${{ inputs.require-sbom }}
+      run: |
+        [[ "$REF" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9/._-]+@sha256:[a-f0-9]{64}$ ]] || { echo "::error::image-ref debe ser una imagen por digest"; exit 1; }
+        [[ "$SBOM" =~ ^(true|false)$ ]] || { echo "::error::require-sbom debe ser true|false"; exit 1; }
+
+    - name: Install Cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+    - name: Verify
+      shell: bash
+      env:
+        REF: ${{ inputs.image-ref }}
+        IDENTITY: ${{ inputs.certificate-identity-regexp }}
+        SBOM: ${{ inputs.require-sbom }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$IDENTITY" ]]; then
+          OWNER=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | sed 's/[.]/\\./g')
+          IDENTITY="^https://github\.com/${OWNER}/platform-workflows/\.github/workflows/[^@]+@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$"
+        fi
+        ISSUER=https://token.actions.githubusercontent.com
+        cosign verify --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$REF" > /dev/null \
+          || { echo "::error::$REF no tiene una firma válida de la plataforma"; exit 1; }
+        if [[ "$SBOM" == true ]]; then
+          cosign verify-attestation --type spdxjson --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$REF" > /dev/null \
+            || { echo "::error::$REF no tiene la SBOM atestada"; exit 1; }
+        fi
+        WHAT="firma"; [[ "$SBOM" == true ]] && WHAT="firma + SBOM"
+        echo "Imagen verificada ($WHAT): $REF" >> "$GITHUB_STEP_SUMMARY"

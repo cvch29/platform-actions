@@ -32,79 +32,13 @@ inputs:
 outputs:
   tribu:
     description: "Tribu."
-    value: ${{ steps.resolve.outputs.tribu }}
   squad:
     description: "Squad (vacío si solo tribu)."
-    value: ${{ steps.resolve.outputs.squad }}
   tribu-team:
     description: "Slug del equipo de la tribu."
-    value: ${{ steps.resolve.outputs.tribu-team }}
   squad-team:
     description: "Slug del equipo del squad (vacío si solo tribu)."
-    value: ${{ steps.resolve.outputs.squad-team }}
 
 runs:
-  using: composite
-  steps:
-    - name: Validate inputs
-      shell: bash
-      env:
-        ORG: ${{ inputs.organization }}
-        TRIBU: ${{ inputs.tribu }}
-        SQUAD: ${{ inputs.squad }}
-        REPO: ${{ inputs.repository }}
-        REQUIRE: ${{ inputs.require-teams }}
-      run: |
-        set -euo pipefail
-        NAME='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
-        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
-        [[ "$REQUIRE" =~ ^(true|false)$ ]] || { echo "::error::require-teams debe ser true|false"; exit 1; }
-        if [[ -n "$REPO" ]]; then
-          [[ "$REPO" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "::error::repository inválido"; exit 1; }
-          [[ -z "$TRIBU$SQUAD" ]] || { echo "::error::Usar repository o tribu/squad, no ambos"; exit 1; }
-        else
-          [[ "$TRIBU" =~ $NAME ]] || { echo "::error::tribu inválida (kebab-case, 3-30 caracteres)"; exit 1; }
-          [[ -z "$SQUAD" || "$SQUAD" =~ $NAME ]] || { echo "::error::squad inválido (kebab-case, 3-30 caracteres)"; exit 1; }
-        fi
-
-    - name: Resolve squad
-      id: resolve
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        TRIBU: ${{ inputs.tribu }}
-        SQUAD: ${{ inputs.squad }}
-        REPO: ${{ inputs.repository }}
-        REQUIRE: ${{ inputs.require-teams }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        NAME='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
-        if [[ -n "$REPO" ]]; then
-          github_api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe el repositorio $ORG/$REPO"; exit 1; }
-          PROPS=$(github_api "repos/$ORG/$REPO/properties/values" 2>/dev/null) || PROPS='[]'
-          TRIBU=$(jq -r '.[] | select(.property_name == "tribu") | .value // empty' <<<"$PROPS")
-          SQUAD=$(jq -r '.[] | select(.property_name == "squad") | .value // empty' <<<"$PROPS")
-          if [[ -z "$TRIBU" || -z "$SQUAD" ]]; then
-            echo "::warning::$REPO sin custom properties tribu/squad; se usan los topics"
-            TOPICS=$(github_api "repos/$ORG/$REPO/topics" --jq '.names[]')
-            TRIBU=$(grep -m1 '^tribu-' <<<"$TOPICS" | sed 's/^tribu-//' || true)
-            SQUAD=$(grep -m1 '^squad-' <<<"$TOPICS" | sed 's/^squad-//' || true)
-          fi
-          [[ "$TRIBU" =~ $NAME && "$SQUAD" =~ $NAME ]] || { echo "::error::$REPO no declara tribu/squad válidos (custom properties o topics tribu-*/squad-*). Si se creó fuera del self-service, el equipo de plataforma lo regulariza con platform-selfservice → github-repo-adopt"; exit 1; }
-        fi
-        TRIBU_TEAM="tribu-$TRIBU"
-        SQUAD_TEAM=""; [[ -z "$SQUAD" ]] || SQUAD_TEAM="squad-$TRIBU-$SQUAD"
-        if [[ "$REQUIRE" == "true" ]]; then
-          TID=$(github_api "orgs/$ORG/teams/$TRIBU_TEAM" --jq '.id' 2>/dev/null) || { echo "::error::No existe el equipo $TRIBU_TEAM (crear la tribu primero)"; exit 1; }
-          if [[ -n "$SQUAD_TEAM" ]]; then
-            PARENT=$(github_api "orgs/$ORG/teams/$SQUAD_TEAM" --jq '.parent.id // empty' 2>/dev/null) || { echo "::error::No existe el equipo $SQUAD_TEAM (crear el squad primero)"; exit 1; }
-            [[ "$PARENT" == "$TID" ]] || { echo "::error::$SQUAD_TEAM no pertenece a $TRIBU_TEAM"; exit 1; }
-          fi
-        fi
-        {
-          echo "tribu=$TRIBU"; echo "squad=$SQUAD"
-          echo "tribu-team=$TRIBU_TEAM"; echo "squad-team=$SQUAD_TEAM"
-        } >> "$GITHUB_OUTPUT"
-        echo "Propiedad: tribu=$TRIBU squad=${SQUAD:-—} (equipos $TRIBU_TEAM ${SQUAD_TEAM})"
+  using: node24
+  main: dist/index.mjs

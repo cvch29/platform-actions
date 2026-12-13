@@ -1,0 +1,200 @@
+import * as core from '@actions/core';
+
+import { fail, run } from '@platform-actions/lib/action';
+import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
+import { RX, str } from '@platform-actions/lib/inputs';
+import { repoProperties } from '@platform-actions/lib/ownership';
+
+type Row = [string, string, string];
+
+async function paginateNames(
+  gh: GitHub,
+  route: string,
+  key: string,
+  params: Record<string, unknown>,
+): Promise<Set<string>> {
+  const paginate = gh.paginate as unknown as (
+    r: string,
+    p: object,
+    map: (res: { data: unknown }) => unknown[],
+  ) => Promise<{ name: string }[]>;
+  const items = await paginate(
+    route,
+    { ...params, per_page: 100 },
+    (r) => (r.data as Record<string, { name: string }[]>)[key] ?? (r.data as { name: string }[]),
+  );
+  return new Set(items.map((i) => i.name));
+}
+
+async function main(): Promise<void> {
+  const org = str('organization', {
+    required: true,
+    pattern: /^[A-Za-z0-9-]{1,39}$/,
+    message: 'organization inválida',
+  });
+  const name = str('repository', { required: true, pattern: RX.repoName });
+  const gh = client(str('token', { required: true }));
+  const R = { owner: org, repo: name };
+  const rows: Row[] = [];
+  let errors = 0,
+    warnings = 0;
+  const ok = (k: string, v: string) => rows.push(['✅', k, v]);
+  const warn = (k: string, v: string) => {
+    rows.push(['⚠️', k, v]);
+    warnings++;
+    core.warning(`${k}: ${v}`);
+  };
+  const bad = (k: string, v: string) => {
+    rows.push(['❌', k, v]);
+    errors++;
+    core.error(`${k}: ${v}`);
+  };
+  const names = async (route: string, key: string, params: Record<string, unknown> = {}) =>
+    tolerant(paginateNames(gh, route, key, { ...R, ...params }), new Set<string>());
+
+  const info =
+    (await orNull(gh.rest.repos.get(R))) ?? fail(`No existe ${org}/${name} o la App no está instalada en él`);
+
+  const props = await repoProperties(gh, org, name);
+  for (const p of ['tribu', 'squad', 'family', 'stack', 'branching'])
+    props[p] ? ok(`property \`${p}\``, props[p]!) : bad(`property \`${p}\``, 'sin valor (github-repo-create la fija)');
+  const family = props.family ?? '',
+    branching = props.branching ?? '';
+
+  if (info.allow_auto_merge) ok('Allow auto-merge', 'activo');
+  else if (branching === 'tbd')
+    bad('Allow auto-merge', 'desactivado: los PRs de cherry-pick y release-cut quedan esperando merge manual');
+  else warn('Allow auto-merge', 'desactivado');
+
+  const secrets = new Set([
+    ...(await names('GET /repos/{owner}/{repo}/actions/secrets', 'secrets')),
+    ...(await names('GET /repos/{owner}/{repo}/actions/organization-secrets', 'secrets')),
+  ]);
+  if (!secrets.size)
+    warn('Secretos', 'no se pudieron listar (permiso secrets read de la App) o el repo no tiene ninguno');
+  const required = [
+    'PLATFORM_APP_PRIVATE_KEY',
+    'SONAR_TOKEN',
+    'AZURE_TENANT_ID',
+    ...(family === 'mobile'
+      ? []
+      : ['AZURE_SUBSCRIPTION_ID_NONPROD', 'AZURE_CLIENT_ID_CI', 'AZURE_CLIENT_ID_DEV', 'AZURE_CLIENT_ID_QA']),
+  ];
+  for (const s of required)
+    secrets.has(s)
+      ? ok(`secret \`${s}\``, 'disponible')
+      : bad(`secret \`${s}\``, 'falta (repo u org con el repo habilitado)');
+  for (const s of ['PORT_CLIENT_ID', 'PORT_CLIENT_SECRET', 'NEXUS_USERNAME', 'NEXUS_PASSWORD'])
+    secrets.has(s) ? ok(`secret \`${s}\``, 'disponible') : warn(`secret \`${s}\``, 'no disponible (opcional)');
+
+  const vars = new Map<string, string>();
+  for (const route of [
+    'GET /repos/{owner}/{repo}/actions/organization-variables',
+    'GET /repos/{owner}/{repo}/actions/variables',
+  ])
+    for (const v of await tolerant(
+      gh.paginate(route, { ...R, per_page: 30 }) as Promise<{ name: string; value: string }[]>,
+      [],
+    ))
+      vars.set(v.name, v.value);
+  const clientId = vars.get('PLATFORM_APP_CLIENT_ID') ?? '';
+  if (/^Iv[0-9A-Za-z.]{6,40}$/.test(clientId)) ok('var `PLATFORM_APP_CLIENT_ID`', clientId);
+  else if (clientId)
+    bad(
+      'var `PLATFORM_APP_CLIENT_ID`',
+      `formato inválido (${clientId.length} caracteres): debe ser el Client ID (Iv…)`,
+    );
+  else bad('var `PLATFORM_APP_CLIENT_ID`', 'falta');
+  const pe = vars.get('PORT_ENABLED') ?? '';
+  ['', 'true', 'false'].includes(pe)
+    ? ok('var `PORT_ENABLED`', pe || 'true (default)')
+    : bad('var `PORT_ENABLED`', `'${pe}' (true | false)`);
+  for (const [v, repo, def] of [
+    ['PLATFORM_CHARTS_REF', 'platform-charts', 'v2.2.0'],
+    ['PLATFORM_TESTING_REF', 'platform-testing-automation', 'v3.0.0'],
+    ['PLATFORM_CHAOS_REF', 'platform-chaos-engineering', 'v2.0.0'],
+  ] as const) {
+    const ref = vars.get(v) || def;
+    if (await tolerant(exists(gh.rest.repos.getCommit({ owner: org, repo, ref })), false))
+      ok(`var \`${v}\``, `${ref} (existe en ${repo})`);
+    else if (!vars.get(v))
+      bad(
+        `var \`${v}\``,
+        `sin definir y el default ${ref} no existe en ${org}/${repo}: define la variable (ej. main) o crea el tag`,
+      );
+    else bad(`var \`${v}\``, `${ref} no existe en ${org}/${repo}`);
+  }
+  for (const v of ['RUNNER_LINUX', 'ACR_LOGIN_SERVER', 'SONAR_HOST_URL'])
+    if (vars.get(v)) ok(`var \`${v}\``, vars.get(v)!);
+
+  for (const e of ['dev', 'qa', 'release', 'prod']) {
+    const env = await tolerant(orNull(gh.rest.repos.getEnvironment({ ...R, environment_name: e })), null);
+    if (!env) {
+      bad(`environment \`${e}\``, 'no existe (github-repo-environments lo crea)');
+      continue;
+    }
+    const reviewers = (env.protection_rules ?? []).some((r) => r.type === 'required_reviewers');
+    const envSecrets = [
+      ...(await names('GET /repos/{owner}/{repo}/environments/{environment_name}/secrets', 'secrets', {
+        environment_name: e,
+      })),
+    ];
+    ok(
+      `environment \`${e}\``,
+      `reviewers: ${reviewers ? 'sí' : 'no'}${envSecrets.length ? ` · secrets: ${envSecrets.join(',')}` : ''}`,
+    );
+  }
+
+  const rulesets = new Set(
+    (
+      await tolerant(
+        gh
+          .request('GET /repos/{owner}/{repo}/rulesets', { ...R, includes_parents: true, per_page: 100 })
+          .then((r) => r.data as { name: string }[]),
+        [],
+      )
+    ).map((r) => r.name),
+  );
+  for (const rs of ['platform-integration', 'platform-release-branches', 'platform-tags'])
+    rulesets.has(rs) ? ok(`ruleset \`${rs}\``, 'activo') : bad(`ruleset \`${rs}\``, 'no existe (re-proteger el repo)');
+
+  if (branching === 'tbd') {
+    for (const l of ['cherry-pick', 'release-only'])
+      (await tolerant(exists(gh.rest.issues.getLabel({ ...R, name: l })), false))
+        ? ok(`label \`${l}\``, 'existe')
+        : bad(`label \`${l}\``, 'no existe (re-proteger el repo)');
+  } else if (branching === 'gitflow') {
+    (await tolerant(exists(gh.rest.repos.getBranch({ ...R, branch: 'develop' })), false))
+      ? ok('rama `develop`', 'existe')
+      : bad('rama `develop`', 'no existe (GitFlow)');
+  }
+
+  const wf = await tolerant(
+    gh.rest.repos
+      .getContent({ ...R, path: '.github/workflows' })
+      .then((r) => new Set((r.data as { name: string }[]).map((f) => f.name))),
+    new Set<string>(),
+  );
+  for (const w of ['pr.yml', 'dev.yml', 'release.yml', 'prod.yml', 'rollback.yml'])
+    wf.has(w)
+      ? ok(`workflow \`${w}\``, 'existe')
+      : (w === 'dev.yml' || (w === 'rollback.yml' && family === 'library') ? warn : bad)(`workflow \`${w}\``, 'falta');
+  for (const w of ['cherry-pick.yml', 'release-cut.yml', 'diagnostico-secrets.yml'])
+    if (wf.has(w)) warn(`workflow \`${w}\``, 'ya está centralizado en platform-selfservice: se puede quitar del repo');
+
+  await core.summary
+    .addHeading(`Diagnóstico de <code>${org}/${name}</code>`, 3)
+    .addRaw(
+      `Familia: <code>${family || '?'}</code> · ramas: <code>${branching || '?'}</code> · errores: <b>${errors}</b> · avisos: ${warnings}`,
+      true,
+    )
+    .addTable([['', 'Revisión', 'Resultado'].map((data) => ({ data, header: true })), ...rows])
+    .addQuote(
+      'Los valores de los secretos no son legibles desde fuera del repo. Un secreto cuyo valor aparece dentro de otros valores (ej. "v") hace que GitHub descarte esos outputs ("Skip output ... may contain secret"): usa valores reales (UUID, tokens) en todos los secretos.',
+    )
+    .write();
+  core.setOutput('errors', String(errors));
+  if (errors) fail(`${errors} problema(s) de configuración en ${org}/${name} (ver el resumen del run)`);
+}
+
+run(main);

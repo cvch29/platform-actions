@@ -23,7 +23,7 @@ inputs:
     required: false
     default: "tfstate"
   var-file:
-    description: "Archivo de variables (.tfvars.json). Vacío = sin archivo."
+    description: "Archivo(s) de variables (.tfvars / .tfvars.json), uno por línea; el último prevalece. Vacío = sin archivo."
     required: false
     default: ""
   command:
@@ -32,6 +32,18 @@ inputs:
     default: "plan"
   github-token:
     description: "Token para el provider integrations/github (se expone como GITHUB_TOKEN solo a Terraform). Vacío = no aplica."
+    required: false
+    default: ""
+  modules-token:
+    description: "Token de lectura para descargar módulos de repos privados de GitHub (source git::https://github.com/…). Vacío = no aplica."
+    required: false
+    default: ""
+  lock:
+    description: "plan: bloquear el state (true | false). false para identidades que solo lo leen."
+    required: false
+    default: "true"
+  expected-plan-hash:
+    description: "apply / destroy: plan-hash revisado. Si el plan de ahora difiere, no se aplica. Vacío = no se compara."
     required: false
     default: ""
   terraform-version:
@@ -43,11 +55,17 @@ outputs:
   has-changes:
     description: "true si el plan tenía cambios."
     value: ${{ steps.plan.outputs.has-changes }}
+  plan-hash:
+    description: "Huella de los cambios del plan (para expected-plan-hash)."
+    value: ${{ steps.plan.outputs.plan-hash }}
+  deletes:
+    description: "Recursos que el plan elimina o reemplaza."
+    value: ${{ steps.plan.outputs.deletes }}
   has-state:
     description: "true si el state ya tenía outputs (recurso gestionado por Terraform)."
     value: ${{ steps.output.outputs.has-state }}
   outputs-json:
-    description: "Outputs del state en JSON compacto (command=output, o tras apply)."
+    description: "Outputs del state en JSON compacto, sin los sensibles (command=output, o tras apply)."
     value: ${{ steps.output.outputs.json }}
 
 runs:
@@ -64,6 +82,8 @@ runs:
         VARS: ${{ inputs.var-file }}
         CMD: ${{ inputs.command }}
         TFV: ${{ inputs.terraform-version }}
+        LOCK: ${{ inputs.lock }}
+        HASH: ${{ inputs.expected-plan-hash }}
       run: |
         set -euo pipefail
         [[ -f "$WD/versions.tf" || -f "$WD/main.tf" ]] || { echo "::error::$WD no es un root module de Terraform"; exit 1; }
@@ -71,7 +91,10 @@ runs:
         [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::state-resource-group inválido"; exit 1; }
         [[ "$SA" =~ ^[a-z0-9]{3,24}$ ]] || { echo "::error::state-storage-account inválido"; exit 1; }
         [[ "$CT" =~ ^[a-z0-9-]{3,63}$ ]] || { echo "::error::state-container inválido"; exit 1; }
-        [[ -z "$VARS" || -f "$VARS" ]] || { echo "::error::No existe var-file $VARS"; exit 1; }
+        while read -r f; do [[ -z "$f" || -f "$f" ]] || { echo "::error::No existe var-file $f"; exit 1; }; done <<< "$VARS"
+        [[ "$LOCK" =~ ^(true|false)$ ]] || { echo "::error::lock debe ser true|false"; exit 1; }
+        [[ "$LOCK" == true || "$CMD" == plan ]] || { echo "::error::lock=false solo con command=plan"; exit 1; }
+        [[ -z "$HASH" || "$HASH" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::expected-plan-hash inválido"; exit 1; }
         [[ "$CMD" =~ ^(plan|apply|destroy|output)$ ]] || { echo "::error::command debe ser plan|apply|destroy|output"; exit 1; }
         [[ "$TFV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::terraform-version debe ser SemVer"; exit 1; }
 
@@ -90,8 +113,10 @@ runs:
         SA: ${{ inputs.state-storage-account }}
         CT: ${{ inputs.state-container }}
         TF_IN_AUTOMATION: "true"
+        MODULES_TOKEN: ${{ inputs.modules-token }}
       run: |
         set -euo pipefail
+        source "$GITHUB_ACTION_PATH/scripts/modules-auth.sh"
         terraform -chdir="$WD" init -input=false -lockfile=readonly \
           -backend-config="resource_group_name=$RG" -backend-config="storage_account_name=$SA" \
           -backend-config="container_name=$CT" -backend-config="key=$KEY" \
@@ -113,30 +138,21 @@ runs:
         VARS: ${{ inputs.var-file }}
         CMD: ${{ inputs.command }}
         KEY: ${{ inputs.backend-key }}
+        LOCK: ${{ inputs.lock }}
+        HASH: ${{ inputs.expected-plan-hash }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         TF_IN_AUTOMATION: "true"
       run: |
         set -euo pipefail
         [[ -n "$GITHUB_TOKEN" ]] || unset GITHUB_TOKEN
-        ARGS=(-input=false -no-color -lock-timeout=5m -out=tfplan -detailed-exitcode)
-        [[ -z "$VARS" ]] || ARGS+=("-var-file=$(realpath "$VARS")")
+        ARGS=(-input=false -no-color "-lock=$LOCK" -lock-timeout=5m -out=tfplan -detailed-exitcode)
+        while read -r f; do [[ -z "$f" ]] || ARGS+=("-var-file=$(realpath "$f")"); done <<< "$VARS"
         [[ "$CMD" != "destroy" ]] || ARGS+=(-destroy)
         set +e
         terraform -chdir="$WD" plan "${ARGS[@]}" | tee "$RUNNER_TEMP/plan.txt"
         rc=${PIPESTATUS[0]}
         set -e
-        case "$rc" in
-          0) echo "has-changes=false" >> "$GITHUB_OUTPUT" ;;
-          2) echo "has-changes=true" >> "$GITHUB_OUTPUT" ;;
-          *) echo "::error::terraform plan falló (exit $rc)"; exit "$rc" ;;
-        esac
-        {
-          echo "### Terraform · \`$KEY\` ($CMD)"
-          grep -E '^(Plan:|No changes\.|Changes to Outputs:)' "$RUNNER_TEMP/plan.txt" | sed 's/^/- /' || true
-          echo; echo "<details><summary>Plan</summary>"; echo; echo '```'
-          grep -vE '^\s*$' "$RUNNER_TEMP/plan.txt" | tail -c 60000
-          echo '```'; echo "</details>"
-        } >> "$GITHUB_STEP_SUMMARY"
+        "$GITHUB_ACTION_PATH/scripts/plan-report.sh" "$WD" "$rc" "$RUNNER_TEMP/plan.txt" "Terraform · \`$KEY\` ($CMD)" "$HASH"
 
     - name: Apply
       if: (inputs.command == 'apply' || inputs.command == 'destroy') && steps.plan.outputs.has-changes == 'true'
@@ -158,8 +174,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
-        # State nuevo (aún sin outputs) = {}
-        JSON=$(terraform -chdir="$WD" output -json 2>/dev/null | jq -c 'with_entries(.value = .value.value)') || JSON=""
+        JSON=$(terraform -chdir="$WD" output -json 2>/dev/null | jq -c 'with_entries(select(.value.sensitive | not)) | with_entries(.value = .value.value)') || JSON=""
         [[ -n "$JSON" && "$JSON" != "{}" ]] && HAS=true || { JSON='{}'; HAS=false; }
         echo "json=$JSON" >> "$GITHUB_OUTPUT"
         echo "has-state=$HAS" >> "$GITHUB_OUTPUT"

@@ -25,46 +25,9 @@ inputs:
 outputs:
   namespace:
     description: "Namespace del servicio en AKS."
-    value: ${{ steps.resolve.outputs.namespace }}
   workload:
     description: "Nombre del Rollout (= service.name del chart)."
-    value: ${{ steps.resolve.outputs.workload }}
 
 runs:
-  using: composite
-  steps:
-    - name: Validate inputs
-      shell: bash
-      env:
-        REPO: ${{ inputs.gitops-repository }}
-        REF: ${{ inputs.gitops-ref }}
-        ENVIRONMENT: ${{ inputs.environment }}
-        SVC: ${{ inputs.service-name }}
-      run: |
-        set -euo pipefail
-        [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::gitops-repository inválido"; exit 1; }
-        [[ "$REF" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::gitops-ref inválido"; exit 1; }
-        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
-        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
-
-    - name: Read app.yaml
-      id: resolve
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        REPO: ${{ inputs.gitops-repository }}
-        REF: ${{ inputs.gitops-ref }}
-        ENVIRONMENT: ${{ inputs.environment }}
-        SVC: ${{ inputs.service-name }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        APP=$(github_api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/envs/$ENVIRONMENT/$SVC/app.yaml?ref=$REF" 2>/dev/null) \
-          || { echo "::error::$SVC no está registrado en $REPO/envs/$ENVIRONMENT (¿es un microservicio AKS?)"; exit 1; }
-        NS=$(yq -r '.namespace // ""' <<<"$APP")
-        NAME=$(yq -r '.service // ""' <<<"$APP")
-        [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace inválido en app.yaml"; exit 1; }
-        [[ "$NAME" == "$SVC" ]] || { echo "::error::app.yaml declara service=$NAME, se esperaba $SVC"; exit 1; }
-        echo "namespace=$NS" >> "$GITHUB_OUTPUT"
-        echo "workload=$NAME" >> "$GITHUB_OUTPUT"
-        echo "$SVC en $ENVIRONMENT: namespace $NS"
+  using: node24
+  main: dist/index.mjs

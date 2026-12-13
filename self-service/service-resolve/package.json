@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/service-resolve",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Resuelve un microservicio desplegado en AKS desde el repo GitOps (envs/<ambiente>/<servicio>/app.yaml): namespace y nombre del Rollout. Falla si el servicio no está registrado en ese ambiente.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*",
+    "yaml": "catalog:"
+  }
+}

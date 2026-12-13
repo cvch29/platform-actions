@@ -1,0 +1,33 @@
+name: tflint
+description: >-
+  TFLint con el ruleset de Azure sobre todos los módulos de una carpeta: SKU y valores inválidos en Azure, versiones sin
+  fijar y convenciones que terraform validate no detecta.
+author: DevSecOps
+
+inputs:
+  root:
+    description: "Carpeta a revisar (recursivo)."
+    required: true
+  config:
+    description: "Archivo de configuración del repositorio. Vacío = la de la plataforma (tflint.hcl)."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Run
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        CONFIG: ${{ inputs.config }}
+      run: |
+        set -euo pipefail
+        [[ "$ROOT" =~ ^[A-Za-z0-9_./-]+$ && "$ROOT" != /* && "$ROOT" != *..* && -d "$ROOT" ]] || { echo "::error::root inválido"; exit 1; }
+        [[ -z "$CONFIG" || -f "$CONFIG" ]] || { echo "::error::No existe $CONFIG"; exit 1; }
+        D="$RUNNER_TEMP/tflint"; export TFLINT_PLUGIN_DIR="$D/plugins"; mkdir -p "$TFLINT_PLUGIN_DIR"
+        get() { curl -fsSL --retry 3 -o "$D/a.zip" "$1"; echo "$2  $D/a.zip" | sha256sum -c --quiet; unzip -oq "$D/a.zip" -d "$3"; rm "$D/a.zip"; }
+        GH=https://github.com/terraform-linters
+        get "$GH/tflint/releases/download/v0.66.0/tflint_linux_amd64.zip" 22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e "$D"
+        get "$GH/tflint-ruleset-azurerm/releases/download/v0.33.0/tflint-ruleset-azurerm_linux_amd64.zip" cd372389bd9ef17096ed7a9fbd856c0122521df141301685e974b269322819a8 "$TFLINT_PLUGIN_DIR"
+        "$D/tflint" --chdir="$ROOT" --recursive --config="$(realpath "${CONFIG:-$GITHUB_ACTION_PATH/tflint.hcl}")" --format=compact

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.miorg.platform</groupId>
+  <artifactId>e2e-mocks-karate</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <description>Classpath de Karate para los mocks y escenarios de e2e-mocks.</description>
+
+  <properties>
+    <karate.version>1.5.2</karate.version>
+    <dependency.plugin.version>3.8.1</dependency.plugin.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.karatelabs</groupId>
+      <artifactId>karate-core</artifactId>
+      <version>${karate.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>${dependency.plugin.version}</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,19 @@
+{
+  "name": "@platform-actions/lib",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Código común de las actions JavaScript: inputs, Octokit, releases, PRs, commits firmados, CHANGELOG, environments.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@actions/github": "catalog:"
+  }
+}

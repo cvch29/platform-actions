@@ -1,0 +1,69 @@
+name: checkov-scan
+description: >-
+  Checkov sobre Terraform: código (directory) o plan (plan-directory, con el tfplan de terraform o terragrunt, que ya
+  tiene los valores reales de cada ambiente). Cualquier hallazgo falla; las excepciones van en .checkov.yaml con su motivo.
+author: DevSecOps
+
+inputs:
+  directory:
+    description: "Carpeta con código Terraform. Vacío = usar plan-directory."
+    required: false
+    default: ""
+  plan-directory:
+    description: "Directorio con tfplan. Vacío = usar directory."
+    required: false
+    default: ""
+  config-file:
+    description: "Configuración de Checkov (excepciones)."
+    required: false
+    default: ".checkov.yaml"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        DIR: ${{ inputs.directory }}
+        PLAN: ${{ inputs.plan-directory }}
+        CONFIG: ${{ inputs.config-file }}
+      run: |
+        set -euo pipefail
+        [[ -n "$DIR" && -z "$PLAN" || -z "$DIR" && -n "$PLAN" ]] || { echo "::error::Indicar directory o plan-directory (solo uno)"; exit 1; }
+        for p in "$DIR$PLAN" "$CONFIG"; do
+          [[ "$p" =~ ^[A-Za-z0-9_./-]+$ && "$p" != /* && "$p" != *..* && -e "$p" ]] || { echo "::error::ruta inválida: $p"; exit 1; }
+        done
+        [[ -z "$PLAN" || -f "$PLAN/tfplan" ]] || { echo "::error::No existe $PLAN/tfplan"; exit 1; }
+
+    - name: Install Checkov
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 -m venv "$RUNNER_TEMP/checkov"
+        "$RUNNER_TEMP/checkov/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: --no-deps -r "$GITHUB_ACTION_PATH/requirements.txt"
+
+    - name: Scan
+      shell: bash
+      env:
+        DIR: ${{ inputs.directory }}
+        PLAN: ${{ inputs.plan-directory }}
+        CONFIG: ${{ inputs.config-file }}
+      run: |
+        set -euo pipefail
+        ARGS=(--config-file "$CONFIG" --compact --quiet --skip-download)
+        if [[ -n "$PLAN" ]]; then
+          P="$RUNNER_TEMP/checkov-plan.json"; trap 'rm -f "$P"' EXIT
+          terraform -chdir="$PLAN" show -json tfplan > "$P"
+          ARGS+=(-f "$P" --framework terraform_plan)
+        else
+          ARGS+=(-d "$DIR" --framework terraform)
+        fi
+        set +e
+        "$RUNNER_TEMP/checkov/bin/checkov" "${ARGS[@]}" | tee "$RUNNER_TEMP/checkov.txt"
+        rc=${PIPESTATUS[0]}
+        set -e
+        {
+          if [[ $rc -eq 0 ]]; then echo "### Checkov · ✅ ${DIR:-$PLAN}"; else echo "### Checkov · ❌ ${DIR:-$PLAN}"; fi
+          echo '<details><summary>Detalle</summary>'; echo; echo '```'; tail -c 30000 "$RUNNER_TEMP/checkov.txt"; echo '```'; echo '</details>'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"

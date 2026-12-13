@@ -1,0 +1,124 @@
+name: mobile-firebase-test-lab
+description: >-
+  Pruebas en dispositivos reales / virtuales de Firebase Test Lab con gcloud, autenticando por Workload Identity Federation
+  (requiere id-token write). android: robo (exploración automática del APK, sin escribir pruebas) o instrumentation
+  (APK de la app + APK de pruebas). ios: xctest (zip de build-for-testing). Resultados en el bucket de Test Lab y resumen
+  en el job; falla si alguna prueba falla.
+author: DevSecOps
+
+inputs:
+  platform:
+    description: "android | ios."
+    required: true
+  type:
+    description: "android: robo | instrumentation · ios: xctest."
+    required: true
+  app-path:
+    description: "android: APK de la app (.apk) · ios: zip de xcodebuild build-for-testing (Products/*.xctestrun + Debug-iphoneos)."
+    required: true
+  test-path:
+    description: "android instrumentation: APK de pruebas (androidTest)."
+    required: false
+    default: ""
+  devices:
+    description: "Dispositivos separados por ';' en formato de gcloud (ej. model=MediumPhone.arm,version=34;model=oriole,version=33)."
+    required: true
+  timeout:
+    description: "Tiempo máximo por dispositivo (ej. 10m, 30m)."
+    required: false
+    default: "15m"
+  project-id:
+    description: "Proyecto de GCP / Firebase donde corre Test Lab."
+    required: true
+  results-bucket:
+    description: "Bucket de resultados (sin gs://). Vacío = el bucket por defecto de Test Lab del proyecto."
+    required: false
+    default: ""
+  workload-identity-provider:
+    description: "Proveedor WIF de GCP (projects/N/locations/global/workloadIdentityPools/P/providers/X)."
+    required: true
+  service-account:
+    description: "Service account con roles Firebase Test Lab Admin y Storage Object Admin sobre el bucket de resultados."
+    required: true
+
+outputs:
+  outcome:
+    description: "Resultado de Test Lab: Passed | Failed | Inconclusive | Skipped."
+    value: ${{ steps.run.outputs.outcome }}
+  results-url:
+    description: "Enlace a los resultados en la consola de Firebase."
+    value: ${{ steps.run.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        TYPE: ${{ inputs.type }}
+        APP: ${{ inputs.app-path }}
+        TEST: ${{ inputs.test-path }}
+        DEVICES: ${{ inputs.devices }}
+        TIMEOUT: ${{ inputs.timeout }}
+        PROJECT: ${{ inputs.project-id }}
+        BUCKET: ${{ inputs.results-bucket }}
+      run: |
+        set -euo pipefail
+        case "$PLATFORM:$TYPE" in
+          android:robo) [[ -f "$APP" && "$APP" == *.apk ]] || { echo "::error::app-path debe ser un .apk existente"; exit 1; } ;;
+          android:instrumentation)
+            [[ -f "$APP" && "$APP" == *.apk && -f "$TEST" && "$TEST" == *.apk ]] || { echo "::error::instrumentation requiere app-path y test-path (.apk)"; exit 1; } ;;
+          ios:xctest) [[ -f "$APP" && "$APP" == *.zip ]] || { echo "::error::app-path debe ser el .zip de build-for-testing"; exit 1; } ;;
+          *) echo "::error::type inválido para $PLATFORM (android: robo|instrumentation · ios: xctest)"; exit 1 ;;
+        esac
+        [[ "$DEVICES" =~ ^(model=[A-Za-z0-9._-]+(,(version|locale|orientation)=[A-Za-z0-9._-]+)*)(;model=[A-Za-z0-9._-]+(,(version|locale|orientation)=[A-Za-z0-9._-]+)*){0,9}$ ]] \
+          || { echo "::error::devices inválido (model=X,version=Y separados por ';', máximo 10)"; exit 1; }
+        [[ "$TIMEOUT" =~ ^[0-9]{1,3}[sm]$ ]] || { echo "::error::timeout inválido (ej. 15m)"; exit 1; }
+        [[ "$PROJECT" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || { echo "::error::project-id inválido"; exit 1; }
+        [[ -z "$BUCKET" || "$BUCKET" =~ ^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$ ]] || { echo "::error::results-bucket inválido (sin gs://)"; exit 1; }
+
+    - name: GCP auth
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: ${{ inputs.workload-identity-provider }}
+        service_account: ${{ inputs.service-account }}
+
+    - name: Setup gcloud
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+    - name: Test Lab
+      id: run
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        TYPE: ${{ inputs.type }}
+        APP: ${{ inputs.app-path }}
+        TEST: ${{ inputs.test-path }}
+        DEVICES: ${{ inputs.devices }}
+        TIMEOUT: ${{ inputs.timeout }}
+        PROJECT: ${{ inputs.project-id }}
+        BUCKET: ${{ inputs.results-bucket }}
+      run: |
+        set -euo pipefail
+        ARGS=(--project "$PROJECT" --timeout "$TIMEOUT" --results-dir "${GITHUB_REPOSITORY#*/}/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --format=json)
+        [[ -z "$BUCKET" ]] || ARGS+=(--results-bucket "$BUCKET")
+        IFS=';' read -r -a DEVS <<<"$DEVICES"
+        for d in "${DEVS[@]}"; do ARGS+=(--device "$d"); done
+        case "$PLATFORM:$TYPE" in
+          android:robo) CMD=(gcloud firebase test android run --type robo --app "$APP") ;;
+          android:instrumentation) CMD=(gcloud firebase test android run --type instrumentation --app "$APP" --test "$TEST") ;;
+          ios:xctest) CMD=(gcloud firebase test ios run --type xctest --test "$APP") ;;
+        esac
+        RC=0
+        "${CMD[@]}" "${ARGS[@]}" > "$RUNNER_TEMP/testlab.json" 2> >(tee "$RUNNER_TEMP/testlab.log" >&2) || RC=$?
+        URL=$(grep -oE 'https://console\.firebase\.google\.com/[^ \]]+' "$RUNNER_TEMP/testlab.log" | head -1 || true)
+        case "$RC" in 0) OUTCOME=Passed ;; 10) OUTCOME=Failed ;; 15) OUTCOME=Inconclusive ;; *) OUTCOME=Error ;; esac
+        { echo "outcome=$OUTCOME"; echo "url=$URL"; } >> "$GITHUB_OUTPUT"
+        {
+          echo "### Firebase Test Lab · $PLATFORM $TYPE: $OUTCOME"
+          [[ -z "$URL" ]] || echo "Resultados: $URL"
+          echo "| Dispositivo | Resultado | Detalle |"; echo "|---|---|---|"
+          jq -r '.[]? | "| \(.axis_value // "-") | \(.outcome // "-") | \(.test_details // "-") |"' "$RUNNER_TEMP/testlab.json" 2>/dev/null || true
+        } >> "$GITHUB_STEP_SUMMARY"
+        [[ "$RC" -eq 0 ]] || { echo "::error::Firebase Test Lab: $OUTCOME (rc=$RC)"; exit 1; }

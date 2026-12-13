@@ -49,6 +49,12 @@ outputs:
   mapping-path:
     description: "Ruta al mapping.txt de R8/ProGuard (vacío si la app no ofusca: minifyEnabled false)."
     value: ${{ steps.build.outputs.mapping }}
+  crashlytics-resource-path:
+    description: "XML con com.google.firebase.crashlytics.mapping_file_id que el plugin de Crashlytics compiló en la app (vacío sin el plugin)."
+    value: ${{ steps.build.outputs.crashlytics-resource }}
+  native-libs-path:
+    description: "Carpeta con las .so sin strip del release (símbolos NDK; vacío si la app no tiene código nativo)."
+    value: ${{ steps.build.outputs.native-libs }}
 
 runs:
   using: composite
@@ -89,7 +95,13 @@ runs:
         "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -3
         MAPPING="$MODULE/build/outputs/mapping/release/mapping.txt"
         if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; echo "::notice::Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
-        { echo "aab=$WD/$AAB"; echo "apk=$WD/$APK"; echo "mapping=$MAPPING"; } >> "$GITHUB_OUTPUT"
+        RES=$(grep -rl --include='*.xml' 'com.google.firebase.crashlytics.mapping_file_id' "$MODULE/build/generated" "$MODULE/build/intermediates" 2>/dev/null | grep -i release | head -1 || true)
+        NATIVE=$(find "$MODULE/build/intermediates/merged_native_libs/release" -type d -name lib 2>/dev/null | head -1 || true)
+        [[ -n "$NATIVE" ]] && find "$NATIVE" -name '*.so' | grep -q . || NATIVE=""
+        {
+          echo "aab=$WD/$AAB"; echo "apk=$WD/$APK"; echo "mapping=$MAPPING"
+          echo "crashlytics-resource=${RES:+$WD/$RES}"; echo "native-libs=${NATIVE:+$WD/$NATIVE}"
+        } >> "$GITHUB_OUTPUT"
         sha256sum "$AAB" "$APK" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload artifact

@@ -53,15 +53,12 @@ runs:
         [[ -f "$CHANGELOG" ]] || { echo "::error::No existe $CHANGELOG"; exit 1; }
         VERSION=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$CHANGELOG" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
         [[ -n "$VERSION" ]] || { echo "::error::CHANGELOG sin encabezado versionado '## [X.Y.Z]'"; exit 1; }
-        # Sin git fetch: el checkout (fetch-depth: 0) ya trae todos los tags y no deja credenciales (persist-credentials: false)
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0 (historial, ramas y tags)"; exit 1; }
         RELEASED=false
         git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && RELEASED=true
         RC_TAG=""
         case "$MODE" in
           dev)
-            # Versión del CHANGELOG ya liberada: la próxima según los commits desde ese tag, igual que release-cut
-            # (! o BREAKING CHANGE = major, feat = minor, resto = patch). .N = run_number del workflow (único).
             if $RELEASED; then
               IFS=. read -r MA MI PA <<<"$VERSION"
               LOG=$(git log --format='%s%n%b' "v$VERSION..HEAD")
@@ -75,7 +72,6 @@ runs:
             if [[ -n "$EXPECTED" && "$EXPECTED" != "$VERSION" ]]; then
               echo "::error::La rama indica $EXPECTED pero CHANGELOG.md declara $VERSION"; exit 1
             fi
-            # El tag final lo crea el sign-off de QA: una versión certificada no admite más rc (aunque no esté en prod)
             $RELEASED && { echo "::error::v$VERSION ya fue certificada por QA (tag final). Agrega una nueva versión en CHANGELOG.md"; exit 1; }
             LAST_RC=$(git tag -l "v$VERSION-rc.*" | sed -E 's/.*-rc\.//' | sort -n | tail -1)
             if [[ "$MODE" == "rc" ]]; then
@@ -85,7 +81,6 @@ runs:
               TAG="v$VERSION"; RC_TAG="v$VERSION-rc.$LAST_RC"
             fi ;;
         esac
-        # minutos desde 2024-01-01: crece en cualquier workflow y cabe en versionCode (< 2.1e9)
         BUILD_NUMBER=$(( ( $(date -u +%s) - 1704067200 ) / 60 ))
         { echo "version=$VERSION"; echo "tag=$TAG"; echo "rc-tag=$RC_TAG"; echo "build-number=$BUILD_NUMBER"; } >> "$GITHUB_OUTPUT"
         echo "### Versión: \`$TAG\` ${RC_TAG:+(desde $RC_TAG)}" >> "$GITHUB_STEP_SUMMARY"

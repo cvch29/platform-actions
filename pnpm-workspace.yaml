@@ -1,0 +1,22 @@
+packages:
+  - lib
+  - 'shared/*'
+  - 'platform-engineering/*'
+  - 'self-service/*'
+  - 'quality/*'
+  - 'domains/mobile/*'
+  - 'testing-automation/*'
+
+catalog:
+  '@actions/core': 3.0.1
+  '@actions/exec': 3.0.0
+  '@actions/github': 9.1.1
+  '@commitlint/config-conventional': 21.3.0
+  '@commitlint/lint': 21.3.0
+  '@commitlint/types': 21.3.0
+  conventional-changelog-conventionalcommits: 10.4.1
+  fast-xml-parser: 5.12.1
+  yaml: 2.9.1
+
+allowBuilds:
+  esbuild: false

@@ -42,7 +42,6 @@ runs:
         [[ "$DST" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$SRC" == "$DST"-rc.* ]] || { echo "::error::target-tag no corresponde al rc"; exit 1; }
         ACR="${REG%%.*}"
         SRC_DIGEST=$(az acr repository show -n "$ACR" --image "$NAME:$SRC" --query digest -o tsv)
-        # Reintento (deploy a prod fallido con la misma versión): el tag final ya existe bloqueado -> solo si es el mismo digest
         CUR=$(az acr repository show -n "$ACR" --image "$NAME:$DST" --query digest -o tsv 2>/dev/null || true)
         if [[ -n "$CUR" ]]; then
           [[ "$CUR" == "$SRC_DIGEST" ]] || { echo "::error::$NAME:$DST ya existe con otro digest ($CUR): los tags finales son inmutables"; exit 1; }

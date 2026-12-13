@@ -1,0 +1,54 @@
+name: scorecard
+description: >-
+  OpenSSF Scorecard del repositorio (branch protection, pinning, tokens, revisiones, SAST, dependencias…): sube el
+  SARIF a Code scanning y deja el puntaje en el resumen. El job necesita security-events: write, id-token: write (si
+  publish-results) y contents/actions: read; checkout con persist-credentials: false.
+author: DevSecOps
+
+inputs:
+  publish-results:
+    description: "true = publica el resultado en la API pública de OpenSSF (solo repos públicos) (true | false)."
+    required: false
+    default: "false"
+  repo-token:
+    description: "Token de lectura (fine-grained / App) para los checks que GITHUB_TOKEN no puede leer (branch protection). Vacío = GITHUB_TOKEN."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        PUBLISH: ${{ inputs.publish-results }}
+      run: |
+        [[ "$PUBLISH" =~ ^(true|false)$ ]] || { echo "::error::publish-results debe ser true|false"; exit 1; }
+
+    - name: Scorecard
+      uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+      with:
+        results_file: scorecard.sarif
+        results_format: sarif
+        publish_results: ${{ inputs.publish-results }}
+        repo_token: ${{ inputs.repo-token || github.token }}
+
+    - name: Upload SARIF
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: scorecard.sarif
+        category: scorecard
+
+    - name: Summary
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+        import json
+        runs = json.load(open("scorecard.sarif"))["runs"]
+        rules = {r["id"]: r for r in runs[0]["tool"]["driver"].get("rules", [])}
+        failed = sorted({rules.get(r["ruleId"], {}).get("name", r["ruleId"]) for r in runs[0].get("results", [])})
+        print("### OpenSSF Scorecard")
+        print(f"Checks con hallazgos: {len(failed)}" + ("".join(f"\n- {n}" for n in failed) if failed else " ✅"))
+        print("\nDetalle en Security → Code scanning (categoría scorecard).")
+        PY

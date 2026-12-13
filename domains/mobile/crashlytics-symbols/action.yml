@@ -1,0 +1,141 @@
+name: mobile-crashlytics-symbols
+description: >-
+  Sube los símbolos de un build móvil a Firebase Crashlytics para desofuscar / simbolizar los crashes de esa versión.
+  android: mapping.txt de R8/ProGuard con firebase-tools (crashlytics:mappingfile:upload) y el recurso XML con el mapping
+  file id que el plugin de Gradle de Crashlytics compiló en la app (+ símbolos nativos .so opcionales); autentica por
+  Workload Identity Federation (requiere id-token write). ios: dSYM con upload-symbols del SDK de Crashlytics
+  (CocoaPods o SPM) y GoogleService-Info.plist; solo macOS.
+author: DevSecOps
+
+inputs:
+  platform:
+    description: "android | ios."
+    required: true
+  app-id:
+    description: "Firebase App ID de la plataforma (ej. 1:1234567890:android:abc123)."
+    required: true
+  symbols-path:
+    description: "android: ruta a mapping.txt · ios: carpeta con los .dSYM."
+    required: true
+  resource-file:
+    description: "android: XML de recursos con com.google.firebase.crashlytics.mapping_file_id (generado por el plugin de Gradle)."
+    required: false
+    default: ""
+  native-symbols-path:
+    description: "android: carpeta con las .so sin strip (merged_native_libs) para símbolos NDK. Vacío = no sube."
+    required: false
+    default: ""
+  workload-identity-provider:
+    description: "android: proveedor WIF de GCP (projects/N/locations/global/workloadIdentityPools/P/providers/X)."
+    required: false
+    default: ""
+  service-account:
+    description: "android: service account con rol Firebase Crashlytics Admin."
+    required: false
+    default: ""
+  google-service-plist:
+    description: "ios: ruta a GoogleService-Info.plist de la app."
+    required: false
+    default: ""
+  upload-symbols-path:
+    description: "ios: ruta al binario upload-symbols. Vacío = se busca bajo search-path (Pods/FirebaseCrashlytics o checkout SPM)."
+    required: false
+    default: ""
+  search-path:
+    description: "ios: carpeta donde buscar upload-symbols si no se indica."
+    required: false
+    default: "."
+  firebase-tools-version:
+    description: "android: versión fijada de firebase-tools."
+    required: false
+    default: "15.38.1"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      id: v
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        APP: ${{ inputs.app-id }}
+        SYMBOLS: ${{ inputs.symbols-path }}
+        RES: ${{ inputs.resource-file }}
+        NATIVE: ${{ inputs.native-symbols-path }}
+        WIF: ${{ inputs.workload-identity-provider }}
+        SA: ${{ inputs.service-account }}
+        PLIST: ${{ inputs.google-service-plist }}
+        UPLOADER: ${{ inputs.upload-symbols-path }}
+        SEARCH: ${{ inputs.search-path }}
+        FBT: ${{ inputs.firebase-tools-version }}
+      run: |
+        set -euo pipefail
+        [[ "$PLATFORM" =~ ^(android|ios)$ ]] || { echo "::error::platform debe ser android|ios"; exit 1; }
+        [[ "$APP" =~ ^1:[0-9]+:$PLATFORM:[a-f0-9]+$ ]] || { echo "::error::app-id inválido para $PLATFORM"; exit 1; }
+        if [[ "$PLATFORM" == "android" ]]; then
+          [[ -f "$SYMBOLS" ]] || { echo "::error::No existe el mapping $SYMBOLS"; exit 1; }
+          [[ -f "$RES" ]] && grep -q 'com.google.firebase.crashlytics.mapping_file_id' "$RES" \
+            || { echo "::error::resource-file debe ser el XML con com.google.firebase.crashlytics.mapping_file_id (plugin de Gradle de Crashlytics aplicado)"; exit 1; }
+          [[ -z "$NATIVE" || -d "$NATIVE" ]] || { echo "::error::native-symbols-path no es una carpeta"; exit 1; }
+          [[ "$WIF" =~ ^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$ ]] || { echo "::error::workload-identity-provider inválido"; exit 1; }
+          [[ "$SA" =~ ^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$ ]] || { echo "::error::service-account inválida"; exit 1; }
+          [[ "$FBT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::firebase-tools-version inválida"; exit 1; }
+        else
+          [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::upload-symbols solo corre en macOS"; exit 1; }
+          compgen -G "$SYMBOLS/*.dSYM" >/dev/null || { echo "::error::No hay .dSYM en $SYMBOLS"; exit 1; }
+          [[ -f "$PLIST" ]] || { echo "::error::No existe google-service-plist ($PLIST)"; exit 1; }
+          if [[ -z "$UPLOADER" ]]; then
+            [[ -d "$SEARCH" ]] || { echo "::error::search-path no existe"; exit 1; }
+            UPLOADER=$(find "$SEARCH" -type f -name upload-symbols \( -path '*FirebaseCrashlytics/upload-symbols' -o -path '*Crashlytics/upload-symbols' \) 2>/dev/null | head -1)
+          fi
+          [[ -n "$UPLOADER" && -f "$UPLOADER" ]] || { echo "::error::No se encontró upload-symbols (Pods/FirebaseCrashlytics o firebase-ios-sdk/Crashlytics de SPM)"; exit 1; }
+          chmod +x "$UPLOADER"
+          echo "uploader=$UPLOADER" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: GCP auth
+      if: inputs.platform == 'android'
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: ${{ inputs.workload-identity-provider }}
+        service_account: ${{ inputs.service-account }}
+
+    - name: Upload mapping (android)
+      if: inputs.platform == 'android'
+      shell: bash
+      env:
+        APP: ${{ inputs.app-id }}
+        SYMBOLS: ${{ inputs.symbols-path }}
+        RES: ${{ inputs.resource-file }}
+        NATIVE: ${{ inputs.native-symbols-path }}
+        FBT: ${{ inputs.firebase-tools-version }}
+      run: |
+        set -euo pipefail
+        ID=$(sed -n 's/.*mapping_file_id"[^>]*>\([^<]*\)<.*/\1/p' "$RES" | head -1)
+        npx --yes "firebase-tools@$FBT" crashlytics:mappingfile:upload --app="$APP" --resource-file="$RES" "$SYMBOLS"
+        NATIVE_MSG="no"
+        if [[ -n "$NATIVE" ]] && find "$NATIVE" -name '*.so' | grep -q .; then
+          mapfile -t SO < <(find "$NATIVE" -name '*.so')
+          npx --yes "firebase-tools@$FBT" crashlytics:symbols:upload --app="$APP" "${SO[@]}"
+          NATIVE_MSG="${#SO[@]} .so"
+        fi
+        {
+          echo "### Firebase Crashlytics · android"
+          echo "- mapping.txt subido (mapping file id \`${ID:-?}\`) · símbolos nativos: $NATIVE_MSG"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload dSYM (ios)
+      if: inputs.platform == 'ios'
+      shell: bash
+      env:
+        SYMBOLS: ${{ inputs.symbols-path }}
+        PLIST: ${{ inputs.google-service-plist }}
+        UPLOADER: ${{ steps.v.outputs.uploader }}
+      run: |
+        set -euo pipefail
+        N=0
+        for d in "$SYMBOLS"/*.dSYM; do
+          "$UPLOADER" -gsp "$PLIST" -p ios "$d"
+          N=$((N + 1))
+        done
+        { echo "### Firebase Crashlytics · ios"; echo "- $N dSYM subidos con $(basename "$(dirname "$UPLOADER")")/upload-symbols"; } >> "$GITHUB_STEP_SUMMARY"

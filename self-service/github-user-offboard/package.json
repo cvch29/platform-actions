@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-user-offboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Baja de una persona: inventario y retiro de accesos.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

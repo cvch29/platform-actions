@@ -104,7 +104,6 @@ runs:
         NAME="${NAME:0:52}"
         [[ -z "$TARGET" || "$TARGET" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || { echo "::error::target-url inválida"; exit 1; }
         URL="${TARGET:-http://${SVC}.${NS}.svc.cluster.local:${PORT}}"
-        # Scripts autocontenidos (sin imports locales) para montarlos como un único archivo.
         kubectl -n "$K6NS" create configmap "$NAME" --from-file=test.js="$SCRIPT" \
           --dry-run=client -o yaml | kubectl apply -f -
         cat <<EOF | kubectl apply -f -

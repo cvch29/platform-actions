@@ -1,0 +1,82 @@
+name: license-check
+description: >-
+  Licencias de las dependencias (Trivy): lista las prohibidas por la plataforma y, con mode=block, falla. En el PR,
+  Dependency Review ya bloquea las que se agregan; esto cubre las que ya estaban. Node.js requiere las dependencias
+  instaladas (node_modules) para leer todas las licencias.
+author: DevSecOps
+
+inputs:
+  scan-ref:
+    description: "Ruta a analizar."
+    required: false
+    default: "."
+  denied:
+    description: "Regexp (ERE, sin mayúsculas/minúsculas) de licencias prohibidas."
+    required: false
+    default: "^(AGPL|GPL|SSPL|BUSL|CC-BY-NC)"
+  mode:
+    description: "report (solo avisa) | block (falla)."
+    required: false
+    default: "report"
+  exceptions-file:
+    description: "Archivo con paquetes exceptuados, uno por línea (# = comentario). Se ignora si no existe."
+    required: false
+    default: ".license-exceptions"
+
+outputs:
+  count:
+    description: "Paquetes con licencia prohibida."
+    value: ${{ steps.check.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        REF: ${{ inputs.scan-ref }}
+        DENIED: ${{ inputs.denied }}
+        MODE: ${{ inputs.mode }}
+      run: |
+        [[ -e "$REF" ]] || { echo "::error::scan-ref no existe"; exit 1; }
+        [[ "$MODE" =~ ^(report|block)$ ]] || { echo "::error::mode debe ser report|block"; exit 1; }
+        rc=0; grep -E "$DENIED" <<< "" 2>/dev/null || rc=$?
+        (( rc < 2 )) && [[ -n "$DENIED" ]] || { echo "::error::denied no es una expresión regular válida"; exit 1; }
+
+    - name: Trivy licenses
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: fs
+        scan-ref: ${{ inputs.scan-ref }}
+        scanners: license
+        format: json
+        output: trivy-licenses.json
+        exit-code: "0"
+
+    - name: Check
+      id: check
+      shell: bash
+      env:
+        DENIED: ${{ inputs.denied }}
+        MODE: ${{ inputs.mode }}
+        EXCEPTIONS: ${{ inputs.exceptions-file }}
+      run: |
+        set -euo pipefail
+        EXC='[]'
+        [[ ! -f "$EXCEPTIONS" ]] || EXC=$(jq -Rnc '[inputs | sub("#.*"; "") | gsub("^\\s+|\\s+$"; "") | select(. != "")]' "$EXCEPTIONS")
+        FOUND=$(jq -c --arg rx "$DENIED" --argjson exc "$EXC" '
+          [.Results[]?.Licenses[]?
+            | select(.PkgName != null and .PkgName != "")
+            | select([.Name | gsub("[()]"; "") | split(" OR ")[] | select((test($rx; "i") | not) or test("classpath"; "i"))] | length == 0)
+            | {pkg: .PkgName, license: .Name}
+            | select(.pkg as $p | $exc | index($p) | not)] | unique' trivy-licenses.json)
+        N=$(jq length <<< "$FOUND")
+        echo "count=$N" >> "$GITHUB_OUTPUT"
+        if (( N == 0 )); then echo "Licencias: sin dependencias prohibidas" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+        {
+          echo "### Licencias prohibidas ($N)"; echo; echo "| Paquete | Licencia |"; echo "|---|---|"
+          jq -r '.[:100][] | "| \(.pkg) | \(.license) |"' <<< "$FOUND"
+        } >> "$GITHUB_STEP_SUMMARY"
+        MSG="$N dependencia(s) con licencia prohibida (detalle en el resumen del job)"
+        if [[ "$MODE" == block ]]; then echo "::error::$MSG"; exit 1; fi
+        echo "::warning::$MSG"

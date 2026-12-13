@@ -16,7 +16,6 @@ runs:
     - name: GitHub API client
       id: lib
       shell: bash
-      # GITHUB_ENV recibe solo la ruta del propio checkout de la action (validada: sin saltos de línea ni caracteres de shell)
       run: | # zizmor: ignore[github-env]
         set -euo pipefail
         LIB=$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/github-api.sh

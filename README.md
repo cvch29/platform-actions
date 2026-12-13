@@ -1,6 +1,6 @@
 # platform-actions
 
-Composite actions organizadas **por dominio**, una responsabilidad por action. Se consumen con tag inmutable:
+Actions organizadas **por dominio**, una responsabilidad por action: **composite** cuando orquestan herramientas (build, escáneres, Terraform, kubectl) y **JavaScript (TypeScript)** cuando la lógica es de API de GitHub (ver [Actions JavaScript](#actions-javascript)). Se consumen con tag inmutable:
 
 ```yaml
 uses: cvch29/platform-actions/<dominio>/<action>@main
@@ -9,11 +9,13 @@ uses: cvch29/platform-actions/domains/<familia>/<stack>/<action>@main
 
 ```
 platform-actions/
-├── lib/github-api.sh               cliente de la API de GitHub (REST / GraphQL con curl + jq): reemplaza a GitHub CLI
+├── lib/                            @platform-actions/lib: código común de las actions JavaScript (src/*.ts)
+│   └── github-api.sh               cliente de la API (curl + jq) solo para scripts inline de workflows; sin GitHub CLI
+├── scripts/build.mjs               empaquetado de una action JavaScript (esbuild → <action>/dist/index.mjs); workspace pnpm en la raíz
 ├── shared/                         base común (versión, tags, OIDC, AKS, change detection, back-merge)
 ├── quality/                        gobierno de PR/commits, Sonar, lint de CI
 ├── security/                       SAST, SCA, secretos, IaC, imagen, supply chain, DAST, SAST móvil
-├── testing-automation/             Karate, k6, Appium en Kobiton
+├── testing-automation/             Karate, k6, Appium en Kobiton, E2E con mocks
 ├── chaos-engineering/              Litmus
 ├── platform-engineering/           imagen, GitOps, despliegue, contrato Helm, release readiness, Port
 ├── self-service/                   autoservicio (platform-selfservice): equipos tribu/squad, repos, acceso, AKS, Functions
@@ -28,8 +30,8 @@ platform-actions/
     ├── backend-api/                contrato y publicación: openapi-lint · breaking-changes · apim-publish
     ├── library/build/              librerías maven · gradle · npm: verify (pruebas + Sonar) · publish (GitHub Packages)
     └── mobile/
-        ├── android/                setup · build-test · build-release
-        ├── ios/                    setup · build-test · build-release
+        ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release
+        ├── ios/                    setup (usa xcode-select) · xcode-select · build-test · build-release
         ├── react-native/           setup · build-test (el binario lo hacen android/ios tras expo prebuild)
         └── distribute/             firebase · kobiton · google-play · app-store
 ```
@@ -46,61 +48,142 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 
 | Dominio | Action | Qué hace |
 |---|---|---|
-| **shared** | `github-api` | Deja `lib/github-api.sh` disponible en un workflow (exporta `GITHUB_API_SH`). Las actions lo usan directo con `github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }`. **No se usa GitHub CLI (`gh`)**: toda llamada es REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F`, y subcomandos `release` (view, finals, download, create, publish), `pr` (find, create, auto-merge, comment) y `label ensure` |
+| **shared** | `github-api` | Deja `lib/github-api.sh` disponible para los scripts inline de un workflow (exporta `GITHUB_API_SH`). **No se usa GitHub CLI (`gh`)**: REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F` y `release` (view, finals, download, create). Las actions no lo usan: la lógica de API va en actions JavaScript |
 | | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → squad dueño (custom properties o topics) o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
 | | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |
 | | `release-publish` | Publica el Release final (pre-release → Latest) tras verificar prod |
 | | `gitflow-backmerge` | PR automático `main → develop` tras liberar |
-| | `tbd-cherry-pick` | TBD: PR automático `cherry-pick/pr-<N>-<X.Y.Z> → release/X.Y.Z` de un fix fusionado en `main` (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
+| | `tbd-cherry-pick` | TBD: PR automático `hotfix/<X.Y.Z>-pr-<N> → release/X.Y.Z` de un fix fusionado en `main` (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
 | | `release-cut` | Corta la rama desde la base correcta. TBD: `release/X.Y.Z` desde `main`. GitFlow: `release/X.Y.Z` desde `develop`. Hotfix desde la versión publicada (`hotfix/X.Y.Z` en GitFlow). Versión por commits; PR `chore(release)` con el CHANGELOG |
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
+| | `notify-teams` | Tarjeta adaptativa en un canal de Microsoft Teams (webhook de Workflows): estado, hechos, enlaces (incluye el del run) y menciones; sin webhook no hace nada |
+| | `azure-keyvault-secrets` | Lee secretos de un Azure Key Vault (requiere `azure-login`); valores enmascarados en el output `json` |
+| | `jira-sync` | Tickets de Jira de un cambio (claves explícitas, texto o commits entre dos refs; `from-ref: latest-release` = desde lo que está en prod): comentario, fixVersion (la crea; `release-version` la marca liberada) y transición. Jira Cloud (email + API token, API v3) o Data Center (PAT, API v2); los errores avisan sin cortar el pipeline |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
-| | `commit-lint` | commitlint, merge commits, commits firmados |
+| | `commit-lint` | Conventional Commits con commitlint empaquetado (`@commitlint/config-conventional`; JavaScript, sin instalar nada), sin merge commits, commits firmados; resumen por commit |
 | | `sonar-scan` | SonarQube + Quality Gate con el scanner de cada build: `maven` (Java), `gradle` (Android / Kotlin) o `cli` (Node, Go, Python, iOS, React Native). Dos análisis según el evento: **PR** (`pull_request`: `pullrequest.key/branch/base`) y **rama** (`push`, `workflow_dispatch` o `schedule` nocturno: `branch.name`). Siempre `projectName`, `projectVersion` = `<versión>-<run>` (input o CHANGELOG / pom / gradle.properties / package.json) y `sourceEncoding`. El repo **no necesita el plugin**: maven lo invoca por coordenadas con la versión fijada en la action (`maven-plugin-version`) y gradle lo inyecta con un init script (`gradle-plugin-version`) si el build no aplica `org.sonarqube`. **Visibilidad para el desarrollador:** descubre los reportes JaCoCo y Android Lint de todos los módulos (sin rutas a mano), excluye de cobertura lo indicado en `coverage-exclusions`, en ramas distintas de la principal fija `newCode.referenceBranch`, y publica la cobertura interactiva (artifact `jacoco-coverage-report`) y el resultado de Sonar —Quality Gate y sus condiciones, métricas, issues y hotspots— en el resumen del job, como anotaciones en el diff del PR y en el artifact `sonar-report`. El Quality Gate corta el job al final, con los reportes ya publicados |
-| | `workflow-lint` | yamllint, actionlint, zizmor, pinning por SHA |
+| | `workflow-lint` | yamllint, actionlint, zizmor, pinning por SHA y solo actions oficiales (`official-owners`) |
+| | `tflint` · `terraform-docs` | Terraform: TFLint con el ruleset de Azure · README de cada módulo al día |
+| | `test-report` | JUnit (Surefire, Gradle, jest-junit, pytest…) + cobertura de líneas (JaCoCo, Cobertura, lcov, perfil de Go) en el resumen, anotaciones de las fallidas y umbrales opcionales (`fail-on-failure`, `min-coverage`) |
+| | `flaky-tests` | Pruebas intermitentes a partir del historial (artifacts `test-results-*` que deja `test-report`): pasan y fallan sobre el mismo commit, o alternan en la rama |
 | **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs · gitleaks (CLI fijado por versión + SHA256; commits del PR o historial completo) |
 | | `codeql-config/<dominio>/<tecnología>/{pr,analysis}.yml` | Archivos de análisis CodeQL por dominio (`backend-ms`, `backend-fun`, `mobile`, `library`) y tecnología: `pr` (`security-extended`, en `pull_request`) y `analysis` (`security-and-quality`, en `push` / manual / nocturno), con `paths-ignore` por tecnología (`build`, `.gradle`, `node_modules`, `Pods`, `target`, `vendor`…). `codeql-scan` (input `config`) y `codeql-stack` (input `domain`) eligen el perfil por evento |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
-| | `dast-scan` | ZAP baseline / API (Fortify cuando esté licenciado) |
+| | `checkov-scan` | Checkov sobre código Terraform o sobre un plan (`plan-directory`); excepciones con motivo en `.checkov.yaml` |
+| | `dast-scan` | `engine`: `zap` (baseline / API con OpenAPI) · `fortify-sc-dast` (ScanCentral DAST vía SSC con fcli: inicia con los scan settings del servicio y espera a que complete) · `fortify-fod` (FoD DAST Automated, asíncrono). fcli con la action oficial `fortify/github-action/setup` |
 | | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN) |
-| **testing-automation** | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno) |
+| | `image-verify` | Antes de promover / desplegar: firma Cosign keyless de un workflow de `platform-workflows` (main o tag) + attestation SPDX (mismo control que Kyverno, adelantado) |
+| | `artifact-attest` | Provenance SLSA (`actions/attest-build-provenance`) de archivos (AAB, IPA, JAR…) o de una imagen por digest; verificable con `gh attestation verify`. El job necesita `id-token: write` y `attestations: write` |
+| | `scorecard` | OpenSSF Scorecard → SARIF en Code scanning (categoría `scorecard`) + resumen |
+| | `license-check` | Licencias prohibidas (GPL, AGPL, SSPL…) en todas las dependencias, con Trivy; `report` o `block`; excepciones en `.license-exceptions` |
+| | `sbom-monitor` | CVE nuevos en imágenes ya desplegadas, desde la SBOM atestada (Cosign + Trivy). Lo que no se puede analizar se informa, no se da por limpio |
+| **testing-automation** | `e2e-mocks` | E2E rápidas en el PR según `e2e/e2e.yaml`: dependencias simuladas con Prism desde su contrato (y mock Karate opcional), fuzz del contrato propio con Schemathesis, escenarios Karate o pruebas e2e de la app. Backend y mobile. Ver `testing-automation/e2e-mocks/README.md` |
+| | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno) |
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
 | | `kobiton-appium` | Corre WebdriverIO en dispositivos reales sobre `kobiton-app` (o sube `app-path` con `distribute/kobiton`) |
+| | `contract-tests` | Pact: `publish`, `can-i-deploy` y `record-deployment` contra el Pact Broker con la imagen oficial `pact-cli` |
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
 | **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime con el binario ya construido en el runner / rc → final con el mismo digest |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout Healthy |
 | | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
 | | `release-readiness` | prod: versión certificada `vX.Y.Z` (tag + Release pre-release creados por la App en el sign-off de QA), rc de origen, integrada en la rama; publicada = se niega (usar rollback) |
 | | `port-report` | UPSERT en Port sin bloquear |
-| | `terraform` | Root module con state en Azure Storage (Entra ID, sin llaves): init (`-lockfile=readonly`) → validate → plan (resumen en el job) → apply/destroy del mismo plan · `command: output` devuelve los outputs del state |
+| | `js-actions-build` · `js-actions-publish` | Compila las actions JavaScript del workspace pnpm (lockfile congelado, formato, typecheck, tests, esbuild) y devuelve los `dist/` cambiados · los commitea firmados por la App y publica tag `vX.Y.Z` + Release |
+| | `terraform` | Root module con state en Azure Storage (Entra ID, sin llaves): init (`-lockfile=readonly`) → validate → plan (resumen en el job) → apply/destroy del mismo plan · `command: output` devuelve los outputs del state. Opcional: varios `var-file`, módulos privados (`modules-token`) y `expected-plan-hash` (aplica solo si el plan es el revisado) |
+| | `terragrunt` · `terragrunt-validate` · `terragrunt-setup` | Plan / apply de una unidad de Terragrunt (mismo resumen y `plan-hash` que `terraform`; `module-dir` para las siguientes) · formato + validate de todas las unidades sin credenciales · instalación |
+| | `terraform-cost-comment` | Un comentario en el PR con el costo mensual de todos los planes (Infracost) |
+| | `terraform-validate` | fmt + validate + `terraform test` de cada módulo o stack de una carpeta, sin credenciales |
+| | `terraform-policy` · `terraform-cost` | Sobre el `tfplan` de `terraform` (command `plan`): políticas Rego con Conftest (binario verificado por SHA256; deny falla, warn anota; `*_test.rego` se verifican antes) · costo mensual y diferencia con Infracost (`max-monthly-increase` opcional) |
+| | `ivanti-change` | Gestión de cambios en Ivanti Neurons for ITSM (OData + REST API key): `open` (evidencias del pipeline; campos configurables por tenant con `fields-json`), `wait-approval` (CAB; rechazo o plazo vencido = no se despliega), `close` (resultado y estado) |
+| | `dynatrace-deployment` | Evento `CUSTOM_DEPLOYMENT` (Events API v2) sobre las entidades del servicio; con `verify-minutes` revisa los problemas que Davis abrió desde el despliegue (`fail-on-problems` para cortar) |
+| | `gitops-diff` | En un PR de `platform-charts`: render Helm de cada `envs/<env>/<servicio>` afectado en base y head (chart en `chartRevision` + values del servicio en `sourceRevision` + values GitOps) y diff en un comentario fijo (Secrets redactados) |
+| | `deploy-freeze` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): `check` corta el pipeline (un JSON inválido también); `enable` / `except` / `disable` lo administran |
+| | `dora-metrics` | Frecuencia, lead time, tasa de fallos y recuperación por repo, desde los runs de `prod.yml` y `rollback.yml` |
 | **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Tribu/squad y sus equipos (inputs o custom properties/topics del repo) · namespace y Rollout desde `platform-charts/envs` |
-| | `github-team-create` · `github-team-members` | Equipo `tribu-<t>` o `squad-<t>-<s>` (hijo) con maintainers · alta/baja de miembros |
 | | `fleet-base-image-patch` | Rama de parche por repo desde la versión en prod con el digest nuevo de la imagen base (sin checkout, commit firmado por la App); agrega al equipo de plataforma como reviewer de `release` y `prod` (`platform-reviewers-team`); reporte de flota por estado |
 | | `github-org-custom-properties` | Esquema de custom properties de la organización (tribu, squad, family, stack, branching): plan + aplicación idempotente sin quitar valores |
 | | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS (`adopt: true` regulariza un repo existente sin dueño) · rulesets + environments por TBD/GitFlow · solo environments dev/qa/release/prod (reviewers del squad, más plataforma con `platform-reviewers-team`, y deployment refs; la usa `github-repo-protect`) |
-| | `github-repo-access` · `github-repo-archive` | Acceso de otro equipo (sin admin) · archivado con confirmación y chequeo GitOps |
-| | `tf-github-repo` · `tf-github-repo-archive` | Igual que `github-repo-create` + `github-repo-protect` / `github-repo-archive`, con Terraform (state en Azure Storage; adopta con `import` lo creado con `gh`) |
-| | `tf-github-team` · `tf-github-team-members` | Igual que `github-team-create` / `github-team-members`, con Terraform (leer-modificar-aplicar sobre el state del equipo) |
-| | `tf-github-repo-access` | Igual que `github-repo-access`, con Terraform (mapa de accesos del repo en su state) |
+| | `tf-github-repo` · `tf-github-repo-archive` | Repo con el mismo resultado que `github-repo-create` + `github-repo-protect`, con Terraform (state en Azure Storage; adopta con `import` un repo existente) · archivado con confirmación y sin despliegues GitOps vigentes (`gitops-repository`) |
+| | `tf-github-team` · `tf-github-team-members` | Equipo `tribu-<t>` o `squad-<t>-<s>` (hijo) con maintainers · alta/baja de miembros, con Terraform (leer-modificar-aplicar sobre el state del equipo) |
+| | `tf-github-repo-access` | Acceso de otro equipo (sin admin), con Terraform (mapa de accesos del repo en su state) |
+| | `tf-github-vars` | Paso interno de las `tf-github-*` (JavaScript): arma el `tfvars.json` desde inputs + state + lo que haya que adoptar con `import` |
 | | `github-workflow-dispatch` | Ejecuta el workflow de un repo (`workflow_dispatch`) validando antes el trigger, los inputs declarados, los obligatorios y los valores `choice`/`boolean`; opcionalmente espera la conclusión |
 | | `github-package-download` | Última versión final (`X.Y.Z`) de un package de GitHub Packages (maven, npm o container) con `SHA256SUMS` |
 | | `aks-cluster-report` | Reporte de solo lectura de un AKS por secciones (`cluster` solo ARM · `nodes` · `pods` · `network`), una lectura por recurso |
 | | `aks-restart-workload` · `aks-diagnostics` | Reinicio de Rollout/Deployment esperando Healthy · diagnóstico de solo lectura |
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
+| | `credentials-expiry` | Vencimientos de certificados (PEM/DER/P12), perfiles `.mobileprovision`, tokens de SonarQube y Dynatrace y fechas declaradas (`nombre=YYYY-MM-DD`); output `report` para Teams |
+| | `gitops-app` | Cambios en `platform-charts`: alta de servicio y cuota de namespace (PR) y ambientes efímeros por PR (commit) |
+| | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |
+| | `github-security-alerts` · `github-access-review` | Alertas de GHAS por squad con SLA · revisión de accesos para auditoría (CSV) |
+| | `github-user-offboard` | Baja de una persona: inventario y retiro de accesos que no gestiona Terraform |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
+| **domains/backend-ms/db-migration** | — | Flyway (`validate` / `info` / `migrate`) o Liquibase (`validate` / `status` / `update`) con las imágenes oficiales fijadas por digest; credenciales solo por variables de entorno del contenedor |
 | **domains/library/build** | — | `mode: verify` (build + pruebas + Sonar con el scanner del stack) · `mode: publish` (fija la versión y publica en GitHub Packages; idempotente en maven y npm) |
+| **domains/mobile/crashlytics-symbols** | — | Símbolos a Firebase Crashlytics: android `mapping.txt` con firebase-tools (`crashlytics:mappingfile:upload --resource-file` con el mapping file id compilado en la app) + `.so` nativas (`crashlytics:symbols:upload`), WIF de GCP · ios dSYM con `upload-symbols` del SDK (CocoaPods o SPM) |
+| **domains/mobile/rollout-advance** | — | Rollout escalonado de Google Play según Android Vitals (crash y ANR): avanza, espera o detiene. `report` solo recomienda. iOS no aplica: el phased release avanza solo |
+| **domains/mobile/firebase-test-lab** | — | Pruebas en Firebase Test Lab con gcloud (WIF): android `robo` (sin escribir pruebas) o `instrumentation`, ios `xctest`; resultado por dispositivo en el resumen, falla si alguna prueba falla |
+| **domains/mobile/app-size** | — | Tamaño de APK / AAB / IPA en el resumen y presupuesto opcional (`max-mb`, `max-growth-percent` sobre `baseline-bytes`) |
+| **domains/mobile/store-compliance** | — | Antes de las tiendas: android `bundletool validate` + `targetSdkVersion` mínimo + permisos sensibles que exigen declaración en Play Console · ios `PrivacyInfo.xcprivacy` (app y frameworks) + vigencia del perfil embebido. Por defecto solo anota |
 | **domains/mobile/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado) |
 | **domains/mobile/distribute** | `firebase` · `kobiton` · `google-play` · `app-store` | App Distribution (WIF) · App Repository de Kobiton (`uploadUrl` → S3 → `POST /apps`; outputs `app`, `version-id`, `app-id`) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
 
 ## Convenciones
 
-- Actions de terceros fijadas por SHA de 40 caracteres con la versión en comentario; internas por tag inmutable.
+- Actions de terceros **solo oficiales** (GitHub o el fabricante de la herramienta: `actions`, `github`, `azure`, `docker`, `hashicorp`, `google-github-actions`, `aquasecurity`, `SonarSource`, `gradle`, `anchore`, `sigstore`, `port-labs`, `zaproxy`, `pnpm`, `ruby`, `hadolint`, `oasdiff`, `fortify`), fijadas por SHA de 40 caracteres con la versión en comentario; internas por tag inmutable. Si no hay una oficial, se crea una action propia (p. ej. `ios/xcode-select`, `android/sdk-setup`, `commit-lint`). `ci-lint.yml` y `workflow-lint` lo verifican.
 - Cada input con `description` y `required`; el primer step valida formato/rango (los `action.yml` no soportan `type`).
-- Datos controlables por usuarios solo vía `env:`; nunca se escribe en `GITHUB_ENV`/`GITHUB_PATH` (se usan outputs de step).
-- `ci-lint.yml` exige la estructura `<dominio>/<action>/action.yml`, inputs documentados y usados, y pinning.
+- Datos controlables por usuarios solo vía `env:`; nunca se escribe en `GITHUB_ENV`/`GITHUB_PATH` (se usan outputs de step), salvo rutas de herramientas validadas que los pasos siguientes necesitan como entorno (`shared/github-api`, `android/sdk-setup`).
+- `ci-lint.yml` exige la estructura `<dominio>/<action>/action.yml`, inputs documentados y usados, y pinning; y para las actions JavaScript, formato + typecheck + tests + build (pnpm).
 - `domains/` agrupa las actions específicas de un tipo de componente; el resto de dominios son transversales a todos los stacks.
 - SemVer: mover o renombrar una action = MAJOR (v2 → v3 al crear `domains/` y mover `setup-java-maven`, `maven-verify` y `java-app-dist`).
+
+## Actions JavaScript
+
+Las actions con lógica de API de GitHub (releases, PRs, rulesets, environments, propiedad, autorización, parches de flota) son **JavaScript escritas en TypeScript**: `runs: using: node24` con `main: dist/index.mjs`. Son un **workspace pnpm**: cada una es un paquete con su propio `package.json`.
+
+```
+platform-actions/
+├── package.json · pnpm-workspace.yaml · pnpm-lock.yaml   workspace (pnpm), catálogo de versiones y herramientas (tsc, vitest, esbuild, prettier)
+├── tsconfig.base.json · .prettierrc.json                 configuración común (cada paquete la extiende)
+├── scripts/build.mjs                                     empaqueta el paquete actual: src/main.ts → dist/index.mjs (esbuild)
+├── lib/                                                  @platform-actions/lib: código común
+│   ├── src/*.ts                                          inputs · github (Octokit + reintentos) · releases · pulls · commits · environments · ownership · changelog · semver · git
+│   └── test/*.test.ts
+└── <dominio>/<action>/                                   @platform-actions/<action>
+    ├── action.yml                                        contrato (inputs / outputs), runs: node24
+    ├── package.json · tsconfig.json                      dependencias propias (catalog: / workspace:*) y scripts build · typecheck · test
+    ├── src/main.ts                                       entrada: lee inputs → llama a lib/ → outputs y resumen; termina en run(main)
+    ├── src/<tema>.ts                                     lógica pura (sin I/O) cuando la hay
+    ├── test/*.test.ts                                    vitest de la lógica pura
+    └── dist/index.mjs                                    bundle generado (lo commitea js-actions-release)
+```
+
+```
+quality/               commit-lint
+shared/                actor-validate · release-tag · release-publish · release-cut · gitflow-backmerge · tbd-cherry-pick
+platform-engineering/  release-readiness · gitops-history · js-actions-publish
+self-service/          authorize · ownership-resolve · service-resolve · github-repo-create · github-repo-protect
+                       github-repo-environments · github-repo-diagnose · github-org-custom-properties
+                       github-workflow-dispatch · github-package-download · fleet-base-image-patch · tf-github-vars
+```
+
+- **Dependencias**: cada `package.json` declara solo lo que importa (`@actions/core`, `@actions/github`, `@actions/exec`, `yaml`) con `catalog:` (versión exacta, una sola vez en `pnpm-workspace.yaml`) y `@platform-actions/lib` con `workspace:*`. Las herramientas de desarrollo están en el `package.json` raíz.
+- **Orden del código**: comentario de cabecera (qué hace la action) → imports agrupados y ordenados (Node, terceros, `@platform-actions/lib`, locales; lo hace prettier) → tipos y helpers → `async function main()` → `run(main)`. Formato con prettier (`.prettierrc.json`).
+- **Desarrollo** (Node 24 y pnpm; la versión de pnpm sale de `packageManager`):
+
+  ```bash
+  pnpm install
+  pnpm check                                        # formato + typecheck + tests + build de todo el workspace
+  pnpm --filter @platform-actions/authorize test    # un solo paquete (o `pnpm test` dentro de su carpeta)
+  pnpm format                                       # aplica prettier
+  ```
+
+  Nueva action: carpeta `<dominio>/<action>/` con `action.yml` (`using: node24`, `main: dist/index.mjs`), `package.json` (`@platform-actions/<action>`, scripts `build: node ../../scripts/build.mjs`, `typecheck: tsc --noEmit`, `test: vitest run`), `tsconfig.json` (`extends: ../../tsconfig.base.json`) y `src/main.ts`.
+- **`dist/` lo publica la automatización** ([`js-actions-release.yml`](.github/workflows/js-actions-release.yml)): al fusionar en `main` cambios en `src/`, `lib/`, dependencias o el build, la action [`js-actions-build`](platform-engineering/js-actions-build/action.yml) instala con el lockfile congelado, verifica y recompila, y [`js-actions-publish`](platform-engineering/js-actions-publish/action.yml) commitea los `dist/` que cambiaron (commit firmado por la GitHub App, fast-forward sobre el commit compilado) y publica la **versión del repositorio**: tag `vX.Y.Z` + Release Latest con las actions recompiladas y los commits. La versión sale de los commits convencionales desde el último tag (`feat` = minor, `!`/`BREAKING CHANGE` = major, resto = patch); el primer Release usa `version` del `package.json` raíz. En el PR, `ci-lint.yml` verifica formato, typecheck, tests y que compile; no hace falta commitear `dist/`.
+  - Requiere que la App de plataforma (`PLATFORM_APP_CLIENT_ID` / `PLATFORM_APP_PRIVATE_KEY`) pueda saltar el ruleset de `main` y de los tags `v*`.
+  - Entre la fusión y el commit de `dist/` (un par de minutos) `@main` ejecuta el bundle anterior; para fijar una versión, usar el tag `vX.Y.Z`.
+- **Composite o JavaScript**: composite si el trabajo es correr herramientas (build, escáneres, Terraform, kubectl, Helm); JavaScript si es lógica sobre la API de GitHub o transformar datos (JSON, YAML, CHANGELOG). Las `tf-github-*` son composites (Terraform) y delegan el armado de variables en `tf-github-vars`.

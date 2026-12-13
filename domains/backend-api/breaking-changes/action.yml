@@ -32,7 +32,6 @@ runs:
         set -euo pipefail
         [[ "$ALLOW" =~ ^(true|false)$ ]] || { echo "::error::allow-breaking debe ser true|false"; exit 1; }
         [[ "$BASE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::base-ref inválido"; exit 1; }
-        # Sin git fetch: el checkout (fetch-depth: 0) ya trae origin/* y no deja credenciales (persist-credentials: false)
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0 (historial, ramas y tags)"; exit 1; }
         git rev-parse -q --verify "refs/remotes/origin/$BASE" >/dev/null || { echo "::error::No existe origin/$BASE en el checkout"; exit 1; }
         if git cat-file -e "origin/$BASE:$SPEC" 2>/dev/null; then

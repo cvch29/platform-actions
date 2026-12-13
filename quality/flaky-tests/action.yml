@@ -1,0 +1,36 @@
+name: flaky-tests
+description: >-
+  Detecta pruebas intermitentes con el historial que dejan los pipelines (artifacts test-results-* de test-report):
+  las que pasan y fallan sobre el mismo commit y las que alternan en la misma rama.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con actions: read en los repositorios."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  repositories:
+    description: "Repositorios (sin owner), separados por coma o espacio."
+    required: true
+  days:
+    description: "Ventana en días (1-90)."
+    required: false
+    default: "14"
+  max-artifacts:
+    description: "Resultados por repositorio como máximo (1-200)."
+    required: false
+    default: "60"
+  min-flips:
+    description: "Alternancias pasa/falla en una rama para considerarla intermitente (2-20)."
+    required: false
+    default: "3"
+
+outputs:
+  count:
+    description: "Pruebas intermitentes detectadas."
+
+runs:
+  using: node24
+  main: dist/index.mjs

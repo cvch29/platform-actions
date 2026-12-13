@@ -93,50 +93,13 @@ runs:
 
     - name: Variables
       id: vars
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        REPO: ${{ inputs.repository }}
-        TEAM: ${{ inputs.team-slug }}
-        PERM: ${{ inputs.permission }}
-        OP: ${{ inputs.operation }}
-        PROTECTED: ${{ inputs.protected-teams }}
-        HAS_STATE: ${{ steps.state.outputs.has-state }}
-        STATE: ${{ steps.state.outputs.outputs-json }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        github_api "repos/$ORG/$REPO" --silent 2>/dev/null || { echo "::error::No existe $ORG/$REPO"; exit 1; }
-        PROT=$(tr ', ' '\n\n' <<<"$PROTECTED" | sed '/^$/d' | jq -R -s -c 'split("\n") | map(select(. != ""))')
-        IMPORT_TEAMS='[]'
-        if [[ "$HAS_STATE" == "true" ]]; then
-          ACCESS=$(jq -c '.access // {}' <<<"$STATE")
-        else
-          # Adopta los accesos de otros equipos otorgados con la versión sin Terraform (nunca admin ni equipos protegidos)
-          ACCESS=$(github_api --paginate "repos/$ORG/$REPO/teams?per_page=100" --jq '.[] | {(.slug): .permission}' \
-            | jq -s -c --argjson prot "$PROT" 'add // {} | with_entries(select(.value != "admin" and (.key as $k | $prot | index($k) | not)))')
-          IMPORT_TEAMS=$(jq -c 'keys' <<<"$ACCESS")
-          [[ "$IMPORT_TEAMS" == "[]" ]] || echo "::notice::Se adoptan accesos existentes: $IMPORT_TEAMS"
-        fi
-        CUR=$(jq -r --arg t "$TEAM" '.[$t] // ""' <<<"$ACCESS")
-        if [[ "$OP" == "grant" ]]; then
-          github_api "orgs/$ORG/teams/$TEAM" --silent 2>/dev/null || { echo "::error::No existe el equipo $TEAM"; exit 1; }
-          ACCESS=$(jq -c --arg t "$TEAM" --arg p "$PERM" '. + {($t): $p}' <<<"$ACCESS")
-          if [[ "$CUR" == "$PERM" ]]; then R="sin cambios ($PERM)"; elif [[ -n "$CUR" ]]; then R="$CUR → $PERM"; else R="otorgado ($PERM)"; fi
-        else
-          ACCESS=$(jq -c --arg t "$TEAM" 'del(.[$t])' <<<"$ACCESS")
-          if [[ -n "$CUR" ]]; then R="revocado"; else R="no tenía acceso gestionado"; fi
-        fi
-        jq -n --arg org "$ORG" --arg repo "$REPO" --argjson access "$ACCESS" --argjson prot "$PROT" --argjson it "$IMPORT_TEAMS" \
-          '{organization: $org, repository: $repo, access: $access, protected_teams: $prot, import_teams: $it}' \
-          > "$RUNNER_TEMP/tf-repo-access.tfvars.json"
-        echo "file=$RUNNER_TEMP/tf-repo-access.tfvars.json" >> "$GITHUB_OUTPUT"
-        {
-          echo "### Acceso \`$TEAM\` → \`$REPO\` · Terraform: $R"
-          echo "| Equipo | Permiso |"; echo "|---|---|"
-          jq -r 'to_entries[] | "| `\(.key)` | \(.value) |"' <<<"$ACCESS"
-        } >> "$GITHUB_STEP_SUMMARY"
+      uses: cvch29/platform-actions/self-service/tf-github-vars@main
+      with:
+        token: ${{ inputs.token }}
+        resource: repo-access
+        params: ${{ toJSON(inputs) }}
+        has-state: ${{ steps.state.outputs.has-state }}
+        state-json: ${{ steps.state.outputs.outputs-json }}
 
     - name: Terraform plan/apply
       id: tf

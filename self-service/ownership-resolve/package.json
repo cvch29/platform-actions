@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/ownership-resolve",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Resuelve la propiedad tribu / squad y los slugs de sus equipos (tribu-<tribu>, squad-<tribu>-<squad>). Desde inputs (alta de equipos y repos) o desde un repositorio existente (custom properties…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

@@ -116,7 +116,6 @@ runs:
         SVC: ${{ inputs.test-suite || inputs.service-name }}
         ENVIRONMENT: ${{ inputs.environment }}
         BASE_URL: ${{ inputs.target-mode == 'url' && inputs.base-url || steps.pf.outputs.url }}
-        # La llave viaja por entorno (no por -D) para que no quede en la línea de comandos del proceso.
         FUNCTION_KEY: ${{ inputs.function-key }}
       run: |
         set -euo pipefail

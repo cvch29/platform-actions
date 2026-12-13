@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/ivanti-change",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gestión de cambios en Ivanti Neurons for ITSM: abre el cambio, espera la aprobación y lo cierra con el resultado.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

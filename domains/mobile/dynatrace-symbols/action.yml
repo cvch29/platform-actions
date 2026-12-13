@@ -93,7 +93,6 @@ runs:
         set -euo pipefail
         SIZE=$(wc -c < "$SYMBOLS" | tr -d ' ')
         (( SIZE <= 104857600 )) || { echo "::error::mapping.txt supera 100 MiB ($SIZE bytes): límite de Dynatrace"; exit 1; }
-        # El token va en un archivo de cabeceras (no en la línea de comandos del proceso)
         HDR="$RUNNER_TEMP/dt-headers"; umask 077
         printf 'Authorization: Api-Token %s\nContent-Type: text/plain\n' "$DT_TOKEN" > "$HDR"
         URL="$DT_URL/api/config/v1/symfiles/$DT_APP/$PKG/ANDROID/$VC/$VN"

@@ -1,0 +1,71 @@
+name: jira-sync
+description: >-
+  Sincroniza con Jira los tickets de un cambio: los obtiene de claves explícitas, de un texto (título del PR) o de los
+  commits entre dos refs del repositorio, y a cada uno le agrega un comentario, la fixVersion (la crea en el proyecto si
+  falta; opcionalmente la marca liberada) y una transición de estado. Jira Cloud (user-email + API token, API v3) o
+  Server / Data Center (Personal Access Token, API v2). Los errores de Jira son avisos salvo fail-on-error.
+author: DevSecOps
+
+inputs:
+  base-url:
+    description: "URL de Jira (https://<empresa>.atlassian.net o la de Data Center), variable JIRA_BASE_URL."
+    required: true
+  user-email:
+    description: "Jira Cloud: correo de la cuenta del API token. Vacío = Server / Data Center con PAT (Bearer)."
+    required: false
+    default: ""
+  api-token:
+    description: "API token (Cloud) o Personal Access Token (Data Center): secret JIRA_API_TOKEN."
+    required: true
+  projects:
+    description: "Claves de proyecto aceptadas, separadas por coma (variable JIRA_PROJECT_KEYS); evita falsos positivos como UTF-8."
+    required: false
+    default: ""
+  issues:
+    description: "Claves explícitas (ORD-12, PAY-7)."
+    required: false
+    default: ""
+  text:
+    description: "Texto donde buscar claves (p. ej. título y rama del PR)."
+    required: false
+    default: ""
+  from-ref:
+    description: "Ref inicial (excluida) para buscar claves en los commits, p. ej. el tag de la versión anterior; latest-release = el último Release publicado (lo que está en prod)."
+    required: false
+    default: ""
+  to-ref:
+    description: "Ref final (incluida), p. ej. el tag de la nueva versión."
+    required: false
+    default: ""
+  github-token:
+    description: "Token con contents read para leer los commits (obligatorio con from-ref / to-ref)."
+    required: false
+    default: ""
+  comment:
+    description: "Comentario para cada ticket (las URLs https quedan como enlaces). Vacío = no comenta."
+    required: false
+    default: ""
+  fix-version:
+    description: "fixVersion a asignar (p. ej. ms-orders-1.2.0). Vacío = no asigna."
+    required: false
+    default: ""
+  release-version:
+    description: "Marcar la fixVersion como liberada con la fecha de hoy. Valores permitidos: true | false."
+    required: false
+    default: "false"
+  transition:
+    description: "Transición o estado destino (p. ej. 'En QA', 'Done'). Vacío = no cambia el estado."
+    required: false
+    default: ""
+  fail-on-error:
+    description: "Fallar el paso si Jira devuelve error. Valores permitidos: true | false."
+    required: false
+    default: "false"
+
+outputs:
+  issues:
+    description: "Claves encontradas, separadas por coma."
+
+runs:
+  using: node24
+  main: dist/index.mjs

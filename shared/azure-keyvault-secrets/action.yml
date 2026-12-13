@@ -1,0 +1,22 @@
+name: azure-keyvault-secrets
+description: >-
+  Lee secretos de Azure Key Vault con la sesión OIDC de azure-login y los devuelve enmascarados en el output json
+  (fromJSON(steps.<id>.outputs.json).CLAVE). La identidad necesita el rol Key Vault Secrets User. No exporta variables
+  de entorno al resto del job.
+author: DevSecOps
+
+inputs:
+  vault-name:
+    description: "Nombre del Key Vault."
+    required: true
+  secrets:
+    description: "Una línea por secreto: CLAVE=nombre-del-secreto."
+    required: true
+
+outputs:
+  json:
+    description: "Objeto JSON CLAVE → valor (enmascarado en los logs)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

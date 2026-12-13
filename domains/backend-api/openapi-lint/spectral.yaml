@@ -1,11 +1,10 @@
-# Ruleset de plataforma para APIs REST publicadas en Azure API Management.
 extends: ["spectral:oas"]
 rules:
   operation-operationId: error
   operation-description: warn
   operation-tags: error
   info-contact: error
-  oas3-api-servers: off # los servers los define APIM por ambiente
+  oas3-api-servers: off
 
   path-versioned:
     description: Las rutas deben incluir la versión mayor (/api/v1/...).

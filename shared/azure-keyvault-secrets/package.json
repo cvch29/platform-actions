@@ -1,0 +1,18 @@
+{
+  "name": "@platform-actions/azure-keyvault-secrets",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lee secretos de Azure Key Vault con la sesión OIDC y los enmascara.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

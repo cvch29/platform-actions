@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/js-actions-publish",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Commitea los dist/ recompilados (firmado por la App) y publica el tag vX.Y.Z + Release del repositorio.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

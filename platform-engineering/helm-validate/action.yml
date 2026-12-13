@@ -75,7 +75,6 @@ runs:
         mkdir -p "$OUT"
         for env in $ENVS; do
           GITOPS_VALUES="$PC/envs/$env/$SVC/values.yaml"
-          # mismo orden que el ApplicationSet: base del servicio → ambiente del servicio → GitOps
           ARGS=(-f "$VALUES" -f "${VALUES%.yaml}-$env.yaml")
           [[ -f "$GITOPS_VALUES" ]] && ARGS+=(-f "$GITOPS_VALUES")
           echo "::group::Render $env"
@@ -111,8 +110,6 @@ runs:
         set -euo pipefail
         POL="$RUNNER_TEMP/policies"; AUDIT="$RUNNER_TEMP/policies-audit"
         mkdir -p "$POL" "$AUDIT"
-        # Políticas CEL (policies.kyverno.io). ImageValidatingPolicy (firma + SBOM) necesita el registry y Sigstore:
-        # se evalúa solo en admisión. Las Audit se reportan como aviso; el resto bloquea.
         shopt -s nullglob
         for p in "$PC"/tools/kyverno-policies/policies/*.yaml; do
           grep -q '^kind: ImageValidatingPolicy' "$p" && continue
@@ -121,7 +118,6 @@ runs:
         AUDIT_FILES=("$AUDIT"/*.yaml)
         for f in "$OUT"/*.yaml; do
           echo "::group::Kyverno $f"
-          # kyverno apply sale con 1 tanto si hay violaciones como si no puede cargar las políticas
           set +e
           "$KYVERNO_BIN" apply "$POL" --resource "$f" --remove-color 2>&1 | tee "$RUNNER_TEMP/kyverno.log"
           rc=${PIPESTATUS[0]}

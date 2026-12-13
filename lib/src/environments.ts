@@ -1,0 +1,132 @@
+import * as core from '@actions/core';
+
+import { fail } from './action.js';
+import { orNull, type GitHub } from './github.js';
+
+export const ENVIRONMENTS = ['dev', 'qa', 'release', 'prod'] as const;
+export type Env = (typeof ENVIRONMENTS)[number];
+
+export function deploymentRefs(env: Env, branching: 'tbd' | 'gitflow'): string[] {
+  switch (env) {
+    case 'dev':
+      return [branching === 'tbd' ? 'branch:main' : 'branch:develop'];
+    case 'qa':
+      return ['branch:main', 'branch:develop', 'branch:release/*', 'branch:hotfix/*', 'tag:v*'];
+    case 'release':
+      return ['branch:release/*', 'branch:hotfix/*', 'tag:v*'];
+    case 'prod':
+      return ['branch:main', 'tag:v*'];
+  }
+}
+
+export async function teamId(gh: GitHub, org: string, slug: string): Promise<number> {
+  const t = await orNull(gh.rest.teams.getByName({ org, team_slug: slug }));
+  return t?.id ?? fail(`No existe el equipo ${slug}`);
+}
+
+interface EnvSpec {
+  reviewers: string[];
+  refs: string[];
+}
+
+export async function putEnvironment(gh: GitHub, org: string, repo: string, name: Env, spec: EnvSpec): Promise<void> {
+  const ids = [];
+  for (const t of [...new Set(spec.reviewers)]) ids.push(await teamId(gh, org, t));
+  await gh.rest.repos.createOrUpdateEnvironment({
+    owner: org,
+    repo,
+    environment_name: name,
+    wait_timer: 0,
+    prevent_self_review: ids.length > 0,
+    reviewers: ids.map((id) => ({ type: 'Team' as const, id })),
+    deployment_branch_policy: spec.refs.length ? { protected_branches: false, custom_branch_policies: true } : null,
+  });
+  const { data } = await gh.rest.repos.listDeploymentBranchPolicies({
+    owner: org,
+    repo,
+    environment_name: name,
+    per_page: 100,
+  });
+  const existing = data.branch_policies.map((p) => ({ id: p.id!, ref: `${p.type ?? 'branch'}:${p.name}` }));
+  for (const ref of spec.refs) {
+    if (existing.some((e) => e.ref === ref)) continue;
+    const [type, pattern] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
+    await gh.rest.repos.createDeploymentBranchPolicy({
+      owner: org,
+      repo,
+      environment_name: name,
+      name: pattern,
+      type: type as 'branch' | 'tag',
+    });
+  }
+  for (const e of existing) {
+    if (spec.refs.includes(e.ref)) continue;
+    await gh.rest.repos.deleteDeploymentBranchPolicy({
+      owner: org,
+      repo,
+      environment_name: name,
+      branch_policy_id: e.id,
+    });
+    core.info(`Environment ${name}: ref ${e.ref} eliminada`);
+  }
+}
+
+export interface ApplyEnvironments {
+  org: string;
+  repo: string;
+  branching: 'tbd' | 'gitflow';
+  environments: Env[];
+  releaseTeam: string;
+  prodTeam: string;
+  platformTeam: string;
+}
+
+export async function applyEnvironments(gh: GitHub, o: ApplyEnvironments): Promise<void> {
+  const extra = o.platformTeam ? [o.platformTeam] : [];
+  const rows: string[][] = [];
+  for (const env of ENVIRONMENTS) {
+    if (!o.environments.includes(env)) continue;
+    const reviewers = env === 'release' ? [o.releaseTeam, ...extra] : env === 'prod' ? [o.prodTeam, ...extra] : [];
+    const refs = deploymentRefs(env, o.branching);
+    await putEnvironment(gh, o.org, o.repo, env, { reviewers, refs });
+    rows.push([`<code>${env}</code>`, reviewers.join(', ') || '—', refs.join(' ')]);
+  }
+  await core.summary
+    .addHeading(`Environments de <code>${o.repo}</code> (${o.branching})`, 3)
+    .addTable([
+      [
+        { data: 'Environment', header: true },
+        { data: 'Reviewers', header: true },
+        { data: 'Deployment refs', header: true },
+      ],
+      ...rows,
+    ])
+    .write();
+}
+
+export async function addReviewer(
+  gh: GitHub,
+  org: string,
+  repo: string,
+  env: string,
+  teamIdToAdd: number,
+): Promise<boolean> {
+  const cur = await orNull(gh.rest.repos.getEnvironment({ owner: org, repo, environment_name: env }));
+  if (!cur) return false;
+  const rules = cur.protection_rules ?? [];
+  const rr = rules.find((r) => r.type === 'required_reviewers') as
+    { prevent_self_review?: boolean; reviewers?: { type?: string; reviewer?: { id?: number } }[] } | undefined;
+  const reviewers = (rr?.reviewers ?? []).map((r) => ({ type: r.type as 'User' | 'Team', id: r.reviewer!.id! }));
+  if (reviewers.some((r) => r.type === 'Team' && r.id === teamIdToAdd)) return true;
+  const wait = rules.find((r) => r.type === 'wait_timer') as { wait_timer?: number } | undefined;
+  await gh.rest.repos.createOrUpdateEnvironment({
+    owner: org,
+    repo,
+    environment_name: env,
+    wait_timer: wait?.wait_timer ?? 0,
+    prevent_self_review: rr?.prevent_self_review ?? true,
+    reviewers: [...reviewers, { type: 'Team', id: teamIdToAdd }],
+    deployment_branch_policy: cur.deployment_branch_policy ?? null,
+  });
+  return true;
+}

@@ -47,7 +47,6 @@ runs:
         [[ -n "$KU" && -n "$KK" ]] || { echo "::error::Faltan KOBITON_USERNAME / KOBITON_API_KEY"; exit 1; }
         [[ "$API" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::api-url inválida"; exit 1; }
         API="${API%/}"
-        # Credenciales en un archivo de configuración de curl (no en la línea de comandos del proceso)
         CFG="$RUNNER_TEMP/kobiton.curl"; umask 077
         esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
         printf 'user = "%s:%s"\n' "$(esc "$KU")" "$(esc "$KK")" > "$CFG"

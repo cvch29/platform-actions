@@ -52,7 +52,6 @@ runs:
         [[ "$STACK" =~ ^(java|nodejs|golang)$ ]] || { echo "::error::stack debe ser java|nodejs|golang"; exit 1; }
         [[ "$MODE" =~ ^(verify|package)$ ]] || { echo "::error::mode debe ser verify|package"; exit 1; }
 
-    # ---------------- Java (Maven)
     - name: Setup Java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
@@ -80,7 +79,6 @@ runs:
         jar-name: app.jar
         upload: "false"
 
-    # ---------------- Node.js (TypeScript)
     - name: Setup Node.js
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
@@ -109,7 +107,6 @@ runs:
       with:
         upload: "false"
 
-    # ---------------- Go
     - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
@@ -140,3 +137,17 @@ runs:
       with:
         version: ${{ inputs.version }}
         upload: "false"
+
+    - name: Test report
+      id: tests
+      if: always() && inputs.mode == 'verify'
+      uses: cvch29/platform-actions/quality/test-report@main
+      with:
+        title: Pruebas (${{ inputs.stack }})
+    - name: Upload test results
+      if: always() && inputs.mode == 'verify' && steps.tests.outputs.results-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ github.run_attempt }}
+        path: ${{ steps.tests.outputs.results-path }}
+        retention-days: 30

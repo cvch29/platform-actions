@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/fleet-base-image-patch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Parche de imagen base en una flota de repositorios (p. ej. CVE en el runtime Java de la imagen base). Por repo, solo por API (sin checkout): toma la ÚLTIMA versión publicada vX.Y.Z (lo que corre en…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

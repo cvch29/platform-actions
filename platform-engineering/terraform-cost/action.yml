@@ -1,0 +1,85 @@
+name: terraform-cost
+description: >-
+  Estimación de costo mensual del plan de Terraform con Infracost (tfplan generado por la action terraform en el mismo
+  working-directory): total y diferencia en el resumen del job y como outputs; opcionalmente falla sobre un umbral
+  de aumento mensual.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio del módulo raíz donde está tfplan."
+    required: true
+  api-key:
+    description: "API key de Infracost (secret INFRACOST_API_KEY)."
+    required: true
+  currency:
+    description: "Moneda (ISO 4217)."
+    required: false
+    default: "USD"
+  max-monthly-increase:
+    description: "Aumento mensual máximo permitido (número). Vacío = sin umbral."
+    required: false
+    default: ""
+  project-name:
+    description: "Nombre en el reporte (ej. dev/aks). Vacío = working-directory."
+    required: false
+    default: ""
+
+outputs:
+  report:
+    description: "Ruta del reporte JSON de Infracost (para terraform-cost-comment)."
+    value: ${{ steps.cost.outputs.report }}
+  monthly-cost:
+    description: "Costo mensual total estimado tras el plan."
+    value: ${{ steps.cost.outputs.total }}
+  monthly-diff:
+    description: "Diferencia mensual estimada respecto al estado actual."
+    value: ${{ steps.cost.outputs.diff }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        CUR: ${{ inputs.currency }}
+        MAX: ${{ inputs.max-monthly-increase }}
+      run: |
+        [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
+        [[ "$CUR" =~ ^[A-Z]{3}$ ]] || { echo "::error::currency inválida"; exit 1; }
+        [[ -z "$MAX" || "$MAX" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::max-monthly-increase debe ser un número"; exit 1; }
+        [[ -f "$WD/tfplan" ]] || { echo "::error::No existe $WD/tfplan: ejecutar antes la action terraform con command plan"; exit 1; }
+
+    - name: Setup Infracost
+      uses: infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17 # v5.0.2
+      with:
+        api-key: ${{ inputs.api-key }}
+        currency: ${{ inputs.currency }}
+
+    - name: Estimate
+      id: cost
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        MAX: ${{ inputs.max-monthly-increase }}
+        CUR: ${{ inputs.currency }}
+        NAME: ${{ inputs.project-name || inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        P="$RUNNER_TEMP/tfplan.json"
+        terraform -chdir="$WD" show -json tfplan > "$P"
+        infracost breakdown --path "$P" --project-name "$NAME" --format json --out-file "$RUNNER_TEMP/infracost.json" --log-level warn
+        infracost output --path "$RUNNER_TEMP/infracost.json" --format table --show-skipped > "$RUNNER_TEMP/infracost.txt"
+        rm -f "$P"
+        TOTAL=$(jq -r '.totalMonthlyCost // "0"' "$RUNNER_TEMP/infracost.json")
+        DIFF=$(jq -r '.diffTotalMonthlyCost // "0"' "$RUNNER_TEMP/infracost.json")
+        { echo "total=$TOTAL"; echo "diff=$DIFF"; echo "report=$RUNNER_TEMP/infracost.json"; } >> "$GITHUB_OUTPUT"
+        {
+          echo "### Costo estimado ($NAME)"
+          echo "Total mensual: **$TOTAL $CUR** · diferencia: **$DIFF $CUR**"
+          echo '<details><summary>Detalle</summary>'; echo; echo '```'; tail -c 60000 "$RUNNER_TEMP/infracost.txt"; echo '```'; echo '</details>'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [[ -n "$MAX" ]] && awk -v d="$DIFF" -v m="$MAX" 'BEGIN{exit !(d>m)}'; then
+          echo "::error::El plan aumenta el costo mensual en $DIFF $CUR (máximo $MAX)"; exit 1
+        fi

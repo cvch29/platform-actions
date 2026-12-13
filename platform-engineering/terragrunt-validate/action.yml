@@ -1,0 +1,47 @@
+name: terragrunt-validate
+description: >-
+  Comprueba un repositorio de Terragrunt sin credenciales: formato HCL y terraform validate de todas las unidades, con
+  los outputs de las dependencias simulados (INFRA_MOCKS=always, ver stacks/mocks.hcl) y sin backend.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Carpeta con las unidades."
+    required: false
+    default: "environments"
+  modules-token:
+    description: "Token de lectura para módulos de repos privados de GitHub. Vacío = no aplica."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install
+      uses: cvch29/platform-actions/platform-engineering/terragrunt-setup@main
+
+    - name: Validate
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        MODULES_TOKEN: ${{ inputs.modules-token }}
+        INFRA_MOCKS: always
+        ARM_SUBSCRIPTION_ID: 00000000-0000-0000-0000-000000000000
+        ARM_TENANT_ID: 00000000-0000-0000-0000-000000000000
+        TFSTATE_RESOURCE_GROUP: rg-mock
+        TFSTATE_STORAGE_ACCOUNT: stmock
+        TF_IN_AUTOMATION: "true"
+        TF_CLI_ARGS_init: "-backend=false -input=false -lockfile=readonly"
+        TG_TF_PATH: terraform
+        TG_NON_INTERACTIVE: "true"
+        TG_NO_COLOR: "true"
+        TG_LOG_LEVEL: error
+      run: |
+        set -euo pipefail
+        [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* && -d "$WD" ]] || { echo "::error::working-directory inválido"; exit 1; }
+        source "$GITHUB_ACTION_PATH/../terraform/scripts/modules-auth.sh"
+        export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"; mkdir -p "$TF_PLUGIN_CACHE_DIR"
+        terragrunt hcl fmt --check --diff || { echo "::error::Falta terragrunt hcl fmt"; exit 1; }
+        terragrunt run --all --working-dir "$WD" --parallelism 1 --filter "$(terragrunt find --working-dir "$WD" | head -1)" -- validate -no-color
+        terragrunt run --all --working-dir "$WD" --parallelism 4 -- validate -no-color
+        echo "### Terragrunt · ✅ $(terragrunt find --working-dir "$WD" | wc -l) unidades válidas" >> "$GITHUB_STEP_SUMMARY"

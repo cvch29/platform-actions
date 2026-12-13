@@ -1,4 +1,3 @@
-<!-- Política base de plataforma para APIs publicadas en APIM -->
 <policies>
   <inbound>
     <base />

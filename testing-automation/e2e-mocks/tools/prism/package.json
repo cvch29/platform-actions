@@ -1,0 +1,8 @@
+{
+  "name": "e2e-mocks-prism",
+  "private": true,
+  "description": "Prism para e2e-mocks",
+  "devDependencies": {
+    "@stoplight/prism-cli": "5.16.0"
+  }
+}

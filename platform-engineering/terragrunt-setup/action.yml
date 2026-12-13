@@ -1,0 +1,36 @@
+name: terragrunt-setup
+description: Instala Terraform y Terragrunt (binario oficial verificado por SHA256).
+author: DevSecOps
+
+inputs:
+  terraform-version:
+    description: "Versión de Terraform CLI (SemVer)."
+    required: false
+    default: "1.17.3"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        TFV: ${{ inputs.terraform-version }}
+      run: |
+        [[ "$TFV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::terraform-version debe ser SemVer"; exit 1; }
+
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        terraform_wrapper: false
+
+    - name: Install Terragrunt
+      shell: bash
+      run: | # zizmor: ignore[github-env] ruta fija dentro de RUNNER_TEMP
+        set -euo pipefail
+        V=1.2.4; SUM=333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7
+        D="$RUNNER_TEMP/terragrunt-bin"; mkdir -p "$D"
+        curl -fsSL --retry 3 -o "$D/terragrunt" "https://github.com/gruntwork-io/terragrunt/releases/download/v$V/terragrunt_linux_amd64"
+        echo "$SUM  $D/terragrunt" | sha256sum -c --quiet
+        chmod +x "$D/terragrunt"
+        echo "$D" >> "$GITHUB_PATH"

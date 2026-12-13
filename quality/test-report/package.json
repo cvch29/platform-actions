@@ -1,0 +1,18 @@
+{
+  "name": "@platform-actions/test-report",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Resumen de pruebas (JUnit) y cobertura (JaCoCo, Cobertura, lcov, Go) con anotaciones y umbrales.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*",
+    "fast-xml-parser": "catalog:"
+  }
+}

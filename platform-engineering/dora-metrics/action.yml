@@ -1,0 +1,32 @@
+name: dora-metrics
+description: >-
+  Métricas DORA por repositorio: frecuencia de despliegue, lead time (del commit a producción), tasa de fallos
+  (despliegues revertidos con rollback) y tiempo de recuperación. Usa los runs de prod.yml y rollback.yml.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con actions: read y contents: read en los repositorios."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  repositories:
+    description: "Repositorios (sin owner), separados por coma o espacio."
+    required: true
+  days:
+    description: "Ventana en días (7-180)."
+    required: false
+    default: "30"
+
+outputs:
+  deploys:
+    description: "Despliegues exitosos a producción en la ventana."
+  json:
+    description: "Métricas por repositorio (JSON)."
+  facts:
+    description: "Resumen en líneas 'Nombre: valor' (para notify-teams)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

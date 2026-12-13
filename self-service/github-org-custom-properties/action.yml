@@ -21,67 +21,7 @@ inputs:
 outputs:
   changed:
     description: "Propiedades creadas o actualizadas (separadas por coma; vacío = sin cambios)."
-    value: ${{ steps.apply.outputs.changed }}
 
 runs:
-  using: composite
-  steps:
-    - name: Plan and apply
-      id: apply
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        ORG: ${{ inputs.organization }}
-        DRY: ${{ inputs.dry-run }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
-        [[ "$DRY" =~ ^(true|false)$ ]] || { echo "::error::dry-run debe ser true|false"; exit 1; }
-        [[ "$(github_api "users/$ORG" --jq '.type' 2>/dev/null || true)" == "Organization" ]] \
-          || { echo "::error::$ORG no es una organización: las custom properties solo existen en organizaciones"; exit 1; }
-
-        # Estándar de plataforma (mismos valores que valida github-repo-create)
-        DESIRED=$(jq -n '[
-          {property_name: "tribu", value_type: "string", description: "Tribu dueña (kebab-case). La fija platform-selfservice."},
-          {property_name: "squad", value_type: "string", description: "Squad dueño (kebab-case). La fija platform-selfservice."},
-          {property_name: "family", value_type: "single_select", description: "Familia del componente.",
-           allowed_values: ["backend-ms", "backend-fun", "mobile", "library", "infra"]},
-          {property_name: "stack", value_type: "single_select", description: "Stack del componente.",
-           allowed_values: ["java", "nodejs", "golang", "python", "android", "ios", "react-native", "terraform", "none"]},
-          {property_name: "branching", value_type: "single_select", description: "Estrategia de ramas.",
-           allowed_values: ["tbd", "gitflow"]}
-        ] | map(. + {required: false, values_editable_by: "org_actors"})')
-
-        CURRENT=$(github_api "orgs/$ORG/properties/schema") || { echo "::error::No se pudo leer el esquema (la App necesita organization custom properties: admin)"; exit 1; }
-
-        # Plan: valores permitidos = unión (nunca se quitan); tipo distinto = conflicto (requiere migración manual)
-        PLAN=$(jq -n --argjson d "$DESIRED" --argjson c "$CURRENT" '
-          [ $d[] as $p
-            | ($c | map(select(.property_name == $p.property_name)) | first) as $cur
-            | if $cur == null then $p + {action: "crear"}
-              elif $cur.value_type != $p.value_type then $p + {action: "conflicto", current_type: $cur.value_type}
-              else ($p + (if $p.allowed_values then {allowed_values: (($cur.allowed_values // []) + ($p.allowed_values - ($cur.allowed_values // [])))} else {} end)) as $want
-                | if ($want.allowed_values // null) == ($cur.allowed_values // null)
-                     and ($want.description // "") == ($cur.description // "")
-                     and ($want.values_editable_by // "") == ($cur.values_editable_by // "org_actors")
-                     and ($want.required == ($cur.required // false))
-                  then $want + {action: "sin cambios"} else $want + {action: "actualizar"} end
-              end ]')
-
-        SUFFIX=""; [[ "$DRY" != "true" ]] || SUFFIX=" (dry-run)"
-        { echo "### Custom properties de \`$ORG\`$SUFFIX"
-          echo "| Propiedad | Tipo | Valores permitidos | Acción |"; echo "|---|---|---|---|"
-          jq -r '.[] | "| `\(.property_name)` | \(.value_type) | \((.allowed_values // []) | join(", ") | if . == "" then "texto libre" else . end) | \(.action)\(if .current_type then " (hoy es \(.current_type))" else "" end) |"' <<<"$PLAN"
-        } >> "$GITHUB_STEP_SUMMARY"
-
-        CONFLICTS=$(jq -r '[.[] | select(.action == "conflicto") | .property_name] | join(", ")' <<<"$PLAN")
-        [[ -z "$CONFLICTS" ]] || { echo "::error::Tipo distinto al estándar en: $CONFLICTS (cámbialo a mano en la organización; borrar la propiedad borra sus valores en todos los repos)"; exit 1; }
-
-        CHANGES=$(jq -c '[.[] | select(.action == "crear" or .action == "actualizar") | del(.action)]' <<<"$PLAN")
-        CHANGED=$(jq -r 'map(.property_name) | join(",")' <<<"$CHANGES")
-        echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
-        if [[ -z "$CHANGED" ]]; then echo "Sin cambios: el esquema ya cumple el estándar"; exit 0; fi
-        if [[ "$DRY" == "true" ]]; then echo "::notice::dry-run: se crearían/actualizarían $CHANGED"; exit 0; fi
-        jq -n --argjson p "$CHANGES" '{properties: $p}' | github_api --method PATCH "orgs/$ORG/properties/schema" --input - --silent
-        echo "::notice::Custom properties aplicadas: $CHANGED"
+  using: node24
+  main: dist/index.mjs

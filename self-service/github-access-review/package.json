@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-access-review",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Revisión de accesos de la organización.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

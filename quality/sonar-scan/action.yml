@@ -107,7 +107,6 @@ outputs:
 runs:
   using: composite
   steps:
-    # ---------------- Cobertura: reportes JaCoCo del build (maven / gradle) + reporte interactivo
     - name: Show JaCoCo reports
       id: cov
       if: inputs.scanner == 'maven' || inputs.scanner == 'gradle'
@@ -123,7 +122,6 @@ runs:
                 if [[ "$f" =~ ^[A-Za-z0-9._/-]+$ ]]; then echo "$f"; else echo "::warning::Reporte ignorado (ruta con caracteres no soportados): $f" >&2; fi
               done | paste -sd, - || true
         }
-        # Gradle (plugin jacoco), Android Gradle Plugin (createXxxCoverageReport) y Maven (jacoco-maven-plugin)
         REPORTS=$(found -path '*build/reports/jacoco/*.xml' -o -path '*build/reports/coverage/*.xml' -o -path '*target/site/jacoco*/jacoco.xml')
         LINT=""; [[ "$SCANNER" != "gradle" ]] || LINT=$(found -path '*build/reports/lint-results*.xml')
         echo "Reportes JaCoCo encontrados:"
@@ -203,14 +201,12 @@ runs:
         [[ "$RETENTION" =~ ^[0-9]+$ ]] && (( RETENTION >= 1 && RETENTION <= 90 )) || { echo "::error::report-retention-days fuera de rango (1-90)"; exit 1; }
         [[ "$MAIN_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::main-branch inválida"; exit 1; }
 
-        # ---- Tipo de análisis: PR (decoración del PR) o rama (baseline: push, manual o nocturno)
         case "$EVENT_NAME" in
           pull_request|pull_request_target) MODE="pr" ;;
           push|workflow_dispatch|schedule)  MODE="branch" ;;
           *) echo "::error::Evento $EVENT_NAME no soportado (pull_request | push | workflow_dispatch | schedule)"; exit 1 ;;
         esac
 
-        # ---- Versión de la aplicación (sin -SNAPSHOT / sufijos): input > CHANGELOG > build
         V="$APP_VERSION"
         if [[ -z "$V" && -f CHANGELOG.md ]]; then V=$(sed -n -E 's/^## \[v?([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' CHANGELOG.md | head -1); fi
         if [[ -z "$V" && -f pom.xml ]]; then
@@ -225,8 +221,6 @@ runs:
         PV="$V-$RUN_NUMBER"
 
         COMMON="-Dsonar.projectKey=$KEY -Dsonar.projectName=$NAME -Dsonar.projectVersion=$PV -Dsonar.sourceEncoding=UTF-8"
-        # El Quality Gate no corta el scanner: lo evalúa el paso "Quality Gate" después de publicar los reportes.
-        # metadataFilePath fija dónde deja cada scanner (maven / gradle / cli) el id de la tarea a esperar.
         TASK_FILE="$RUNNER_TEMP/sonar-report-task.txt"; rm -f "$TASK_FILE"
         [[ "$TASK_FILE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::RUNNER_TEMP con caracteres no soportados"; exit 1; }
         COMMON="$COMMON -Dsonar.qualitygate.wait=false -Dsonar.scanner.metadataFilePath=$TASK_FILE"
@@ -254,10 +248,8 @@ runs:
           PROPS="$PROPS -D$line"
         done <<< "$EXTRA"
         [[ -z "$EXCL" ]] || { [[ "$EXCL" =~ ^[A-Za-z0-9./*,_-]+$ ]] || { echo "::error::coverage-exclusions inválido: $EXCL"; exit 1; }; PROPS="$PROPS -Dsonar.coverage.exclusions=$EXCL"; }
-        # Reportes descubiertos (salvo que el caller los fije a mano)
         [[ -n "$HAS_JACOCO" || -z "$COV_REPORTS" ]] || PROPS="$PROPS -Dsonar.coverage.jacoco.xmlReportPaths=$COV_REPORTS"
         [[ -n "$HAS_LINT" || -z "$LINT_REPORTS" ]] || PROPS="$PROPS -Dsonar.androidLint.reportPaths=$LINT_REPORTS"
-        # Rama distinta de la principal: el código nuevo se mide contra la principal
         [[ "$MODE" != "branch" || "$BRANCH" == "$MAIN_BRANCH" || -n "$HAS_REF" ]] || PROPS="$PROPS -Dsonar.newCode.referenceBranch=$MAIN_BRANCH"
         {
           echo "mode=$MODE"; echo "project-version=$PV"; echo "task-file=$TASK_FILE"
@@ -267,7 +259,6 @@ runs:
           echo "- Proyecto: \`$KEY\` ($NAME) · versión \`$PV\` · scanner \`$SCANNER\`"
           [[ -z "$EXCL" ]] || echo "- Excluido de cobertura: \`$EXCL\`"; } >> "$GITHUB_STEP_SUMMARY"
 
-    # ---------------- Maven: plugin invocado por coordenadas con versión fija (el pom del repo no lo necesita)
     - name: SonarQube Scan · Maven (${{ steps.ctx.outputs.mode }})
       if: inputs.scanner == 'maven'
       shell: bash
@@ -282,7 +273,6 @@ runs:
         # shellcheck disable=SC2086 # ARGS validado en Sonar context (sin espacios en los valores)
         mvn -B -ntp "org.sonarsource.scanner.maven:sonar-maven-plugin:$PLUGIN:sonar" $ARGS
 
-    # ---------------- Gradle: inyecta org.sonarqube con un init script si el build no lo aplica
     - name: Inject Sonar plugin (Gradle)
       id: inject
       if: inputs.scanner == 'gradle'
@@ -298,7 +288,6 @@ runs:
         fi
         INIT="$RUNNER_TEMP/sonar-init.gradle"
         cat > "$INIT" <<EOF
-        // Generado por platform-actions/quality/sonar-scan: aplica SonarScanner for Gradle sin tocar el build del repo
         initscript {
             repositories { gradlePluginPortal() }
             dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$PLUGIN" }
@@ -325,7 +314,6 @@ runs:
         # shellcheck disable=SC2086 # INIT_ARGS y ARGS los arma esta action (rutas y valores sin espacios)
         "$GRADLE" --no-daemon $INIT_ARGS sonar $ARGS
 
-    # ---------------- CLI: un paso por tipo de análisis
     - name: SonarQube Scan · Pull Request
       if: inputs.scanner == 'cli' && steps.ctx.outputs.mode == 'pr'
       uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
@@ -348,7 +336,6 @@ runs:
         skipSignatureVerification: ${{ inputs.skip-signature-verification }}
         args: ${{ steps.ctx.outputs.args }}
 
-    # ---------------- Resultado: espera a SonarQube, reporte para el desarrollador y corte por Quality Gate
     - name: Sonar result
       id: result
       shell: bash

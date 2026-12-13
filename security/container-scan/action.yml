@@ -14,6 +14,10 @@ inputs:
     description: "Ignorar vulnerabilidades sin fix (true | false)."
     required: false
     default: "true"
+  sarif-category:
+    description: "Categoría en Code scanning (distinta por imagen si un workflow escanea varias)."
+    required: false
+    default: "trivy-image"
 
 runs:
   using: composite
@@ -44,7 +48,7 @@ runs:
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: trivy-image.sarif
-        category: trivy-image
+        category: ${{ inputs.sarif-category }}
 
     - name: Image gate
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

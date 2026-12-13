@@ -1,0 +1,97 @@
+name: contract-tests
+description: >-
+  Contratos Pact contra el Pact Broker, con la imagen oficial pact-cli: publish (pactos generados por las pruebas del
+  PR), can-i-deploy (antes de producción) y record-deployment (después). La versión en el Broker es el commit que probó
+  el PR; para una versión vX.Y.Z se resuelve desde el PR que originó ese commit, porque el squash / merge cambia el SHA.
+author: DevSecOps
+
+inputs:
+  operation:
+    description: "publish | can-i-deploy | record-deployment."
+    required: true
+  broker-url:
+    description: "URL https del Pact Broker."
+    required: true
+  broker-token:
+    description: "Token del Pact Broker (secret)."
+    required: true
+  pacticipant:
+    description: "Nombre del servicio en el Broker."
+    required: true
+  commit:
+    description: "publish: SHA probado. Vacío en el resto (usar release-tag)."
+    required: false
+    default: ""
+  release-tag:
+    description: "can-i-deploy / record-deployment: versión vX.Y.Z."
+    required: false
+    default: ""
+  github-token:
+    description: "can-i-deploy / record-deployment: token con contents y pull-requests read."
+    required: false
+    default: ""
+  branch:
+    description: "publish: rama de los pactos."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente en el Broker."
+    required: false
+    default: "prod"
+  pacts-path:
+    description: "publish: carpeta de pactos. Vacío = target/pacts, pacts o build/pacts (la primera que exista)."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Pact
+      shell: bash
+      env:
+        OP: ${{ inputs.operation }}
+        PACT_BROKER_BASE_URL: ${{ inputs.broker-url }}
+        PACT_BROKER_TOKEN: ${{ inputs.broker-token }}
+        APP: ${{ inputs.pacticipant }}
+        COMMIT: ${{ inputs.commit }}
+        TAG: ${{ inputs.release-tag }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        BRANCH: ${{ inputs.branch }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        PACTS: ${{ inputs.pacts-path }}
+        IMAGE: pactfoundation/pact-cli@sha256:77b98079e5be279353f61e116a0b9b3af19e55b215532b30d430ff5df66e5ac9
+      run: |
+        set -euo pipefail
+        [[ "$OP" =~ ^(publish|can-i-deploy|record-deployment)$ ]] || { echo "::error::operation inválida"; exit 1; }
+        [[ "$PACT_BROKER_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::broker-url debe ser https"; exit 1; }
+        [[ -n "$PACT_BROKER_TOKEN" ]] || { echo "::error::Falta broker-token"; exit 1; }
+        [[ "$APP" =~ ^[a-z][a-z0-9-]{1,60}$ ]] || { echo "::error::pacticipant inválido"; exit 1; }
+        [[ "$ENVIRONMENT" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || { echo "::error::environment inválido"; exit 1; }
+        pact() { docker run --rm -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN "$@"; }
+
+        if [[ "$OP" == publish ]]; then
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit debe ser un SHA de 40 caracteres"; exit 1; }
+          [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::branch inválida"; exit 1; }
+          if [[ -z "$PACTS" ]]; then
+            for d in target/pacts pacts build/pacts; do [[ -d "$d" ]] && { PACTS="$d"; break; }; done
+          fi
+          if [[ -z "$PACTS" ]] || ! compgen -G "$PACTS/*.json" > /dev/null; then
+            echo "::notice::No hay pactos que publicar (el servicio puede ser solo proveedor)"; exit 0
+          fi
+          pact -v "$(realpath "$PACTS"):/pacts:ro" "$IMAGE" publish /pacts --consumer-app-version="$COMMIT" --branch="$BRANCH"
+          exit 0
+        fi
+
+        [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::release-tag debe ser vX.Y.Z"; exit 1; }
+        [[ -n "$GH_TOKEN" ]] || { echo "::error::Falta github-token"; exit 1; }
+        api() { curl -fsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/$1"; }
+        SHA=$(api "commits/$TAG" | jq -er .sha)
+        VERSION=$(api "commits/$SHA/pulls" | jq -r --arg s "$SHA" '[.[] | select(.merge_commit_sha == $s)][0].head.sha // empty')
+        VERSION=${VERSION:-$SHA}
+        echo "Versión en el Broker: $VERSION ($TAG)"
+        if [[ "$OP" == can-i-deploy ]]; then
+          pact "$IMAGE" pact-broker can-i-deploy --pacticipant="$APP" --version="$VERSION" --to-environment="$ENVIRONMENT" --retry-while-unknown=6 --retry-interval=10
+          echo "Contratos: $APP $TAG es compatible con lo desplegado en $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
+        else
+          pact "$IMAGE" pact-broker record-deployment --pacticipant="$APP" --version="$VERSION" --environment="$ENVIRONMENT"
+        fi

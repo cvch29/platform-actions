@@ -101,7 +101,6 @@ runs:
           [[ -n "$TOKEN" ]] || { echo "::error::github-token requerido para publicar"; exit 1; }
         fi
 
-    # ---------------- toolchain
     - name: Setup Java
       if: inputs.stack == 'maven'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
@@ -126,7 +125,6 @@ runs:
         npm-registry: ${{ inputs.registry-url }}
         npm-token: ${{ inputs.registry-password }}
 
-    # ---------------- verify (PR)
     - name: Build and test
       if: inputs.mode == 'verify' && inputs.stack == 'maven'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
@@ -166,7 +164,6 @@ runs:
           sonar.tests=test
           sonar.javascript.lcov.reportPaths=coverage/lcov.info
 
-    # ---------------- publish (dev / rc / final)
     - name: Set version
       id: version
       if: inputs.mode == 'publish'
@@ -182,7 +179,6 @@ runs:
             mvn -B -ntp -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$V" -DgenerateBackupPoms=false -DprocessAllModules=true
             GOT=$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout) ;;
           gradle)
-            # La versión llega por -Pversion: el build no debe fijar version = "..." (usar gradle.properties)
             GOT=$(./gradlew --no-daemon -q properties -Pversion="$V" | sed -n 's/^version: //p' | head -1) ;;
           npm)
             npm version "$V" --no-git-tag-version --allow-same-version >/dev/null
@@ -219,7 +215,6 @@ runs:
         PUBLISHED=true
         case "$STACK" in
           maven)
-            # Servidor "github" con variables de entorno: el token no se escribe en disco
             S="$HOME/.m2/settings.xml"; mkdir -p "$HOME/.m2"
             SRV='<server><id>github</id><username>${env.GH_PACKAGES_USER}</username><password>${env.GH_PACKAGES_TOKEN}</password></server>'
             if [[ -f "$S" ]] && grep -q '<servers>' "$S"; then
@@ -266,7 +261,6 @@ runs:
             NAME=$(node -p "require('./package.json').name")
             [[ "$NAME" == "@$OWNER_LC/"* ]] || { echo "::error::GitHub Packages exige el scope del owner: el name debe ser @$OWNER_LC/<paquete> (actual: $NAME)"; exit 1; }
             NPMRC="$RUNNER_TEMP/github-packages.npmrc"; umask 077
-            # El token se resuelve desde la variable de entorno al usarlo (no queda en el archivo)
             { echo "@$OWNER_LC:registry=https://npm.pkg.github.com"
               echo '//npm.pkg.github.com/:_authToken=${GH_PACKAGES_TOKEN}'; } > "$NPMRC"
             PKG="$NAME@$V"

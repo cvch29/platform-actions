@@ -1,0 +1,53 @@
+name: terraform-cost-comment
+description: >-
+  Publica en el PR un único comentario con el costo mensual de los planes (reportes JSON de terraform-cost); se
+  actualiza en cada commit.
+author: DevSecOps
+
+inputs:
+  reports-dir:
+    description: "Directorio con los reportes (se buscan *.json en sus subdirectorios)."
+    required: true
+  pull-request:
+    description: "Número del PR."
+    required: true
+  github-token:
+    description: "Token con pull-requests write."
+    required: true
+  api-key:
+    description: "API key de Infracost (secret INFRACOST_API_KEY)."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Find reports
+      id: reports
+      shell: bash
+      env:
+        DIR: ${{ inputs.reports-dir }}
+        PR: ${{ inputs.pull-request }}
+      run: |
+        set -euo pipefail
+        [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pull-request debe ser un número"; exit 1; }
+        N=0; [[ ! -d "$DIR" ]] || N=$(find "$DIR" -name '*.json' | wc -l)
+        echo "count=$((N))" >> "$GITHUB_OUTPUT"
+
+    - name: Setup Infracost
+      if: steps.reports.outputs.count != '0'
+      uses: infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17 # v5.0.2
+      with:
+        api-key: ${{ inputs.api-key }}
+
+    - name: Comment
+      if: steps.reports.outputs.count != '0'
+      shell: bash
+      env:
+        DIR: ${{ inputs.reports-dir }}
+        PR: ${{ inputs.pull-request }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+        ARGS=(); while IFS= read -r f; do ARGS+=(--path "$f"); done < <(find "$DIR" -name '*.json' | sort)
+        infracost comment github "${ARGS[@]}" --repo "$GITHUB_REPOSITORY" --pull-request "$PR" \
+          --github-token "$GITHUB_TOKEN" --behavior update --show-skipped

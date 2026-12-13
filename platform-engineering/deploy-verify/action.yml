@@ -65,7 +65,6 @@ runs:
         set -euo pipefail
         kubectl -n "$ANS" annotate application "$APP" argocd.argoproj.io/refresh=normal --overwrite
         if [[ "$TS" == "true" ]]; then
-          # Application multi-source: sincroniza a las targetRevisions declaradas (main del repo GitOps incluye $REV).
           kubectl -n "$ANS" patch application "$APP" --type merge -p \
             '{"operation":{"initiatedBy":{"username":"github-actions"},"sync":{"syncStrategy":{"hook":{}}}}}'
           echo "Sync disparado en $APP (esperado GitOps $REV)"
@@ -86,7 +85,6 @@ runs:
         deadline=$(( $(date +%s) + TO ))
         while :; do
           read -r SYNC HEALTH <<<"$(kubectl -n "$ANS" get application "$APP" -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null)"
-          # multi-source: .status.sync.revisions es una lista; basta con que incluya el commit GitOps
           SREVS=$(kubectl -n "$ANS" get application "$APP" -o jsonpath='{.status.sync.revisions[*]} {.status.sync.revision}' 2>/dev/null)
           [[ " $SREVS " == *" $REV "* ]] && SREV="$REV" || SREV="pending"
           PHASE=$(kubectl -n "$NS" get rollout "$RO" -o jsonpath='{.status.phase}' 2>/dev/null)

@@ -171,7 +171,6 @@ def main():
     meta = f"{title} · commit {os.environ.get('GITHUB_SHA', '')[:7]} · run {os.environ.get('GITHUB_RUN_NUMBER', '')}"
     data = json.dumps({"reports": reports, "meta": meta}, ensure_ascii=False, separators=(",", ":"))
     data = data.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    # __DATA__ al final: el contenido de los reportes no puede activar otros marcadores
     page = (PAGE.replace("__THRESHOLD__", f"{threshold:g}")
             .replace("__DEFAULT__", json.dumps(default)[1:-1].replace("<", "").replace("&", ""))
             .replace("__TITLE__", title.replace("<", "").replace("&", ""))

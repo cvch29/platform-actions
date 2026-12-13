@@ -2,7 +2,8 @@ name: workflow-lint
 description: >-
   Linters para cambios en .github/ y configuración de CI: yamllint, actionlint (+shellcheck),
   zizmor (seguridad de GitHub Actions: inyección, permisos, credenciales persistidas, triggers peligrosos)
-  y verificación de pinning por SHA de actions de terceros.
+  y verificación de pinning por SHA de actions de terceros, que además deben ser oficiales (GitHub o el fabricante de la
+  herramienta); para lo demás se crea una action propia en platform-actions.
 author: DevSecOps
 
 inputs:
@@ -14,6 +15,10 @@ inputs:
     description: "Patrón zizmor de owners internos que pueden fijarse por tag inmutable (ej. cvch29/*)."
     required: false
     default: "cvch29/*"
+  official-owners:
+    description: "Regex de owners de terceros permitidos: GitHub y fabricantes oficiales de cada herramienta."
+    required: false
+    default: "^(actions|github|azure|docker|hashicorp|google-github-actions|aquasecurity|SonarSource|gradle|anchore|sigstore|port-labs|zaproxy|pnpm|ruby|hadolint|oasdiff|fortify|ossf|infracost)/"
   zizmor-min-severity:
     description: "Severidad mínima que bloquea en zizmor. Valores permitidos: low | medium | high."
     required: false
@@ -70,9 +75,6 @@ runs:
           CFG="$RUNNER_TEMP/zizmor.yml"
           printf 'rules:\n  unpinned-uses:\n    config:\n      policies:\n        "%s": ref-pin\n        "*": hash-pin\n' "$PIN" > "$CFG"
         fi
-        # Las auditorías online (ref-confusion, impostor-commit, known-vulnerable-actions) consultan la API por cada
-        # repo referenciado. github.token del repo que llama no ve los repos internos privados (platform-workflows,
-        # platform-actions) y zizmor aborta sin auditar: en ese caso se repite solo con las auditorías offline.
         LOG="$RUNNER_TEMP/zizmor.log"
         set +e
         "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github .github/ 2>&1 | tee "$LOG"
@@ -96,3 +98,15 @@ runs:
           | grep -vE '^\./' | grep -vE "$INTERNAL" | grep -vE '@[0-9a-f]{40}$' | sort -u || true)
         [[ -z "$BAD" ]] || { echo "::error::Actions de terceros sin SHA de 40 caracteres:"; echo "$BAD"; exit 1; }
         echo "Pinning OK"
+
+    - name: Official actions
+      shell: bash
+      env:
+        INTERNAL: ${{ inputs.internal-owners }}
+        OFFICIAL: ${{ inputs.official-owners }}
+      run: |
+        set -euo pipefail
+        BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
+          | grep -E '^[^./][^/]*/' | grep -vE "$INTERNAL" | grep -vE "$OFFICIAL" | sed 's/@.*//' | sort -u || true)
+        [[ -z "$BAD" ]] || { echo "::error::Actions no oficiales (crear una action propia en platform-actions):"; echo "$BAD"; exit 1; }
+        echo "Actions oficiales OK"

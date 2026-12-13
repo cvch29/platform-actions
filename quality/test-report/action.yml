@@ -1,0 +1,55 @@
+name: test-report
+description: >-
+  Publica en el job el resumen de pruebas (JUnit XML de Surefire, Gradle, jest-junit, go-junit-report, pytest…) y la
+  cobertura de líneas (JaCoCo, Cobertura, lcov o perfil de Go), con anotaciones de las pruebas fallidas. Opcionalmente
+  falla si hay pruebas fallidas o la cobertura está bajo el mínimo.
+author: DevSecOps
+
+inputs:
+  junit:
+    description: "Patrones glob (uno por línea, relativos al workspace) de reportes JUnit XML."
+    required: false
+    default: |
+      **/target/surefire-reports/*.xml
+      **/target/failsafe-reports/*.xml
+      **/build/test-results/**/*.xml
+      **/junit*.xml
+  coverage:
+    description: "Patrones glob (uno por línea) de reportes de cobertura."
+    required: false
+    default: |
+      **/target/site/jacoco/jacoco.xml
+      **/build/reports/jacoco/**/*.xml
+      coverage/lcov.info
+      coverage/cobertura-coverage.xml
+      coverage.out
+  title:
+    description: "Título de la sección en el resumen del job."
+    required: false
+    default: "Pruebas"
+  fail-on-failure:
+    description: "true = falla el step si hay pruebas fallidas (true | false)."
+    required: false
+    default: "false"
+  min-coverage:
+    description: "Cobertura de líneas mínima en % (0-100). 0 = sin umbral."
+    required: false
+    default: "0"
+
+outputs:
+  total:
+    description: "Pruebas ejecutadas."
+  passed:
+    description: "Pruebas exitosas."
+  failed:
+    description: "Pruebas fallidas (failure + error)."
+  skipped:
+    description: "Pruebas omitidas."
+  coverage:
+    description: "Cobertura de líneas en % (vacío si no hay reporte)."
+  results-path:
+    description: "JSON prueba → p|f (vacío si no hubo pruebas); se publica como artifact test-results-* para flaky-tests."
+
+runs:
+  using: node24
+  main: dist/index.mjs

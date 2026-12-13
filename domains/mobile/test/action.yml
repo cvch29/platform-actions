@@ -31,7 +31,6 @@ runs:
         STACK: ${{ inputs.stack }}
       run: '[[ "$STACK" =~ ^(android|ios|react-native)$ ]] || { echo "::error::stack debe ser android|ios|react-native"; exit 1; }'
 
-    # ---------------- Android
     - name: Setup Android
       id: android
       if: inputs.stack == 'android'
@@ -48,18 +47,14 @@ runs:
         sonar-host-url: ${{ inputs.sonar-host-url }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
-        # Scanner de Gradle: toma fuentes, tests y binarios del variant debug desde AGP (sin rutas a mano)
         scanner: gradle
         gradle: ${{ steps.android.outputs.gradle }}
-        # Reportes JaCoCo y Android Lint: los descubre sonar-scan en todos los módulos
         extra-properties: |
           sonar.androidVariant=debug
-        # UI declarativa / navegación / tests: sin lógica de negocio que medir con pruebas unitarias JVM
         coverage-exclusions: >-
           **/*Screen.kt,**/view/**,**/views/**,**/ui/**,**/components/**,**/component/**,
           **/dialog/**,**/dialogs/**,**/navigation/**,**/test/**,**/androidTest/**
 
-    # ---------------- iOS
     - name: Setup iOS
       if: inputs.stack == 'ios'
       uses: cvch29/platform-actions/domains/mobile/ios/setup@main
@@ -80,7 +75,6 @@ runs:
           sonar.tests=Tests
           sonar.coverageReportPaths=build/sonar-coverage.xml
 
-    # ---------------- React Native
     - name: Setup React Native
       if: inputs.stack == 'react-native'
       uses: cvch29/platform-actions/domains/mobile/react-native/setup@main

@@ -1,0 +1,23 @@
+name: gitops-diff
+description: >-
+  En un PR del repo GitOps renderiza con Helm cada app afectada (envs/<env>/<servicio>/app.yaml o values.yaml) en la
+  base y en el head, igual que el ApplicationSet (chart en chartRevision + helm/values.yaml y values-<env>.yaml del
+  servicio en sourceRevision + values GitOps), y publica el diff de manifiestos en un comentario fijo del PR (Secrets
+  redactados). Requiere checkout con fetch-depth 0 y helm en el PATH.
+author: DevSecOps
+
+inputs:
+  read-token:
+    description: "Token con lectura de contents de los repos de servicios (token de la GitHub App de la plataforma)."
+    required: true
+  github-token:
+    description: "Token con pull-requests: write sobre el repo GitOps para el comentario."
+    required: true
+
+outputs:
+  apps:
+    description: "Apps renderizadas (env/servicio separadas por coma)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

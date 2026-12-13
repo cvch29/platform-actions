@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/release-readiness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Verifica que una versión certificada por QA puede desplegarse a producción (orquestadores workflow-*-prod). El tag final vX.Y.Z lo crea SOLO el sign-off de QA del pipeline de release (environment…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@platform-actions/gitops-diff",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Diff de los manifiestos renderizados (Helm) por servicio y ambiente entre la base y el head de un PR del repo GitOps.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@actions/github": "catalog:",
+    "@platform-actions/lib": "workspace:*",
+    "yaml": "catalog:"
+  }
+}

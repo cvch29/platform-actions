@@ -64,7 +64,6 @@ runs:
           } else {
             source = context.eventName === 'push' ? 'primer push de la rama' : context.eventName;
           }
-          // Sin información (primer push, workflow_dispatch): se asume que cambió todo.
           const unknown = files.length === 0;
           const app = new RegExp(process.env.APP_PATTERN);
           const wf = new RegExp(process.env.WF_PATTERN);

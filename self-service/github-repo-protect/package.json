@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/github-repo-protect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido + CODEOWNERS + commits firmados en main/develop y en release/hotfix, que además se…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

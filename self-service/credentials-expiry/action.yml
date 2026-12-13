@@ -1,0 +1,56 @@
+name: credentials-expiry
+description: >-
+  Inventario de vencimientos de credenciales: certificados (PEM, DER, P12), perfiles de aprovisionamiento de iOS,
+  tokens de SonarQube (los del usuario del token) y de Dynatrace, más fechas declaradas a mano (secretos de Azure, Apple
+  Push, Firebase…). Anota las vencidas y las que vencen dentro de warn-days; deja un reporte para notificar por Teams.
+author: DevSecOps
+
+inputs:
+  files:
+    description: "Patrones glob (uno por línea, relativos al workspace) de .pem, .crt, .cer, .der, .p12/.pfx y .mobileprovision."
+    required: false
+    default: ""
+  p12-password:
+    description: "Password de los archivos P12 (el mismo para todos)."
+    required: false
+    default: ""
+  dates:
+    description: "Fechas a mano, una por línea: nombre=YYYY-MM-DD (# para comentarios). Variable CREDENTIALS_EXPIRY_DATES."
+    required: false
+    default: ""
+  sonar-host-url:
+    description: "URL https de SonarQube."
+    required: false
+    default: ""
+  sonar-token:
+    description: "Token de SonarQube: revisa los tokens del usuario dueño del token."
+    required: false
+    default: ""
+  dynatrace-url:
+    description: "URL https del entorno de Dynatrace."
+    required: false
+    default: ""
+  dynatrace-token:
+    description: "Token de Dynatrace con scope apiTokens.read: revisa su propio vencimiento."
+    required: false
+    default: ""
+  warn-days:
+    description: "Días de anticipación para avisar (1-365)."
+    required: false
+    default: "30"
+  fail-on-expired:
+    description: "true = falla si hay credenciales vencidas (true | false)."
+    required: false
+    default: "false"
+
+outputs:
+  expired:
+    description: "Cantidad de credenciales vencidas."
+  expiring:
+    description: "Cantidad que vence dentro de warn-days."
+  report:
+    description: "Lista en markdown de las vencidas y por vencer (vacía si no hay)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

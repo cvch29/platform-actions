@@ -1,0 +1,64 @@
+name: terraform-policy
+description: >-
+  Políticas como código sobre el plan de Terraform con Conftest (OPA / Rego): convierte el plan (tfplan, generado por
+  la action terraform en el mismo working-directory) a JSON y lo evalúa contra las políticas del repositorio (p. ej.
+  regiones permitidas, tags obligatorios, sin IPs públicas, SKUs). Las violaciones (deny) fallan; las warn se anotan.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio del módulo raíz donde está tfplan."
+    required: true
+  policy-path:
+    description: "Directorio de políticas Rego (relativo al workspace)."
+    required: false
+    default: "policy"
+  namespace:
+    description: "Namespace de las políticas (package de Rego)."
+    required: false
+    default: "main"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        POLICY: ${{ inputs.policy-path }}
+        NS: ${{ inputs.namespace }}
+      run: |
+        for p in "$WD" "$POLICY"; do
+          [[ "$p" =~ ^[A-Za-z0-9_./-]+$ && "$p" != /* && "$p" != *..* ]] || { echo "::error::ruta inválida: $p"; exit 1; }
+        done
+        [[ "$NS" =~ ^[a-z][a-z0-9_.]*$ ]] || { echo "::error::namespace inválido"; exit 1; }
+        [[ -f "$WD/tfplan" ]] || { echo "::error::No existe $WD/tfplan: ejecutar antes la action terraform con command plan"; exit 1; }
+        [[ -d "$POLICY" ]] || { echo "::error::No existe el directorio de políticas $POLICY"; exit 1; }
+
+    - name: Install Conftest
+      shell: bash
+      run: |
+        set -euo pipefail
+        V=0.71.1; SUM=c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985
+        D="$RUNNER_TEMP/conftest"; mkdir -p "$D"
+        curl -fsSL --retry 3 -o "$D/c.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v$V/conftest_${V}_Linux_x86_64.tar.gz"
+        echo "$SUM  $D/c.tgz" | sha256sum -c --quiet
+        tar -xzf "$D/c.tgz" -C "$D" conftest && rm "$D/c.tgz"
+
+    - name: Evaluate
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        POLICY: ${{ inputs.policy-path }}
+        NS: ${{ inputs.namespace }}
+      run: |
+        set -euo pipefail
+        if compgen -G "$POLICY/*_test.rego" > /dev/null; then "$RUNNER_TEMP/conftest/conftest" verify --no-color --policy "$POLICY"; fi
+        terraform -chdir="$WD" show -json tfplan > "$RUNNER_TEMP/tfplan.json"
+        set +e
+        "$RUNNER_TEMP/conftest/conftest" test --no-color --policy "$POLICY" --namespace "$NS" --output github "$RUNNER_TEMP/tfplan.json"
+        rc=$?
+        set -e
+        rm -f "$RUNNER_TEMP/tfplan.json"
+        { echo "### Políticas de Terraform ($WD)"; [[ $rc -eq 0 ]] && echo "✅ Sin violaciones" || echo "❌ Hay violaciones: ver anotaciones"; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"

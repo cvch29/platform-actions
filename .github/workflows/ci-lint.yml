@@ -1,6 +1,5 @@
 name: ci-lint
 
-# Autovalidación de platform-actions: estructura por dominio, metadatos de inputs, YAML y pinning por SHA.
 on:
   pull_request:
     branches: [main]
@@ -25,33 +24,75 @@ jobs:
       - name: Estructura de dominios
         run: |
           set -euo pipefail
-          # transversales: <dominio>/<action> · stacks: domains/<área>/[<stack>/]<action>
-          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|self-service)/[a-z0-9-]+|domains/(backend-ms(/(java|nodejs|golang))?|backend-fun/(python|azure-functions)|backend-api|mobile(/(android|ios|react-native|distribute))?)/[a-z0-9-]+)/action\.yml$'
-          BAD=$(find . -name 'action.y*ml' -not -path './.github/*' | sed 's#^\./##' | grep -vE "$DOMAINS" || true)
+          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|self-service)/[a-z0-9-]+|domains/(backend-ms(/(java|nodejs|golang))?|backend-fun/(python|azure-functions)|backend-api|library|mobile(/(android|ios|react-native|distribute))?)/[a-z0-9-]+)/action\.yml$'
+          BAD=$(find . -name 'action.y*ml' -not -path './.github/*' -not -path '*/node_modules/*' | sed 's#^\./##' | grep -vE "$DOMAINS" || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions fuera de un dominio válido:"; echo "$BAD"; exit 1; }
       - name: yamllint
         run: |
-          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' $(find . -name action.yml -not -path './.github/*')
+          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' $(find . -name action.yml -not -path './.github/*' -not -path '*/node_modules/*')
       - name: Inputs documentados y usados
         shell: python
         run: |
           import glob, re, sys, yaml
           errors = []
-          for path in sorted(glob.glob('**/action.yml', recursive=True)):
+          ts = lambda d: ''.join(open(f).read() for f in glob.glob(f'{d}/src/**/*.ts', recursive=True))
+          for path in sorted(p for p in glob.glob('**/action.yml', recursive=True) if 'node_modules' not in p):
               text = open(path).read()
               meta = yaml.safe_load(text)
+              node = meta['runs']['using'].startswith('node')
+              if node and meta['runs'].get('main') != 'dist/index.mjs':
+                  errors.append(f'{path}: las actions JavaScript usan main: dist/index.mjs (src/main.ts + pnpm build)')
+              src = ts(path.rsplit('/', 1)[0]) if node else ''
+              params = ts('self-service/tf-github-vars') if 'toJSON(inputs)' in text else ''
               for name, spec in (meta.get('inputs') or {}).items():
                   if 'description' not in spec or 'required' not in spec:
                       errors.append(f'{path}: input {name} sin description/required')
-                  if not re.search(r'inputs\.' + re.escape(name) + r'\b', text):
+                  used = re.search(r'inputs\.' + re.escape(name) + r'\b', text) or f"'{name}'" in src \
+                      or re.search(r"p(\.|\[')" + re.escape(name) + r"\b", params) or f"'{name}'" in params
+                  if not used:
                       errors.append(f'{path}: input {name} declarado y no usado')
+              for name, spec in (meta.get('outputs') or {}).items():
+                  if node and 'value' in spec:
+                      errors.append(f'{path}: output {name}: en actions JavaScript los outputs no llevan value')
           print('\n'.join(errors) or 'OK')
           sys.exit(1 if errors else 0)
       - name: Pinning por SHA
         run: |
           set -euo pipefail
-          # Terceros por SHA; las actions de este mismo repo (composites que agrupan otras) por @main
-          # Solo claves uses: de steps (no textos que contengan "uses:" dentro de scripts)
-          BAD=$(grep -hE '^\s*(- )?uses:\s*[^ #]+' $(find . -name action.yml -not -path './.github/*') | sed -E 's/^\s*(- )?uses:\s*//; s/\s*#.*$//' \
+          BAD=$(grep -hE '^\s*(- )?uses:\s*[^ #]+' $(find . -name action.yml -not -path './.github/*' -not -path '*/node_modules/*') | sed -E 's/^\s*(- )?uses:\s*//; s/\s*#.*$//' \
             | grep -vE '^cvch29/platform-actions/[a-z0-9/-]+@main$' | grep -vE '@[0-9a-f]{40}$' || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions sin SHA:"; echo "$BAD"; exit 1; }
+
+      - name: Actions oficiales
+        env:
+          OFFICIAL: "^(actions|github|azure|docker|hashicorp|google-github-actions|aquasecurity|SonarSource|gradle|anchore|sigstore|port-labs|zaproxy|pnpm|ruby|hadolint|oasdiff|fortify|ossf|infracost)/"
+        run: |
+          set -euo pipefail
+          BAD=$(grep -hE '^\s*(- )?uses:\s*[^ #]+' $(find . \( -name action.yml -o -path './.github/workflows/*.yml' \) -not -path '*/node_modules/*') \
+            | sed -E 's/^\s*(- )?uses:\s*//; s/\s*#.*$//; s/@.*//' | grep -E '^[^./][^/]*/' | grep -vE '^cvch29/platform-actions/' | grep -vE "$OFFICIAL" | sort -u || true)
+          [[ -z "$BAD" ]] || { echo "::error::Actions no oficiales:"; echo "$BAD"; exit 1; }
+
+  node:
+    name: JavaScript actions (formato, typecheck, tests, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        uses: ./platform-engineering/js-actions-build
+        with:
+          check: "true"
+          cache: "true"
+      - name: Paquetes del workspace
+        run: |
+          set -euo pipefail
+          for m in $(git ls-files '*/src/main.ts'); do
+            d=${m%/src/main.ts}
+            [[ -f "$d/package.json" ]] || { echo "::error::$d sin package.json"; exit 1; }
+            jq -e --arg n "@platform-actions/${d##*/}" '.name == $n and .private == true and (.scripts.build | test("scripts/build.mjs"))' "$d/package.json" >/dev/null \
+              || { echo "::error::$d/package.json: name @platform-actions/${d##*/}, private y script build"; exit 1; }
+            [[ -f "$d/dist/index.mjs" ]] || { echo "::error::Falta $d/dist/index.mjs tras el build"; exit 1; }
+          done

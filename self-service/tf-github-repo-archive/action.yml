@@ -60,22 +60,6 @@ runs:
         [[ "$REPO" != platform-* ]] || { echo "::error::Los repos platform-* no se archivan por autoservicio"; exit 1; }
         [[ -z "$GITOPS" || "$GITOPS" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::gitops-repository inválido"; exit 1; }
 
-    - name: Check GitOps state
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        REPO: ${{ inputs.repository }}
-        GITOPS: ${{ inputs.gitops-repository }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        [[ -n "$GITOPS" ]] || { echo "::warning::Sin gitops-repository: no se comprueban despliegues"; exit 0; }
-        for e in dev qa prod; do
-          if github_api "repos/$GITOPS/contents/envs/$e/$REPO" --silent 2>/dev/null; then
-            echo "::error::$REPO sigue desplegado en $e ($GITOPS/envs/$e/$REPO): retirar primero el despliegue GitOps"; exit 1
-          fi
-        done
-
     - name: Terraform archive
       uses: cvch29/platform-actions/self-service/tf-github-repo@main
       with:
@@ -84,6 +68,7 @@ runs:
         repository: ${{ inputs.repository }}
         admin-team: ${{ inputs.admin-team }}
         archived: "true"
+        gitops-repository: ${{ inputs.gitops-repository }}
         modules-path: ${{ inputs.modules-path }}
         state-resource-group: ${{ inputs.state-resource-group }}
         state-storage-account: ${{ inputs.state-storage-account }}

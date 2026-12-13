@@ -1,0 +1,34 @@
+name: github-access-review
+description: >-
+  Revisión de accesos de la organización (solo lectura) para auditoría: owners, colaboradores externos, accesos directos
+  a repos, equipos con escritura en repos de otro squad y miembros sin contribuciones. Resumen y CSV.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con members, metadata, administration y custom properties read."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  admin-team:
+    description: "Equipo administrador de plataforma (se excluye de los hallazgos)."
+    required: true
+  inactive-days:
+    description: "Días sin contribuciones para reportar a un miembro (30-365)."
+    required: false
+    default: "90"
+  csv-path:
+    description: "Archivo CSV a generar en el workspace."
+    required: false
+    default: "access-review.csv"
+
+outputs:
+  count:
+    description: "Hallazgos."
+  facts:
+    description: "Resumen en líneas 'Nombre: valor' (para notify-teams)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

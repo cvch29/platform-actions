@@ -1,0 +1,73 @@
+name: js-actions-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "scripts/**"
+      - "**/src/**"
+      - "**/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "changed = Release solo si cambió dist/ · always = publicar versión igual · never = solo dist/"
+        type: choice
+        options: [changed, always, never]
+        default: changed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: js-actions-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Compilar y publicar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        id: build
+        uses: ./platform-engineering/js-actions-build
+        with:
+          check: "true"
+          cache: "false"
+
+      - name: Initial version
+        id: initial
+        run: |
+          set -euo pipefail
+          V=$(jq -r .version package.json)
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version del package.json raíz inválida: $V"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Token · release
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PLATFORM_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PLATFORM_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - name: Publish
+        uses: ./platform-engineering/js-actions-publish
+        with:
+          token: ${{ steps.token.outputs.token }}
+          branch: ${{ github.ref_name }}
+          base-sha: ${{ github.sha }}
+          files: ${{ steps.build.outputs.changed }}
+          release: ${{ inputs.release || 'changed' }}
+          initial-version: ${{ steps.initial.outputs.version }}

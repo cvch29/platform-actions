@@ -1,0 +1,72 @@
+name: e2e-mocks
+description: >-
+  Pruebas E2E rápidas con las dependencias simuladas, configuradas en e2e/e2e.yaml. Cada dependencia se levanta con
+  Prism a partir de su contrato OpenAPI (local o de otro repositorio en un tag), con respuestas del contrato o con un
+  mock de Karate detrás; Prism valida cada llamada y cada respuesta contra el contrato. En backend levanta el servicio
+  compilado (java | nodejs | golang), corre Schemathesis sobre su propio api/openapi.yaml y los escenarios Karate de
+  e2e/features. En mobile (android | ios | react-native) corre las pruebas e2e de la app con las URLs de los mocks.
+  Requiere Node 24, y según lo configurado Java 17+ con Maven (Karate) y Python 3.11+ (Schemathesis).
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Stack del repositorio. Valores permitidos: java | nodejs | golang | android | ios | react-native."
+    required: true
+  config:
+    description: "Ruta del archivo de configuración, relativa a working-directory."
+    required: false
+    default: "e2e/e2e.yaml"
+  working-directory:
+    description: "Directorio del proyecto."
+    required: false
+    default: "."
+  repo-token:
+    description: "Token con contents read sobre los repositorios de los contratos remotos. Vacío = solo contratos locales."
+    required: false
+    default: ""
+  ios-scheme:
+    description: "Scheme de Xcode (solo ios). Las pruebas e2e van en <scheme>Tests/E2ETests."
+    required: false
+    default: "App"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        CONFIG: ${{ inputs.config }}
+        WD: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        [[ "$STACK" =~ ^(java|nodejs|golang|android|ios|react-native)$ ]] || { echo "::error::stack inválido"; exit 1; }
+        [[ "$CONFIG" =~ ^[A-Za-z0-9._/-]+$ && "$CONFIG" != *..* ]] || { echo "::error::config inválido"; exit 1; }
+        [[ "$WD" =~ ^[A-Za-z0-9._/-]+$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
+        [[ -f "$WD/$CONFIG" ]] || { echo "::error::No existe $WD/$CONFIG"; exit 1; }
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+
+    - name: E2E with mocks
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        E2E_STACK: ${{ inputs.stack }}
+        E2E_CONFIG: ${{ inputs.config }}
+        E2E_IOS_SCHEME: ${{ inputs.ios-scheme }}
+        E2E_REPO_TOKEN: ${{ inputs.repo-token }}
+      run: node "$GITHUB_ACTION_PATH/dist/index.mjs"
+
+    - name: Upload logs
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: e2e-mocks-${{ inputs.stack }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ inputs.working-directory }}/.e2e/logs/
+          ${{ inputs.working-directory }}/.e2e/reports/
+        retention-days: 7
+        if-no-files-found: ignore

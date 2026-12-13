@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/gitflow-backmerge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GitFlow: tras liberar en main abre (o reutiliza) un PR main -> develop para devolver la versión, el CHANGELOG y los fixes de release/hotfix. El PR pasa por los checks normales de develop.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

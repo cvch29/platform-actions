@@ -1,0 +1,109 @@
+name: terragrunt
+description: >-
+  Planifica o aplica UNA unidad de Terragrunt (carpeta con terragrunt.hcl). Requiere azure-login previo. El state, el
+  provider y las dependencias los define el repositorio (root.hcl). El plan queda en module-dir/tfplan para
+  terraform-policy, terraform-cost y checkov-scan; apply aplica ese mismo plan.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Carpeta de la unidad (ej. environments/dev/aks)."
+    required: true
+  command:
+    description: "Operación. Valores permitidos: plan | apply."
+    required: false
+    default: "plan"
+  modules-token:
+    description: "Token de lectura para módulos de repos privados de GitHub. Vacío = no aplica."
+    required: false
+    default: ""
+  lock:
+    description: "plan: bloquear el state (true | false). false para identidades que solo lo leen."
+    required: false
+    default: "true"
+  expected-plan-hash:
+    description: "apply: plan-hash revisado. Si el plan de ahora difiere, no se aplica. Vacío = no se compara."
+    required: false
+    default: ""
+  terraform-version:
+    description: "Versión de Terraform CLI (SemVer)."
+    required: false
+    default: "1.17.3"
+
+outputs:
+  has-changes:
+    description: "true si el plan tenía cambios."
+    value: ${{ steps.plan.outputs.has-changes }}
+  plan-hash:
+    description: "Huella de los cambios del plan (para expected-plan-hash)."
+    value: ${{ steps.plan.outputs.plan-hash }}
+  deletes:
+    description: "Recursos que el plan elimina o reemplaza."
+    value: ${{ steps.plan.outputs.deletes }}
+  module-dir:
+    description: "Directorio con tfplan (working-directory de terraform-policy, terraform-cost y checkov-scan)."
+    value: ${{ steps.plan.outputs.module-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        CMD: ${{ inputs.command }}
+        LOCK: ${{ inputs.lock }}
+        HASH: ${{ inputs.expected-plan-hash }}
+      run: |
+        set -euo pipefail
+        [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* && -f "$WD/terragrunt.hcl" ]] || { echo "::error::$WD no es una unidad de Terragrunt"; exit 1; }
+        [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
+        [[ "$LOCK" =~ ^(true|false)$ ]] || { echo "::error::lock debe ser true|false"; exit 1; }
+        [[ "$LOCK" == true || "$CMD" == plan ]] || { echo "::error::lock=false solo con command=plan"; exit 1; }
+        [[ -z "$HASH" || "$HASH" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::expected-plan-hash inválido"; exit 1; }
+        [[ "$CMD" == plan || -z "${INFRA_MOCKS:-}" ]] || { echo "::error::INFRA_MOCKS no se admite con command=apply"; exit 1; }
+
+    - name: Install
+      uses: cvch29/platform-actions/platform-engineering/terragrunt-setup@main
+      with:
+        terraform-version: ${{ inputs.terraform-version }}
+
+    - name: Plan
+      id: plan
+      shell: bash
+      env:
+        WD: ${{ inputs.working-directory }}
+        CMD: ${{ inputs.command }}
+        LOCK: ${{ inputs.lock }}
+        HASH: ${{ inputs.expected-plan-hash }}
+        MODULES_TOKEN: ${{ inputs.modules-token }}
+        TF_IN_AUTOMATION: "true"
+        TF_CLI_ARGS_init: "-input=false -lockfile=readonly"
+        TG_TF_PATH: terraform
+        TG_NON_INTERACTIVE: "true"
+        TG_NO_COLOR: "true"
+        TG_NO_DEPENDENCY_FETCH_OUTPUT_FROM_STATE: "true"
+      run: |
+        set -euo pipefail
+        source "$GITHUB_ACTION_PATH/../terraform/scripts/modules-auth.sh"
+        export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"; mkdir -p "$TF_PLUGIN_CACHE_DIR"
+        find "$WD" -name .terragrunt-cache -prune -exec rm -rf {} +
+        set +e
+        terragrunt run --working-dir "$WD" --tf-forward-stdout -- \
+          plan -input=false -no-color "-lock=$LOCK" -lock-timeout=5m -out=tfplan -detailed-exitcode | tee "$RUNNER_TEMP/plan.txt"
+        rc=${PIPESTATUS[0]}
+        set -e
+        if [[ "$rc" != 0 && "$rc" != 2 ]]; then echo "::error::terragrunt plan falló (exit $rc)"; exit "$rc"; fi
+        mapfile -t PLANS < <(find "$WD/.terragrunt-cache" -name tfplan)
+        [[ "${#PLANS[@]}" == 1 ]] || { echo "::error::No se encontró el plan de $WD"; exit 1; }
+        DIR=$(dirname "${PLANS[0]}")
+        echo "module-dir=$DIR" >> "$GITHUB_OUTPUT"
+        "$GITHUB_ACTION_PATH/../terraform/scripts/plan-report.sh" "$DIR" "$rc" "$RUNNER_TEMP/plan.txt" "Terragrunt · \`$WD\` ($CMD)" "$HASH"
+
+    - name: Apply
+      if: inputs.command == 'apply' && steps.plan.outputs.has-changes == 'true'
+      shell: bash
+      env:
+        DIR: ${{ steps.plan.outputs.module-dir }}
+        TF_IN_AUTOMATION: "true"
+      run: terraform -chdir="$DIR" apply -input=false -no-color -lock-timeout=5m tfplan

@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/actor-validate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Valida a quien ejecuta el pipeline. schedule: sistema · bots: solo los de confianza (nunca en prod/rollback) · personas: write/maintain/admin en el repo. Ejecuciones manuales (workflow_dispatch),…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

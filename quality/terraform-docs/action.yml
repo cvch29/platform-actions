@@ -1,0 +1,31 @@
+name: terraform-docs
+description: >-
+  Comprueba que el README de cada módulo de Terraform (variables y outputs) esté generado con terraform-docs y al día.
+author: DevSecOps
+
+inputs:
+  root:
+    description: "Carpeta cuyos subdirectorios son los módulos."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+      run: |
+        set -euo pipefail
+        [[ "$ROOT" =~ ^[A-Za-z0-9_./-]+$ && "$ROOT" != /* && "$ROOT" != *..* && -d "$ROOT" ]] || { echo "::error::root inválido"; exit 1; }
+        V=0.25.1; SUM=246f1a3211c9dbbed4c4af82b856dbd40acda78816ac8cdb5203c2869b659c76
+        D="$RUNNER_TEMP/terraform-docs"; mkdir -p "$D"
+        curl -fsSL --retry 3 -o "$D/t.tgz" "https://github.com/terraform-docs/terraform-docs/releases/download/v$V/terraform-docs-v$V-linux-amd64.tar.gz"
+        echo "$SUM  $D/t.tgz" | sha256sum -c --quiet
+        tar -xzf "$D/t.tgz" -C "$D" terraform-docs
+        FAIL=0
+        for d in "$ROOT"/*/; do
+          "$D/terraform-docs" markdown table --show inputs,outputs --output-file README.md --output-check "$d" > /dev/null \
+            || { echo "::error file=${d}README.md::desactualizado: ejecutar scripts/docs.sh"; FAIL=1; }
+        done
+        exit "$FAIL"

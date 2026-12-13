@@ -1,0 +1,35 @@
+name: github-user-offboard
+description: >-
+  Baja de una persona de la organización. inventory lista sus accesos y separa los equipos que gestiona Terraform (se
+  quitan con tf-github-team-members); remove retira el resto: otros equipos, accesos directos a repos y, si se pide, la
+  organización. Nunca actúa sobre owners ni sobre quien ejecuta.
+author: DevSecOps
+
+inputs:
+  operation:
+    description: "inventory | remove."
+    required: true
+  token:
+    description: "Token de GitHub App: inventory members/administration read; remove, write."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  user:
+    description: "Login de GitHub de la persona."
+    required: true
+  actor:
+    description: "Quien ejecuta (github.actor)."
+    required: true
+  remove-from-organization:
+    description: "remove: quitarla también de la organización (true | false). Con SSO/SCIM lo hace el IdP."
+    required: false
+    default: "false"
+
+outputs:
+  managed:
+    description: "inventory: equipos gestionados por Terraform, JSON [{slug, tribu, squad}]."
+
+runs:
+  using: node24
+  main: dist/index.mjs

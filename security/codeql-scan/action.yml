@@ -62,7 +62,6 @@ runs:
         FILE="$GITHUB_ACTION_PATH/../codeql-config/$CONFIG/$PROFILE.yml"
         [[ -f "$FILE" ]] || { echo "::error::No existe el archivo de análisis $CONFIG/$PROFILE.yml (ver security/codeql-config)"; exit 1; }
         FILE=$(cd "$(dirname "$FILE")" && pwd)/$(basename "$FILE")
-        # Las queries las define el archivo: pasar queries al init las reemplazaría
         { echo "config-file=$FILE"; echo "queries="; } >> "$GITHUB_OUTPUT"
         echo "CodeQL · $CONFIG · perfil $PROFILE ($EVENT_NAME)" | tee -a "$GITHUB_STEP_SUMMARY"
 

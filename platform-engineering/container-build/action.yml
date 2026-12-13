@@ -59,8 +59,6 @@ runs:
         set -euo pipefail
         [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
         [[ "$PUSH" =~ ^(true|false)$ ]] || { echo "::error::push debe ser true|false"; exit 1; }
-        # Vacío = el output de versión de validation no llegó: GitHub descarta un output de job si su valor contiene el de
-        # algún secret disponible (validation recibe secrets: inherit). En el log de validation aparece "Skip output ...".
         [[ -n "$TAG" ]] || { echo "::error::tag vacío: el output de versión del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': algún secret (repo, environment u organización) tiene un valor corto contenido en la versión (ej. '1', 'dev', 'pr', 'test'); cámbialo."; exit 1; }
         [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?|(pr|nightly|manual)-[0-9]+)$ ]] || { echo "::error::tag '$TAG' inválido: debe ser vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N, pr-N, nightly-N o manual-N"; exit 1; }
         [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: generar el runtime (domains/*/dist) antes del build"; exit 1; }

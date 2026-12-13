@@ -1,0 +1,44 @@
+name: notify-teams
+description: >-
+  Notifica en un canal de Microsoft Teams con una tarjeta adaptativa (estado, datos clave, enlaces y menciones) por el
+  webhook de un flujo de Workflows ("When a Teams webhook request is received"). Sin webhook-url no hace nada, así los
+  pipelines no fallan donde Teams no está configurado; un error de Teams sí falla el paso (usar continue-on-error si no
+  debe bloquear).
+author: DevSecOps
+
+inputs:
+  webhook-url:
+    description: "URL del webhook del flujo de Teams (secret TEAMS_WEBHOOK_URL). Vacío = no notifica."
+    required: false
+    default: ""
+  status:
+    description: "success | failure | warning | info (color e ícono de la tarjeta)."
+    required: false
+    default: "info"
+  title:
+    description: "Título de la tarjeta (3-200 caracteres)."
+    required: true
+  message:
+    description: "Texto libre (admite el markdown básico de Teams)."
+    required: false
+    default: ""
+  facts:
+    description: "Datos clave, uno por línea: 'Etiqueta: valor'."
+    required: false
+    default: ""
+  links:
+    description: "Botones, uno por línea: 'Texto|https://…'."
+    required: false
+    default: ""
+  include-run-link:
+    description: "Agregar el botón 'Ver ejecución' con el enlace al run. Valores permitidos: true | false."
+    required: false
+    default: "true"
+  mentions:
+    description: "UPN / correos a mencionar (separados por coma), p. ej. el aprobador o el squad on-call."
+    required: false
+    default: ""
+
+runs:
+  using: node24
+  main: dist/index.mjs

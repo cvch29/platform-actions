@@ -51,7 +51,6 @@ runs:
         set -euo pipefail
         rm -rf target/extracted
         java -Djarmode=tools -jar "target/$JAR" extract --layers --launcher --destination target/extracted
-        # Garantiza las 4 capas aunque alguna esté vacía (el Dockerfile copia las 4)
         mkdir -p target/extracted/{dependencies,spring-boot-loader,snapshot-dependencies,application}
         sha256sum "target/$JAR" | tee target/extracted/application/.jar.sha256
         du -sh target/extracted/*

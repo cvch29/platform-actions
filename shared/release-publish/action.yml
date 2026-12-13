@@ -15,28 +15,7 @@ inputs:
 outputs:
   url:
     description: "URL del Release publicado."
-    value: ${{ steps.publish.outputs.url }}
 
 runs:
-  using: composite
-  steps:
-    - name: Publish release
-      id: publish
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token }}
-        TAG: ${{ inputs.tag }}
-        REPO: ${{ github.repository }}
-      run: |
-        set -euo pipefail
-        github_api() { bash "$GITHUB_ACTION_PATH/../../lib/github-api.sh" "$@"; }
-        [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag debe ser vX.Y.Z"; exit 1; }
-        INFO=$(github_api release view "$TAG" --repo "$REPO") \
-          || { echo "::error::No existe el Release $TAG (lo crea el deploy de prod con release-tag)"; exit 1; }
-        if [[ "$(jq -r '.prerelease or .draft' <<<"$INFO")" == "true" ]]; then
-          github_api release publish "$TAG" --repo "$REPO" >/dev/null
-          echo "### Release $TAG publicado (Latest)" >> "$GITHUB_STEP_SUMMARY"
-        else
-          echo "::notice::$TAG ya estaba publicado"
-        fi
-        echo "url=$(jq -r .html_url <<<"$INFO")" >> "$GITHUB_OUTPUT"
+  using: node24
+  main: dist/index.mjs

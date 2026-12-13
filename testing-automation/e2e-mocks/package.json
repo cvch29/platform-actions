@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/e2e-mocks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "E2E rápidas con dependencias simuladas a partir de e2e/e2e.yaml: Prism (contrato) + Karate (mocks y escenarios) + Schemathesis (fuzz del contrato propio).",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "yaml": "catalog:"
+  }
+}

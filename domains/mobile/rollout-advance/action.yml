@@ -1,0 +1,52 @@
+name: mobile-rollout-advance
+description: >-
+  Rollout escalonado de Google Play según Android Vitals (tasas de crash y ANR percibidos de la versión en rollout):
+  avanza a la siguiente fracción, espera o lo detiene. mode=report solo recomienda. La service account necesita acceso
+  a la Play Developer Reporting API. No aplica a iOS: el phased release de Apple avanza solo.
+author: DevSecOps
+
+inputs:
+  package-name:
+    description: "applicationId."
+    required: true
+  service-account-json:
+    description: "JSON de la service account de Play Console (secret)."
+    required: true
+  mode:
+    description: "report (solo recomienda) | auto (aplica)."
+    required: false
+    default: "report"
+  steps:
+    description: "Fracciones del rollout, separadas por coma."
+    required: false
+    default: "0.1,0.2,0.5,1"
+  max-crash-percent:
+    description: "Tasa máxima de crash percibido (%). Al doble se detiene el rollout."
+    required: false
+    default: "1.09"
+  max-anr-percent:
+    description: "Tasa máxima de ANR percibido (%). Al doble se detiene el rollout."
+    required: false
+    default: "0.47"
+  min-users:
+    description: "Usuarios mínimos con datos para decidir."
+    required: false
+    default: "500"
+  days:
+    description: "Días de datos a evaluar (1-14); cuenta el peor."
+    required: false
+    default: "3"
+
+outputs:
+  decision:
+    description: "advance | hold | halt | done | none."
+  version:
+    description: "Versión en rollout."
+  detail:
+    description: "Explicación de la decisión."
+  applied:
+    description: "true si se aplicó el cambio en Play."
+
+runs:
+  using: node24
+  main: dist/index.mjs

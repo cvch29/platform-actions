@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/notify-teams",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Notificación a un canal de Microsoft Teams (Workflows webhook) con una tarjeta adaptativa.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

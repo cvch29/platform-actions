@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/release-tag",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Crea el tag Git del pipeline vía API (sin credenciales persistidas). rc: sobre el commit actual. final: sobre el MISMO commit del último rc y crea el GitHub Release con las notas del CHANGELOG (leído…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

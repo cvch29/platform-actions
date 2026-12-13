@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-org-custom-properties",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Define (idempotente) las custom properties de organización que usa la plataforma: tribu, squad (texto) y family, stack, branching (listas cerradas). Solo las editan actores de la organización (el…",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

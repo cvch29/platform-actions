@@ -1,9 +1,3 @@
-# frozen_string_literal: true
-
-# Operaciones de App Store Connect con Spaceship (incluido en fastlane):
-#   submit <key.json> <bundle-id> <version> <build>  -> crea/actualiza la versión, asocia el build,
-#                                                       activa phased release y envía a revisión
-#   pause  <key.json> <bundle-id> <version> 0        -> pausa el phased release (rollback móvil)
 require 'spaceship'
 require 'json'
 
