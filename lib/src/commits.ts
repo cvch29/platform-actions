@@ -1,4 +1,4 @@
-import { exists, type GitHub } from './github.js';
+import { exists, orNull, type GitHub } from './github.js';
 
 export interface FileChanges {
   additions?: Record<string, string | Buffer>;
@@ -33,6 +33,14 @@ export async function branchExists(gh: GitHub, owner: string, repo: string, bran
 
 export async function tagExists(gh: GitHub, owner: string, repo: string, tag: string): Promise<boolean> {
   return exists(gh.rest.git.getRef({ owner, repo, ref: `tags/${tag}` }));
+}
+
+export async function tagCommit(gh: GitHub, owner: string, repo: string, tag: string): Promise<string | null> {
+  const ref = await orNull(gh.rest.git.getRef({ owner, repo, ref: `tags/${tag}` }));
+  if (!ref) return null;
+  let { type, sha } = ref.object;
+  while (type === 'tag') ({ type, sha } = (await gh.rest.git.getTag({ owner, repo, tag_sha: sha })).data.object);
+  return type === 'commit' ? sha : null;
 }
 
 export async function signedCommit(

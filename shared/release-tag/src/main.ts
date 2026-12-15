@@ -6,7 +6,8 @@ import * as core from '@actions/core';
 
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { notesFor } from '@platform-actions/lib/changelog';
-import { client, fileAt, message, orNull, splitRepo } from '@platform-actions/lib/github';
+import { tagCommit } from '@platform-actions/lib/commits';
+import { client, fileAt, message, splitRepo } from '@platform-actions/lib/github';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
 import { createRelease, downloadAssets, findRelease } from '@platform-actions/lib/releases';
 
@@ -42,12 +43,10 @@ async function main(): Promise<void> {
   if (isRc) target = process.env.GITHUB_SHA!;
   else if (RX.finalTag.test(tag)) {
     if (!new RegExp(`^${tag.replace(/\./g, '\\.')}-rc\\.\\d+$`).test(rc)) fail(`source-rc-tag debe ser ${tag}-rc.N`);
-    const c = await orNull(gh.rest.repos.getCommit({ owner, repo, ref: `tags/${rc}` }));
-    if (!c) fail(`No existe el tag ${rc}`);
-    target = c.sha;
+    target = (await tagCommit(gh, owner, repo, rc)) ?? fail(`No existe el tag ${rc}`);
   } else fail('tag inválido');
 
-  const current = async () => (await orNull(gh.rest.repos.getCommit({ owner, repo, ref: `tags/${tag}` })))?.sha ?? null;
+  const current = () => tagCommit(gh, owner, repo, tag);
   let cur = await current();
   const retried = cur !== null;
   if (!cur) {
