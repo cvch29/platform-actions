@@ -3,7 +3,7 @@ description: >-
   Diagnóstico de la configuración de plataforma de un repositorio de componente, sin leer valores de secretos:
   custom properties, auto-merge, secretos requeridos (por nombre: repo, organización visible y environments),
   variables y sus valores (PLATFORM_APP_CLIENT_ID, PORT_ENABLED, PLATFORM_*_REF contra las refs reales), environments,
-  rulesets de plataforma (y el bypass de release/* para las Apps indicadas), labels del flujo TBD, rama develop (GitFlow) y workflows esperados.
+  rulesets de plataforma (el bypass de release/* para las Apps indicadas y las aprobaciones por equipo), labels del flujo TBD, rama develop (GitFlow) y workflows esperados.
   No detecta colisiones de valores de secretos (ej. un secreto con valor "v" que GitHub enmascara en los outputs):
   eso solo es visible desde un workflow del propio repo.
 author: DevSecOps
@@ -20,6 +20,10 @@ inputs:
     required: true
   release-bypass-apps:
     description: "Slugs de GitHub Apps (separados por coma) que deben saltar el ruleset de release/* (cherry-pick directo). Vacío = no se comprueba."
+    required: false
+    default: ""
+  required-reviewers:
+    description: "Aprobaciones por equipo esperadas en los PRs (equipo:mínimo:patrón,patrón;…, como github-repo-protect). Vacío = no se comprueba."
     required: false
     default: ""
 

@@ -7,6 +7,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { choice, list, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
+import { parseReviewers } from '@platform-actions/lib/reviewers';
 
 import {
   adoptableAccess,
@@ -99,11 +100,13 @@ async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json)
   const bypassApps = list(p['release-bypass-apps'] ?? '');
   if (bypassApps.some((a) => !/^[a-z0-9][a-z0-9-]{0,33}$/.test(a)))
     fail(`release-bypass-apps inválido: ${bypassApps.join(', ')}`);
+  const reviewers = parseReviewers(p['required-reviewers'] ?? '');
   const { vars, missing } = repoVars(base, explicit, {
     organization: org,
     name: repo,
     admin_team: p['admin-team'],
     ...(bypassApps.length ? { release_bypass_apps: bypassApps } : {}),
+    ...(reviewers.length ? { required_reviewers: reviewers } : {}),
   });
   if (missing.length)
     fail(`Falta ${missing.join(', ')} (no viene en los inputs, ni en el state, ni en el repositorio)`);

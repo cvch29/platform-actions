@@ -4,6 +4,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { list, RX, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
+import { parseReviewers } from '@platform-actions/lib/reviewers';
 
 type Row = [string, string, string];
 
@@ -34,6 +35,7 @@ async function main(): Promise<void> {
   });
   const name = str('repository', { required: true, pattern: RX.repoName });
   const bypassApps = list(str('release-bypass-apps'));
+  const reviewerPolicies = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
   const R = { owner: org, repo: name };
   const rows: Row[] = [];
@@ -172,6 +174,40 @@ async function main(): Promise<void> {
       else if (actors.some((a) => a.actor_type === 'Integration' && a.actor_id === app.id))
         ok(key, 'sí (cherry-pick sin conflictos directo)');
       else warn(key, 'no: el cherry-pick sin conflictos abrirá un PR (re-proteger el repo)');
+    }
+  }
+  const integrationId = rulesets.get('platform-integration');
+  if (integrationId && reviewerPolicies.length) {
+    type Required = { file_patterns: string[]; minimum_approvals: number; reviewer: { id: number } };
+    const current = await tolerant(
+      gh.rest.repos.getRepoRuleset({ ...R, ruleset_id: integrationId }).then((r) => {
+        const rule = (r.data.rules ?? []).find((x) => x.type === 'pull_request') as
+          { parameters?: { required_reviewers?: Required[] } } | undefined;
+        return rule?.parameters?.required_reviewers ?? [];
+      }),
+      null,
+    );
+    for (const p of reviewerPolicies) {
+      const key = `aprobación de \`${p.team}\` en PRs`;
+      const team = await tolerant(orNull(gh.rest.teams.getByName({ org, team_slug: p.team })), null);
+      const rule = team && current?.find((x) => x.reviewer.id === team.id);
+      if (!team) warn(key, 'el equipo no existe o no es visible');
+      else if (!current) warn(key, 'no se pudo leer el ruleset (requiere administration read)');
+      else if (!rule) warn(key, 'no configurada: su aprobación no es obligatoria (re-proteger el repo)');
+      else if (rule.minimum_approvals !== p.min || rule.file_patterns.join(',') !== p.patterns.join(','))
+        warn(
+          key,
+          `distinta a la política (${rule.minimum_approvals}: ${rule.file_patterns.join(', ')}): re-proteger el repo`,
+        );
+      else ok(key, `${p.min} · ${p.patterns.join(', ')}`);
+      if (
+        team &&
+        !(await tolerant(
+          exists(gh.rest.teams.checkPermissionsForRepoInOrg({ org, team_slug: p.team, owner: org, repo: name })),
+          true,
+        ))
+      )
+        warn(`acceso de \`${p.team}\``, 'sin acceso directo al repo: no podrá aprobar');
     }
   }
 

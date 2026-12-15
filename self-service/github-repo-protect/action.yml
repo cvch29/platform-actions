@@ -1,7 +1,7 @@
 name: github-repo-protect
 description: >-
   Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido +
-  CODEOWNERS + commits firmados en main/develop y en release/hotfix, que además se pueden borrar tras liberar),
+  CODEOWNERS + aprobaciones por equipo + commits firmados en main/develop y en release/hotfix, que además se pueden borrar tras liberar),
   ruleset de tags v* inmutables, bypass de release/hotfix para las GitHub Apps indicadas (cherry-pick sin conflictos directo), environments dev, qa, release y prod (reviewers y deployment refs según la estrategia
   de ramas) y, en TBD, el label cherry-pick.
 author: DevSecOps
@@ -29,6 +29,14 @@ inputs:
     default: "1"
   release-bypass-apps:
     description: "Slugs de GitHub Apps (separados por coma) que saltan el ruleset de release/* y hotfix/* (la App de pipelines, para el cherry-pick sin conflictos directo a release). Vacío = sin bypass."
+    required: false
+    default: ""
+  required-reviewers:
+    description: >-
+      Aprobaciones por equipo en los PRs (regla required reviewers del ruleset), adicionales a required-approvals:
+      equipo:mínimo:patrón,patrón separados por ; (patrones fnmatch, ! para excluir; ej.
+      qa:1:**/*;seguridad:1:**/*;devsecops:1:.github/**/*,Dockerfile,helm/**/*). Cada equipo necesita acceso directo
+      al repo. Vacío = sin aprobaciones por equipo.
     required: false
     default: ""
   release-reviewers-team:
