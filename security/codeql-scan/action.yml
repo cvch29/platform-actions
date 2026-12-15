@@ -53,7 +53,7 @@ runs:
         [[ "$QUERIES" =~ ^(security-extended|security-and-quality)$ ]] || { echo "::error::queries inválido"; exit 1; }
         [[ "$PROFILE" =~ ^(auto|pr|analysis)$ ]] || { echo "::error::profile debe ser auto|pr|analysis"; exit 1; }
         if [[ -z "$CONFIG" ]]; then
-          { echo "config-file="; echo "queries=$QUERIES"; } >> "$GITHUB_OUTPUT"; exit 0
+          echo "queries=$QUERIES" >> "$GITHUB_OUTPUT"; exit 0
         fi
         [[ "$CONFIG" =~ ^[a-z-]+/[a-z-]+$ ]] || { echo "::error::config debe ser <dominio>/<tecnología>"; exit 1; }
         if [[ "$PROFILE" == "auto" ]]; then
@@ -61,8 +61,8 @@ runs:
         fi
         FILE="$GITHUB_ACTION_PATH/../codeql-config/$CONFIG/$PROFILE.yml"
         [[ -f "$FILE" ]] || { echo "::error::No existe el archivo de análisis $CONFIG/$PROFILE.yml (ver security/codeql-config)"; exit 1; }
-        FILE=$(cd "$(dirname "$FILE")" && pwd)/$(basename "$FILE")
-        { echo "config-file=$FILE"; echo "queries="; } >> "$GITHUB_OUTPUT"
+        EOF_MARK="CODEQL_CONFIG_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+        { echo "queries="; echo "config<<$EOF_MARK"; cat "$FILE"; echo; echo "$EOF_MARK"; } >> "$GITHUB_OUTPUT"
         echo "CodeQL · $CONFIG · perfil $PROFILE ($EVENT_NAME)" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Init CodeQL
@@ -71,7 +71,7 @@ runs:
         languages: ${{ inputs.language }}
         build-mode: ${{ inputs.build-mode }}
         queries: ${{ steps.cfg.outputs.queries }}
-        config-file: ${{ steps.cfg.outputs.config-file }}
+        config: ${{ steps.cfg.outputs.config }}
 
     - name: Compile
       if: inputs.build-mode == 'manual'
