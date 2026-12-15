@@ -1,0 +1,135 @@
+name: code-lint
+description: >-
+  Linters por tecnología con versión fija y binarios verificados por SHA-256: Hadolint (Dockerfile), Checkstyle (java),
+  golangci-lint (golang), SwiftLint (ios) y el script lint de npm (npm). Usa la configuración del repositorio si existe
+  (.hadolint.yaml, checkstyle.xml, .golangci.yml, .swiftlint.yml); si no, la estándar de cada herramienta. Ejecutar
+  después del build: Checkstyle, golangci-lint y npm usan el toolchain y las dependencias ya instaladas.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Linter de código. Valores permitidos: java | golang | ios | npm | none (solo Dockerfile)."
+    required: true
+  working-directory:
+    description: "Directorio del proyecto (pom.xml, go.mod, proyecto Xcode o package.json)."
+    required: false
+    default: "."
+  dockerfile:
+    description: "Dockerfile a revisar con Hadolint, relativo a working-directory. Vacío o inexistente = se omite."
+    required: false
+    default: "Dockerfile"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        WD: ${{ inputs.working-directory }}
+        DF: ${{ inputs.dockerfile }}
+      run: |
+        set -euo pipefail
+        [[ "$STACK" =~ ^(java|golang|ios|npm|none)$ ]] || { echo "::error::stack debe ser java|golang|ios|npm|none"; exit 1; }
+        [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* && -d "$WD" ]] || { echo "::error::working-directory inválido"; exit 1; }
+        [[ -z "$DF" || ( "$DF" =~ ^[A-Za-z0-9_./-]+$ && "$DF" != /* && "$DF" != *..* ) ]] || { echo "::error::dockerfile inválido"; exit 1; }
+
+    - name: Hadolint
+      if: inputs.dockerfile != '' && runner.os == 'Linux'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DF: ${{ inputs.dockerfile }}
+      run: |
+        set -euo pipefail
+        [[ -f "$DF" ]] || { echo "Sin $DF: se omite Hadolint"; exit 0; }
+        case "$(uname -m)" in
+          x86_64)  A=x86_64; SUM=a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244 ;;
+          aarch64) A=arm64;  SUM=1456de767eff1cdd566a4a2f73d600f98d9f7af7e010212de98b40a02e02802e ;;
+          *) echo "::error::Arquitectura no soportada: $(uname -m)"; exit 1 ;;
+        esac
+        B="$RUNNER_TEMP/hadolint"
+        curl -fsSL --retry 3 -o "$B" "https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-$A"
+        echo "$SUM  $B" | shasum -a 256 -c --quiet
+        chmod +x "$B"
+        ARGS=(); [[ -f .hadolint.yaml || -f .hadolint.yml ]] || ARGS=(--failure-threshold warning)
+        "$B" --no-fail -f json "$DF" | jq -r --arg f "$DF" '.[] |
+          "::\(if .level == "error" then "error" else "warning" end) file=\($f),line=\(.line),title=Hadolint \(.code)::\(.message)"'
+        "$B" "${ARGS[@]}" "$DF"
+
+    - name: Checkstyle
+      if: inputs.stack == 'java'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        CONFIG=google_checks.xml; [[ ! -f checkstyle.xml ]] || CONFIG="$PWD/checkstyle.xml"
+        echo "Configuración: $CONFIG (falla con severidad error)"
+        RC=0
+        mvn -B -ntp -Dstyle.color=always org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check \
+          -Dcheckstyle.config.location="$CONFIG" -Dcheckstyle.consoleOutput=false -Dcheckstyle.failOnViolation=true \
+          -Dcheckstyle.violationSeverity=error -Dcheckstyle.includeTestSourceDirectory=true || RC=$?
+        python3 - <<'PY'
+        import collections, glob, os, xml.etree.ElementTree as ET
+        rows, root = [], os.getcwd()
+        for report in glob.glob("**/target/checkstyle-result.xml", recursive=True):
+            for f in ET.parse(report).getroot().iter("file"):
+                for e in f.iter("error"):
+                    rows.append((os.path.relpath(f.get("name"), root), e.get("line", "1"), e.get("severity"),
+                                 e.get("message"), e.get("source", "").split(".")[-1].removesuffix("Check")))
+        warned = 0
+        for path, line, sev, msg, rule in rows:
+            if sev != "error":
+                warned += 1
+                if warned > 10:
+                    continue
+            kind = "error" if sev == "error" else "warning"
+            print(f"::{kind} file={path},line={line},title=Checkstyle {rule}::{msg}")
+        by_rule = collections.Counter((r[4], r[2]) for r in rows)
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+            s.write(f"### Checkstyle\n{len(rows)} hallazgo(s); solo los de severidad error fallan el PR\n\n")
+            if by_rule:
+                s.write("| Regla | Severidad | Hallazgos |\n|---|---|---|\n")
+                s.writelines(f"| {rule} | {sev} | {n} |\n" for (rule, sev), n in by_rule.most_common())
+        PY
+        exit "$RC"
+
+    - name: golangci-lint
+      if: inputs.stack == 'golang'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        case "$(uname -m)" in
+          x86_64)  A=amd64; SUM=9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758 ;;
+          aarch64) A=arm64; SUM=528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066 ;;
+          *) echo "::error::Arquitectura no soportada: $(uname -m)"; exit 1 ;;
+        esac
+        D="$RUNNER_TEMP/golangci"; mkdir -p "$D"
+        curl -fsSL --retry 3 -o "$D/g.tgz" "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-$A.tar.gz"
+        echo "$SUM  $D/g.tgz" | shasum -a 256 -c --quiet
+        tar -xzf "$D/g.tgz" -C "$D" --strip-components=1
+        ls .golangci.y*ml >/dev/null 2>&1 && echo "Configuración del repositorio" || echo "Sin .golangci.yml: linters estándar"
+        "$D/golangci-lint" run --timeout=5m ./...
+
+    - name: SwiftLint
+      if: inputs.stack == 'ios'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        D="$RUNNER_TEMP/swiftlint"; mkdir -p "$D"
+        curl -fsSL --retry 3 -o "$D/s.zip" "https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip"
+        echo "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0  $D/s.zip" | shasum -a 256 -c --quiet
+        unzip -oq "$D/s.zip" -d "$D"
+        [[ -f .swiftlint.yml ]] && echo "Configuración del repositorio" || echo "Sin .swiftlint.yml: reglas estándar"
+        "$D/swiftlint" lint --quiet --reporter github-actions-logging
+
+    - name: npm lint
+      if: inputs.stack == 'npm'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        if jq -e '.scripts.lint' package.json >/dev/null; then npm run lint
+        else echo "::warning::package.json sin script lint: agrega uno (ESLint) para que el PR lo ejecute"; fi
