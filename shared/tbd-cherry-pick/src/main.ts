@@ -4,12 +4,11 @@ import * as core from '@actions/core';
 
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { addedEntries, addFixed } from '@platform-actions/lib/changelog';
-import { resetBranch, signedCommit } from '@platform-actions/lib/commits';
+import { resetBranch, signedCommit, tagExists } from '@platform-actions/lib/commits';
 import { git, isAncestor, out, requireFullHistory, revParse } from '@platform-actions/lib/git';
 import { client, splitRepo } from '@platform-actions/lib/github';
 import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
 import { comment, createPr, enableAutoMerge, findPr } from '@platform-actions/lib/pulls';
-import { isPublished } from '@platform-actions/lib/releases';
 import { compare } from '@platform-actions/lib/semver';
 
 const LABEL = /^cherry-pick(\/v?(\d+\.\d+\.\d+))?$/;
@@ -67,6 +66,19 @@ async function main(): Promise<void> {
   const parents = (await out(['rev-list', '--parents', '-n1', sha])).split(' ').length - 1;
   if (parents > 2) fail(`${sha} es un merge de más de dos padres`);
   const mainline = parents === 2 ? ['-m', '1'] : [];
+  const changed = (await out(['diff', '--name-only', `${sha}^1`, sha])).split('\n').filter(Boolean);
+  const changelogDiff = changed.includes('CHANGELOG.md');
+  const entries = changelogDiff ? addedEntries(await out(['diff', `${sha}^1`, sha, '--', 'CHANGELOG.md'])) : [];
+  if (!changed.some((f) => f !== 'CHANGELOG.md') && !entries.length) {
+    await comment(
+      gh,
+      owner,
+      repo,
+      n,
+      '🍒 Cherry-pick no realizado: el PR no cambia código y no agrega entradas `- ...` al CHANGELOG; no hay nada que llevar a `release/*`.',
+    );
+    return nothing(`#${n} sin cambios que llevar`);
+  }
 
   const remoteReleases = (await out(['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin/release/']))
     .split('\n')
@@ -82,8 +94,14 @@ async function main(): Promise<void> {
     if (!targets.length && labels.includes('cherry-pick')) {
       for (const b of remoteReleases.sort((a, b2) =>
         compare(a.replace(/^release\//, ''), b2.replace(/^release\//, '')),
-      ))
-        if (!(await isPublished(gh, owner, repo, `v${b.replace(/^release\/v?/, '')}`))) targets.push(b);
+      )) {
+        const v = `v${b.replace(/^release\/v?/, '')}`;
+        if (await tagExists(gh, owner, repo, v)) {
+          core.notice(`${b}: ${v} ya está certificada o publicada, no admite más rc`);
+          continue;
+        }
+        targets.push(b);
+      }
     }
   }
   targets = [...new Set(targets)];
@@ -104,7 +122,6 @@ async function main(): Promise<void> {
     await git(['reset', '-q', '--hard'], { allowFail: true });
     await git(['cherry-pick', '--quit'], { allowFail: true });
   };
-  const changelogDiff = (await out(['diff', '--name-only', `${sha}^1`, sha])).split('\n').includes('CHANGELOG.md');
 
   for (const dst of targets) {
     const x = dst.replace(/^release\/v?/, '');
@@ -157,7 +174,6 @@ async function main(): Promise<void> {
     }
     if (changelogDiff) {
       await git(['checkout', '-q', 'HEAD', '--', 'CHANGELOG.md']);
-      const entries = addedEntries(await out(['diff', `${sha}^1`, sha, '--', 'CHANGELOG.md']));
       if (entries.length) {
         const updated = addFixed(await readFile('CHANGELOG.md', 'utf8'), x, entries);
         if (updated === null) core.warning(`CHANGELOG de ${dst} sin sección [${x}]: entrada no agregada`);
