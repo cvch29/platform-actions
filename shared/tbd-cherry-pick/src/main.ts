@@ -6,7 +6,7 @@ import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { addedEntries, addFixed } from '@platform-actions/lib/changelog';
 import { resetBranch, signedCommit, tagExists } from '@platform-actions/lib/commits';
 import { git, isAncestor, out, requireFullHistory, revParse } from '@platform-actions/lib/git';
-import { client, splitRepo } from '@platform-actions/lib/github';
+import { client, message, splitRepo } from '@platform-actions/lib/github';
 import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
 import { comment, createPr, enableAutoMerge, findPr } from '@platform-actions/lib/pulls';
 import { compare } from '@platform-actions/lib/semver';
@@ -22,6 +22,7 @@ async function main(): Promise<void> {
   const commitSha = str('commit-sha', { pattern: RX.sha, message: 'commit-sha inválido' });
   const onlyLabeled = bool('only-labeled');
   const onConflict = choice('on-conflict', ['draft-pr', 'fail'] as const);
+  const onClean = choice('on-clean', ['push', 'pr'] as const);
   const target = str('target-branch', {
     pattern: /^release\/v?\d+\.\d+\.\d+$/,
     message: 'target-branch debe ser release/X.Y.Z o release/vX.Y.Z',
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
   const nothing = (msg: string) => {
     core.notice(msg);
     core.setOutput('pr-urls', '');
+    core.setOutput('commits', '');
   };
 
   if (!prNumber) {
@@ -117,6 +119,7 @@ async function main(): Promise<void> {
   }
 
   const urls: string[] = [];
+  const pushed: string[] = [];
   let failed = false;
   const clean = async () => {
     await git(['reset', '-q', '--hard'], { allowFail: true });
@@ -215,14 +218,32 @@ async function main(): Promise<void> {
     for (const s of staged)
       if (s.st !== 'D' && (await lstat(s.path)).isFile()) additions[s.path] = await readFile(s.path);
     const baseSha = (await revParse(`refs/remotes/origin/${dst}`))!;
-    await resetBranch(gh, owner, repo, work, baseSha);
-    const oid = await signedCommit(gh, owner, repo, {
-      branch: work,
+    const commit = {
       expectedHead: baseSha,
       headline: pr.title,
       body: `(cherry picked from commit ${sha})\n\nPR original: #${n}${conflicted.length ? `\n\nCONFLICTOS sin resolver en: ${conflicted.join(' ')}` : ''}`,
       changes: { additions, deletions: staged.filter((s) => s.st === 'D').map((s) => s.path) },
-    });
+    };
+    if (!conflicted.length && onClean === 'push') {
+      try {
+        const oid = await signedCommit(gh, owner, repo, { ...commit, branch: dst });
+        await clean();
+        pushed.push(`${dst}@${oid}`);
+        await comment(
+          gh,
+          owner,
+          repo,
+          n,
+          `🍒 Cherry-pick a \`${dst}\` sin conflictos: commit firmado \`${oid.slice(0, 7)}\` agregado directo a la rama. El push genera el siguiente rc.`,
+        );
+        await core.summary.addRaw(`- \`${dst}\` ← #${n}: commit \`${oid.slice(0, 7)}\` (directo)`, true).write();
+        continue;
+      } catch (e) {
+        core.notice(`${dst}: push directo rechazado (${message(e)}): se abre un PR`);
+      }
+    }
+    await resetBranch(gh, owner, repo, work, baseSha);
+    const oid = await signedCommit(gh, owner, repo, { ...commit, branch: work });
     await clean();
 
     const warning = conflicted.length
@@ -258,6 +279,7 @@ async function main(): Promise<void> {
     await core.summary.addRaw(`- \`${dst}\` ← #${n}: ${created.url}`, true).write();
   }
   core.setOutput('pr-urls', urls.join(' '));
+  core.setOutput('commits', pushed.join(' '));
   if (failed) fail('Uno o más cherry-picks no se pudieron hacer (ver los errores anteriores)');
 }
 

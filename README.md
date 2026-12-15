@@ -55,7 +55,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |
 | | `release-publish` | Publica el Release final (pre-release → Latest) tras verificar prod |
 | | `gitflow-backmerge` | PR automático `main → develop` tras liberar |
-| | `tbd-cherry-pick` | TBD: PR automático `hotfix/<X.Y.Z>-pr-<N> → release/X.Y.Z` de un fix fusionado en `main` (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
+| | `tbd-cherry-pick` | TBD: lleva un fix fusionado en `main` a `release/X.Y.Z`: commit directo si no hay conflictos (`on-clean: push`), PR `hotfix/<X.Y.Z>-pr-<N>` en borrador si los hay (commit firmado por la API, CHANGELOG bajo `## [X.Y.Z]`) |
 | | `release-cut` | Corta la rama desde la base correcta. TBD: `release/X.Y.Z` desde `main`. GitFlow: `release/X.Y.Z` desde `develop`. Hotfix desde la versión publicada (`hotfix/X.Y.Z` en GitFlow). Versión por commits; PR `chore(release)` con el CHANGELOG |
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | | `notify-teams` | Tarjeta adaptativa en un canal de Microsoft Teams (webhook de Workflows): estado, hechos, enlaces (incluye el del run) y menciones; sin webhook no hace nada |

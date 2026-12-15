@@ -1,7 +1,9 @@
 name: tbd-cherry-pick
 description: >-
-  TBD: lleva un fix ya fusionado en main a la rama de estabilización release/X.Y.Z abriendo un PR
-  hotfix/<X.Y.Z>-pr-<N> -> release/X.Y.Z (el PR pasa por pr.yml y su merge genera el rc.N+1).
+  TBD: lleva un fix ya fusionado en main a la rama de estabilización release/X.Y.Z. Sin conflictos (on-clean: push) agrega
+  el commit firmado directo a release/X.Y.Z y ese push genera el rc.N+1; requiere que la App esté en el bypass del ruleset
+  de release/* y, si el push es rechazado, abre el PR. Con on-clean: pr o con conflictos abre el PR
+  hotfix/<X.Y.Z>-pr-<N> -> release/X.Y.Z (pasa por pr.yml y su merge genera el rc.N+1).
   El commit se crea por la API GraphQL (createCommitOnBranch) con el token de la App: GitHub lo firma, como
   exigen el ruleset de release/* y commit-lint. El CHANGELOG no se copia del commit de main ([Unreleased]):
   sus líneas nuevas se agregan bajo "## [X.Y.Z]" / "### Fixed" de la rama de release.
@@ -40,6 +42,10 @@ inputs:
     description: "Con conflictos fuera del CHANGELOG. Valores: draft-pr (PR en borrador con las marcas, para resolver) | fail."
     required: false
     default: "draft-pr"
+  on-clean:
+    description: "Sin conflictos. Valores: push (commit firmado directo a release/X.Y.Z; PR si el ruleset lo rechaza) | pr."
+    required: false
+    default: "push"
   target-branch:
     description: "Rama destino release/X.Y.Z. Vacío = según los labels del PR."
     required: false
@@ -56,6 +62,8 @@ inputs:
 outputs:
   pr-urls:
     description: "URLs de los PRs de cherry-pick creados o existentes (separadas por espacio)."
+  commits:
+    description: "Commits agregados directo a las ramas release, como rama@sha (separados por espacio)."
 
 runs:
   using: node24

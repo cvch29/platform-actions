@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
-import { RX, str } from '@platform-actions/lib/inputs';
+import { list, RX, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
 
 type Row = [string, string, string];
@@ -33,6 +33,7 @@ async function main(): Promise<void> {
     message: 'organization inválida',
   });
   const name = str('repository', { required: true, pattern: RX.repoName });
+  const bypassApps = list(str('release-bypass-apps'));
   const gh = client(str('token', { required: true }));
   const R = { owner: org, repo: name };
   const rows: Row[] = [];
@@ -145,18 +146,34 @@ async function main(): Promise<void> {
     );
   }
 
-  const rulesets = new Set(
+  const rulesets = new Map(
     (
       await tolerant(
         gh
           .request('GET /repos/{owner}/{repo}/rulesets', { ...R, includes_parents: true, per_page: 100 })
-          .then((r) => r.data as { name: string }[]),
+          .then((r) => r.data as { id: number; name: string }[]),
         [],
       )
-    ).map((r) => r.name),
+    ).map((r) => [r.name, r.id]),
   );
   for (const rs of ['platform-integration', 'platform-release-branches', 'platform-tags'])
     rulesets.has(rs) ? ok(`ruleset \`${rs}\``, 'activo') : bad(`ruleset \`${rs}\``, 'no existe (re-proteger el repo)');
+  const releaseId = rulesets.get('platform-release-branches');
+  if (releaseId && bypassApps.length) {
+    const actors = await tolerant(
+      gh.rest.repos.getRepoRuleset({ ...R, ruleset_id: releaseId }).then((r) => r.data.bypass_actors ?? null),
+      null,
+    );
+    for (const app_slug of bypassApps) {
+      const app = await tolerant(orNull(gh.rest.apps.getBySlug({ app_slug })), null);
+      const key = `bypass \`${app_slug}\` en release/*`;
+      if (!app) warn(key, 'la App no existe o no es visible');
+      else if (!actors) warn(key, 'no se pudo leer el ruleset (requiere administration read)');
+      else if (actors.some((a) => a.actor_type === 'Integration' && a.actor_id === app.id))
+        ok(key, 'sí (cherry-pick sin conflictos directo)');
+      else warn(key, 'no: el cherry-pick sin conflictos abrirá un PR (re-proteger el repo)');
+    }
+  }
 
   if (branching === 'tbd') {
     for (const l of ['cherry-pick', 'release-only'])

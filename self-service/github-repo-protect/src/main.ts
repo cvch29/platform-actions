@@ -1,9 +1,9 @@
 import * as core from '@actions/core';
 
-import { run } from '@platform-actions/lib/action';
+import { fail, run } from '@platform-actions/lib/action';
 import { applyEnvironments } from '@platform-actions/lib/environments';
-import { client } from '@platform-actions/lib/github';
-import { choice, int, RX, str } from '@platform-actions/lib/inputs';
+import { client, orNull } from '@platform-actions/lib/github';
+import { choice, int, list, RX, str } from '@platform-actions/lib/inputs';
 import { ensureLabel } from '@platform-actions/lib/pulls';
 
 async function main(): Promise<void> {
@@ -15,7 +15,17 @@ async function main(): Promise<void> {
   const releaseTeam = str('release-reviewers-team', { required: true, pattern: RX.team });
   const prodTeam = str('prod-reviewers-team', { required: true, pattern: RX.team });
   const platformTeam = str('platform-reviewers-team', { pattern: RX.team });
+  const bypassApps = list(str('release-bypass-apps'));
   const gh = client(str('token', { required: true }));
+
+  for (const slug of bypassApps)
+    if (!/^[a-z0-9][a-z0-9-]{0,33}$/.test(slug)) fail(`release-bypass-apps: slug de App inválido (${slug})`);
+  const bypass = [];
+  for (const app_slug of bypassApps) {
+    const app = await orNull(gh.rest.apps.getBySlug({ app_slug }));
+    if (!app) fail(`No existe la GitHub App ${app_slug} (release-bypass-apps)`);
+    bypass.push({ actor_id: app.id, actor_type: 'Integration', bypass_mode: 'always' });
+  }
 
   const review = {
     type: 'pull_request',
@@ -31,7 +41,7 @@ async function main(): Promise<void> {
     type: 'required_status_checks',
     parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: check }] },
   };
-  const rulesets = [
+  const rulesets: { name: string; target: string; include: string[]; rules: object[]; bypass?: object[] }[] = [
     {
       name: 'platform-integration',
       target: 'branch',
@@ -43,6 +53,7 @@ async function main(): Promise<void> {
       target: 'branch',
       include: ['refs/heads/release/**', 'refs/heads/hotfix/**'],
       rules: [{ type: 'non_fast_forward' }, { type: 'required_signatures' }, review, checks],
+      bypass,
     },
     {
       name: 'platform-tags',
@@ -61,6 +72,7 @@ async function main(): Promise<void> {
       enforcement: 'active',
       conditions: { ref_name: { include: r.include, exclude: [] } },
       rules: r.rules,
+      ...(r.bypass?.length ? { bypass_actors: r.bypass } : {}),
     };
     const id = (current as { id: number; name: string }[]).find((x) => x.name === r.name)?.id;
     if (id) await gh.request('PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}', { ...body, ruleset_id: id } as never);
@@ -68,7 +80,12 @@ async function main(): Promise<void> {
   }
   await core.summary
     .addHeading(`Gobierno de <code>${repo}</code> (${branching})`, 3)
-    .addList(rulesets.map((r) => `ruleset <code>${r.name}</code>`))
+    .addList(
+      rulesets.map(
+        (r) =>
+          `ruleset <code>${r.name}</code>${r.bypass?.length ? ` · bypass: ${bypassApps.map((a) => `<code>${a}</code>`).join(', ')}` : ''}`,
+      ),
+    )
     .write();
 
   if (branching === 'tbd') {

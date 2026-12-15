@@ -52,6 +52,10 @@ inputs:
   admin-team:
     description: "Slug del equipo de plataforma (admin + CODEOWNERS de .github/)."
     required: true
+  release-bypass-apps:
+    description: "Slugs de GitHub Apps (separados por coma) que saltan el ruleset de release/* y hotfix/* (cherry-pick sin conflictos directo). Vacío = los del state."
+    required: false
+    default: ""
   archived:
     description: "true = archivar (topic decommissioned + archived). Valores permitidos: true | false."
     required: false
