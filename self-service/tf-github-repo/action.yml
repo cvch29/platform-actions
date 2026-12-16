@@ -52,6 +52,10 @@ inputs:
   admin-team:
     description: "Slug del equipo de plataforma (admin + CODEOWNERS de .github/)."
     required: true
+  release-bypass-app-ids:
+    description: "IDs numéricos de GitHub Apps (App ID, separados por coma) que saltan el ruleset de release/* y hotfix/*. Se usan directo, sin buscar la App (sirve para Apps privadas). Tiene prioridad sobre release-bypass-apps. Vacío = los del state."
+    required: false
+    default: ""
   release-bypass-apps:
     description: "Slugs de GitHub Apps (separados por coma) que saltan el ruleset de release/* y hotfix/* (cherry-pick sin conflictos directo). Vacío = los del state."
     required: false

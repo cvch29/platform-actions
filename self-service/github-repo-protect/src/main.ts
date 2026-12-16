@@ -17,13 +17,15 @@ async function main(): Promise<void> {
   const releaseTeam = str('release-reviewers-team', { required: true, pattern: RX.team });
   const prodTeam = str('prod-reviewers-team', { required: true, pattern: RX.team });
   const platformTeam = str('platform-reviewers-team', { pattern: RX.team });
-  const bypassApps = list(str('release-bypass-apps'));
+  const bypassIds = list(str('release-bypass-app-ids'));
+  const bypassApps = bypassIds.length ? [] : list(str('release-bypass-apps'));
   const reviewerInput = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
 
   for (const slug of bypassApps)
     if (!/^[a-z0-9][a-z0-9-]{0,33}$/.test(slug)) fail(`release-bypass-apps: slug de App inválido (${slug})`);
-  const bypass = [];
+  for (const id of bypassIds) if (!/^\d{1,12}$/.test(id)) fail(`release-bypass-app-ids: App ID inválido (${id})`);
+  const bypass = bypassIds.map((id) => ({ actor_id: +id, actor_type: 'Integration', bypass_mode: 'always' }));
   for (const app_slug of bypassApps) {
     const app = await orNull(gh.rest.apps.getBySlug({ app_slug }));
     if (!app) fail(`No existe la GitHub App ${app_slug} (release-bypass-apps)`);
@@ -96,7 +98,7 @@ async function main(): Promise<void> {
     .addList(
       rulesets.map(
         (r) =>
-          `ruleset <code>${r.name}</code>${r.bypass?.length ? ` · bypass: ${bypassApps.map((a) => `<code>${a}</code>`).join(', ')}` : ''}`,
+          `ruleset <code>${r.name}</code>${r.bypass?.length ? ` · bypass: ${[...bypassIds.map((i) => `App ID ${i}`), ...bypassApps].map((a) => `<code>${a}</code>`).join(', ')}` : ''}`,
       ),
     )
     .write();

@@ -18,6 +18,10 @@ inputs:
   repository:
     description: "Repositorio (sin owner)."
     required: true
+  release-bypass-app-ids:
+    description: "IDs numéricos de GitHub Apps (App ID, separados por coma) que deben saltar el ruleset de release/*. Tiene prioridad sobre release-bypass-apps."
+    required: false
+    default: ""
   release-bypass-apps:
     description: "Slugs de GitHub Apps (separados por coma) que deben saltar el ruleset de release/* (cherry-pick directo). Vacío = no se comprueba."
     required: false

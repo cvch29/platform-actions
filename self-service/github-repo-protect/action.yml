@@ -27,6 +27,10 @@ inputs:
     description: "Aprobaciones mínimas por PR (1-3)."
     required: false
     default: "1"
+  release-bypass-app-ids:
+    description: "IDs numéricos de GitHub Apps (App ID, separados por coma) que saltan el ruleset de release/* y hotfix/*. Se usan directo, sin buscar la App (sirve para Apps privadas). Tiene prioridad sobre release-bypass-apps."
+    required: false
+    default: ""
   release-bypass-apps:
     description: "Slugs de GitHub Apps (separados por coma) que saltan el ruleset de release/* y hotfix/* (la App de pipelines, para el cherry-pick sin conflictos directo a release). Vacío = sin bypass."
     required: false

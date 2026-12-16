@@ -78,7 +78,9 @@ async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json)
       p[k === 'template' ? 'template-repository' : k === 'branching' ? 'branching-strategy' : k] ?? '',
     ]),
   );
-  const bypassApps = list(p['release-bypass-apps'] ?? '');
+  const bypassIds = list(p['release-bypass-app-ids'] ?? '');
+  if (bypassIds.some((i) => !/^\d{1,12}$/.test(i))) fail(`release-bypass-app-ids inválido: ${bypassIds.join(', ')}`);
+  const bypassApps = bypassIds.length ? [] : list(p['release-bypass-apps'] ?? '');
   if (bypassApps.some((a) => !/^[a-z0-9][a-z0-9-]{0,33}$/.test(a)))
     fail(`release-bypass-apps inválido: ${bypassApps.join(', ')}`);
   const reviewers = parseReviewers(p['required-reviewers'] ?? '');
@@ -88,6 +90,7 @@ async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json)
     admin_team: p['admin-team'],
     ...(p['security-team'] ? { security_team: p['security-team'] } : {}),
     ...(p['operator-team'] ? { operator_team: p['operator-team'] } : {}),
+    ...(bypassIds.length ? { release_bypass_app_ids: bypassIds.map(Number), release_bypass_apps: [] } : {}),
     ...(bypassApps.length ? { release_bypass_apps: bypassApps } : {}),
   });
   if (missing.length)

@@ -34,7 +34,8 @@ async function main(): Promise<void> {
     message: 'organization inválida',
   });
   const name = str('repository', { required: true, pattern: RX.repoName });
-  const bypassApps = list(str('release-bypass-apps'));
+  const bypassIds = list(str('release-bypass-app-ids'));
+  const bypassApps = bypassIds.length ? [] : list(str('release-bypass-apps'));
   const reviewerInput = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
   const R = { owner: org, repo: name };
@@ -161,11 +162,18 @@ async function main(): Promise<void> {
   for (const rs of ['platform-integration', 'platform-release-branches', 'platform-tags'])
     rulesets.has(rs) ? ok(`ruleset \`${rs}\``, 'activo') : bad(`ruleset \`${rs}\``, 'no existe (re-proteger el repo)');
   const releaseId = rulesets.get('platform-release-branches');
-  if (releaseId && bypassApps.length) {
+  if (releaseId && (bypassApps.length || bypassIds.length)) {
     const actors = await tolerant(
       gh.rest.repos.getRepoRuleset({ ...R, ruleset_id: releaseId }).then((r) => r.data.bypass_actors ?? null),
       null,
     );
+    for (const id of bypassIds) {
+      const key = `bypass App ID \`${id}\` en release/*`;
+      if (!actors) warn(key, 'no se pudo leer el ruleset (requiere administration read)');
+      else if (actors.some((a) => a.actor_type === 'Integration' && a.actor_id === +id))
+        ok(key, 'sí (cherry-pick sin conflictos directo)');
+      else warn(key, 'no: el cherry-pick sin conflictos abrirá un PR (re-proteger el repo)');
+    }
     for (const app_slug of bypassApps) {
       const app = await tolerant(orNull(gh.rest.apps.getBySlug({ app_slug })), null);
       const key = `bypass \`${app_slug}\` en release/*`;
