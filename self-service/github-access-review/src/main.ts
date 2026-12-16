@@ -11,6 +11,7 @@ import { countByKind, reviewCollaborators, reviewTeams, toCsv, type Finding } fr
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
   const admin = str('admin-team', { required: true, pattern: RX.team });
+  const security = str('security-team', { pattern: RX.team });
   const days = int('inactive-days', 30, 365);
   const gh = client(str('token', { required: true }));
   const findings: Finding[] = [];
@@ -50,9 +51,9 @@ async function main(): Promise<void> {
         ),
       );
       const own = props.get(r.name);
-      if (own?.tribu && own.squad) {
+      if (own?.tribu) {
         const teams = await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo: r.name, per_page: 100 });
-        findings.push(...reviewTeams(r.name, teams, { tribu: own.tribu, squad: own.squad }, admin));
+        findings.push(...reviewTeams(r.name, teams, own.tribu, [admin, security].filter(Boolean)));
       }
     } catch (e) {
       unread.push(r.name);

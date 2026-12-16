@@ -15,6 +15,7 @@ export interface RequiredReviewer {
 }
 
 const PATTERN = /^!?[A-Za-z0-9._*?/[\]{}-]{1,200}$/;
+const TEAM = /^(\{tribu\}-)?[a-z0-9][a-z0-9-]*$/;
 
 export function parseReviewers(value: string, source = 'required-reviewers'): ReviewerPolicy[] {
   const policies: ReviewerPolicy[] = [];
@@ -23,9 +24,16 @@ export function parseReviewers(value: string, source = 'required-reviewers'): Re
     .map((e) => e.trim())
     .filter(Boolean)) {
     const [team = '', min = '', patterns = '', ...rest] = entry.split(':').map((p) => p.trim());
-    if (rest.length || !RX.team.test(team) || !/^(10|\d)$/.test(min))
+    if (rest.length || !TEAM.test(team) || !/^(10|\d)$/.test(min))
       fail(`${source}: entrada inválida "${entry}" (formato equipo:mínimo:patrón,patrón; mínimo 0-10)`);
-    const files = [...new Set(patterns.split(',').map((p) => p.trim()).filter(Boolean))];
+    const files = [
+      ...new Set(
+        patterns
+          .split(',')
+          .map((p) => p.trim())
+          .filter(Boolean),
+      ),
+    ];
     if (!files.length || files.length > 15 || files.some((p) => !PATTERN.test(p)))
       fail(`${source}: patrones inválidos en "${entry}" (1-15 patrones fnmatch, ! para excluir)`);
     if (policies.some((p) => p.team === team)) fail(`${source}: el equipo ${team} aparece más de una vez`);
@@ -34,11 +42,26 @@ export function parseReviewers(value: string, source = 'required-reviewers'): Re
   return policies;
 }
 
+export function expandReviewers(policies: ReviewerPolicy[], tribu: string): ReviewerPolicy[] {
+  const out = policies.map((p) => {
+    if (!p.team.startsWith('{tribu}-')) return p;
+    if (!RX.kebab.test(tribu)) fail(`required-reviewers usa {tribu} pero el repo no declara una tribu válida`);
+    return { ...p, team: p.team.replace('{tribu}', tribu) };
+  });
+  if (new Set(out.map((p) => p.team)).size !== out.length)
+    fail('required-reviewers: equipos repetidos tras resolver {tribu}');
+  return out;
+}
+
 export function formatReviewers(policies: ReviewerPolicy[]): string {
   return policies.map((p) => `${p.team}:${p.min}:${p.patterns.join(',')}`).join(';');
 }
 
-export async function resolveReviewers(gh: GitHub, org: string, policies: ReviewerPolicy[]): Promise<RequiredReviewer[]> {
+export async function resolveReviewers(
+  gh: GitHub,
+  org: string,
+  policies: ReviewerPolicy[],
+): Promise<RequiredReviewer[]> {
   const out: RequiredReviewer[] = [];
   for (const p of policies) {
     const team = await orNull(gh.rest.teams.getByName({ org, team_slug: p.team }));

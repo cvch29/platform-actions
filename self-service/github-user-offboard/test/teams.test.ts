@@ -3,20 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { classify } from '../src/teams.js';
 
 describe('github-user-offboard', () => {
-  it('resuelve tribus y squads con guiones por el equipo padre', () => {
+  it('equipos por rol de tribu (Terraform) y el resto', () => {
     expect(
       classify([
-        { slug: 'tribu-medios-pago', parent: '' },
-        { slug: 'squad-medios-pago-checkout-web', parent: 'tribu-medios-pago' },
-        { slug: 'devsecops', parent: '' },
-        { slug: 'squad-suelto', parent: '' },
+        { slug: 'medios-pago-dev' },
+        { slug: 'medios-pago-dev-lt' },
+        { slug: 'canales-qa' },
+        { slug: 'devsecops-glb' },
+        { slug: 'tribu-canales' },
       ]),
     ).toEqual({
       managed: [
-        { slug: 'tribu-medios-pago', tribu: 'medios-pago', squad: '' },
-        { slug: 'squad-medios-pago-checkout-web', tribu: 'medios-pago', squad: 'checkout-web' },
+        { slug: 'medios-pago-dev', tribu: 'medios-pago', role: 'dev' },
+        { slug: 'medios-pago-dev-lt', tribu: 'medios-pago', role: 'dev-lt' },
+        { slug: 'canales-qa', tribu: 'canales', role: 'qa' },
       ],
-      other: ['devsecops', 'squad-suelto'],
+      other: ['devsecops-glb', 'tribu-canales'],
     });
   });
 });

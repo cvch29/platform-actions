@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatReviewers, parseReviewers } from '../src/reviewers.js';
+import { expandReviewers, formatReviewers, parseReviewers } from '../src/reviewers.js';
 
 describe('reviewers', () => {
   it('parse / format', () => {
-    const p = parseReviewers(' qa:1:**/* ;\nseguridad:1:**/*;devsecops:1:.github/**/*, Dockerfile,helm/**/*,!helm/values-dev.yaml\n');
+    const p = parseReviewers(
+      ' qa:1:**/* ;\nseguridad:1:**/*;devsecops:1:.github/**/*, Dockerfile,helm/**/*,!helm/values-dev.yaml\n',
+    );
     expect(p).toEqual([
       { team: 'qa', min: 1, patterns: ['**/*'] },
       { team: 'seguridad', min: 1, patterns: ['**/*'] },
@@ -14,6 +16,12 @@ describe('reviewers', () => {
       'qa:1:**/*;seguridad:1:**/*;devsecops:1:.github/**/*,Dockerfile,helm/**/*,!helm/values-dev.yaml',
     );
     expect(parseReviewers('')).toEqual([]);
+  });
+  it('{tribu}', () => {
+    const p = parseReviewers('{tribu}-dev-lt:1:**/*;{tribu}-qa:1:**/*;security-glb:1:**/*');
+    expect(expandReviewers(p, 'canales').map((x) => x.team)).toEqual(['canales-dev-lt', 'canales-qa', 'security-glb']);
+    expect(() => expandReviewers(p, '')).toThrow();
+    expect(() => parseReviewers('{squad}-dev:1:**/*')).toThrow();
   });
   it('rechaza entradas inválidas', () => {
     expect(() => parseReviewers('qa:1')).toThrow();

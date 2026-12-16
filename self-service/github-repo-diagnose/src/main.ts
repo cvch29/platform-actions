@@ -4,7 +4,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { list, RX, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
-import { parseReviewers } from '@platform-actions/lib/reviewers';
+import { expandReviewers, parseReviewers } from '@platform-actions/lib/reviewers';
 
 type Row = [string, string, string];
 
@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   });
   const name = str('repository', { required: true, pattern: RX.repoName });
   const bypassApps = list(str('release-bypass-apps'));
-  const reviewerPolicies = parseReviewers(str('required-reviewers'));
+  const reviewerInput = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
   const R = { owner: org, repo: name };
   const rows: Row[] = [];
@@ -177,6 +177,8 @@ async function main(): Promise<void> {
     }
   }
   const integrationId = rulesets.get('platform-integration');
+  const reviewerPolicies = props.tribu ? expandReviewers(reviewerInput, props.tribu) : [];
+  if (reviewerInput.length && !props.tribu) warn('aprobaciones por equipo', 'sin tribu declarada: no se comprueban');
   if (integrationId && reviewerPolicies.length) {
     type Required = { file_patterns: string[]; minimum_approvals: number; reviewer: { id: number } };
     const current = await tolerant(

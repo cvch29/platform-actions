@@ -1,9 +1,9 @@
 name: github-repo-create
 description: >-
   Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su tribu/squad:
-  custom properties tribu, squad, family, stack, branching; topics para Port; permisos de equipos (squad maintain,
-  tribu read, plataforma admin); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
-  y CODEOWNERS generado. Reejecutable: si el repo ya existe y pertenece al mismo squad, reconcilia la configuración.
+  custom properties tribu, squad, family, stack, branching; topics para Port; permisos por rol (<tribu>-dev, <tribu>-dev-lt,
+  <tribu>-qa y seguridad write, operación read, plataforma admin; retira los equipos jerárquicos tribu-*/squad-*); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
+  y CODEOWNERS generado (* → <tribu>-dev-lt). Reejecutable: si el repo ya existe y pertenece al mismo squad, reconcilia la configuración.
   adopt: regulariza un repo EXISTENTE creado fuera del self-service y sin dueño (sin custom property ni topic de squad):
   le aplica la misma configuración sin crearlo. Nunca reasigna un repo que ya es de otro squad.
 author: DevSecOps
@@ -51,6 +51,12 @@ inputs:
     required: true
   admin-team:
     description: "Slug del equipo de plataforma (admin del repo y dueño de .github/ en CODEOWNERS)."
+    required: true
+  security-team:
+    description: "Slug del equipo global de seguridad (write: su aprobación de PRs cuenta)."
+    required: true
+  operator-team:
+    description: "Slug del equipo global de operación (read)."
     required: true
 
 outputs:

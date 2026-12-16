@@ -5,14 +5,17 @@ import { countByKind, reviewCollaborators, reviewTeams, toCsv } from '../src/rev
 describe('github-access-review', () => {
   it('solo equipos ajenos con escritura', () => {
     const teams = [
-      { slug: 'squad-pagos-a', permission: 'maintain' },
-      { slug: 'tribu-pagos', permission: 'pull' },
-      { slug: 'devsecops', permission: 'admin' },
-      { slug: 'squad-ventas-b', permission: 'push' },
-      { slug: 'squad-ventas-c', permission: 'pull' },
+      { slug: 'pagos-dev', permission: 'push' },
+      { slug: 'pagos-dev-lt', permission: 'push' },
+      { slug: 'pagos-qa', permission: 'push' },
+      { slug: 'devsecops-glb', permission: 'admin' },
+      { slug: 'security-glb', permission: 'push' },
+      { slug: 'operator-glb', permission: 'pull' },
+      { slug: 'ventas-dev', permission: 'push' },
+      { slug: 'ventas-qa', permission: 'pull' },
     ];
-    expect(reviewTeams('ms-a', teams, { tribu: 'pagos', squad: 'a' }, 'devsecops').map((f) => f.who)).toEqual([
-      'squad-ventas-b',
+    expect(reviewTeams('ms-a', teams, 'pagos', ['devsecops-glb', 'security-glb']).map((f) => f.who)).toEqual([
+      'ventas-dev',
     ]);
   });
 

@@ -1,8 +1,8 @@
 name: ownership-resolve
 description: >-
-  Resuelve la propiedad tribu / squad y los slugs de sus equipos (tribu-<tribu>, squad-<tribu>-<squad>). Desde inputs
-  (alta de equipos y repos) o desde un repositorio existente (custom properties tribu/squad; si faltan, topics
-  tribu-* / squad-*). Opcionalmente exige que los equipos existan y que el squad cuelgue de su tribu.
+  Resuelve la propiedad tribu / squad y los equipos por rol de la tribu (<tribu>-dev, <tribu>-dev-lt, <tribu>-qa; sin
+  jerarquía: el squad es solo una custom property, para reportes). Desde inputs (alta de repos) o desde un repositorio
+  existente (custom properties tribu/squad; si faltan, topics tribu-* / squad-*). Opcionalmente exige que los equipos existan.
 author: DevSecOps
 
 inputs:
@@ -34,10 +34,12 @@ outputs:
     description: "Tribu."
   squad:
     description: "Squad (vacío si solo tribu)."
-  tribu-team:
-    description: "Slug del equipo de la tribu."
-  squad-team:
-    description: "Slug del equipo del squad (vacío si solo tribu)."
+  dev-team:
+    description: "Equipo de developers de la tribu (<tribu>-dev)."
+  lt-team:
+    description: "Equipo de líderes técnicos de la tribu (<tribu>-dev-lt): aprueban PRs."
+  qa-team:
+    description: "Equipo de QA de la tribu (<tribu>-qa): aprueba PRs y el environment release."
 
 runs:
   using: node24

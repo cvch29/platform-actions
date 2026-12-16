@@ -4,8 +4,9 @@ import { fail, run } from '@platform-actions/lib/action';
 import { applyEnvironments } from '@platform-actions/lib/environments';
 import { client, orNull } from '@platform-actions/lib/github';
 import { choice, int, list, RX, str } from '@platform-actions/lib/inputs';
+import { repoOwnership } from '@platform-actions/lib/ownership';
 import { ensureLabel } from '@platform-actions/lib/pulls';
-import { parseReviewers, resolveReviewers } from '@platform-actions/lib/reviewers';
+import { expandReviewers, parseReviewers, resolveReviewers } from '@platform-actions/lib/reviewers';
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
@@ -17,7 +18,7 @@ async function main(): Promise<void> {
   const prodTeam = str('prod-reviewers-team', { required: true, pattern: RX.team });
   const platformTeam = str('platform-reviewers-team', { pattern: RX.team });
   const bypassApps = list(str('release-bypass-apps'));
-  const reviewerPolicies = parseReviewers(str('required-reviewers'));
+  const reviewerInput = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
 
   for (const slug of bypassApps)
@@ -28,6 +29,7 @@ async function main(): Promise<void> {
     if (!app) fail(`No existe la GitHub App ${app_slug} (release-bypass-apps)`);
     bypass.push({ actor_id: app.id, actor_type: 'Integration', bypass_mode: 'always' });
   }
+  const reviewerPolicies = expandReviewers(reviewerInput, (await repoOwnership(gh, org, repo)).tribu);
   const requiredReviewers = await resolveReviewers(gh, org, reviewerPolicies);
   for (const p of reviewerPolicies) {
     const access = await orNull(

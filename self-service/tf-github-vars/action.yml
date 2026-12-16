@@ -24,7 +24,7 @@ inputs:
     required: false
     default: "{}"
   team-slug-computed:
-    description: "Slug del equipo (tribu-<t> o squad-<t>-<s>); obligatorio para team y team-members."
+    description: "Slug del equipo (<tribu>-<rol>); obligatorio para team y team-members."
     required: false
     default: ""
 

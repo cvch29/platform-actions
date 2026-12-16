@@ -1,3 +1,5 @@
+import { tribuTeams } from '@platform-actions/lib/teams';
+
 export interface Finding {
   kind: string;
   who: string;
@@ -12,10 +14,10 @@ const WRITE: Permission[] = ['push', 'maintain', 'admin'];
 export function reviewTeams(
   repo: string,
   teams: { slug: string; permission: string }[],
-  owner: { tribu: string; squad: string },
-  adminTeam: string,
+  tribu: string,
+  platformTeams: string[],
 ): Finding[] {
-  const own = new Set([adminTeam, `tribu-${owner.tribu}`, `squad-${owner.tribu}-${owner.squad}`]);
+  const own = new Set([...platformTeams, ...Object.values(tribuTeams(tribu))]);
   return teams
     .filter((t) => !own.has(t.slug) && WRITE.includes(t.permission as Permission))
     .map((t) => ({ kind: 'equipo ajeno con escritura', who: t.slug, where: repo, detail: t.permission }));

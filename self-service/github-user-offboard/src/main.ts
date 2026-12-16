@@ -28,7 +28,7 @@ async function main(): Promise<void> {
     });
     if (users.some((u) => u.login.toLowerCase() === user.toLowerCase())) direct.push(r.name);
   }
-  const mine: { slug: string; parent: string }[] = [];
+  const mine: { slug: string }[] = [];
   const errors: string[] = [];
   for (const t of await gh.paginate(gh.rest.teams.list, { org, per_page: 100 })) {
     try {
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
         { o: org, t: t.slug, q: user },
       );
       if (members.organization.team?.members.nodes.some((n) => n.login.toLowerCase() === user.toLowerCase()))
-        mine.push({ slug: t.slug, parent: t.parent?.slug ?? '' });
+        mine.push({ slug: t.slug });
     } catch (e) {
       errors.push(`${t.slug}: ${message(e)}`);
     }

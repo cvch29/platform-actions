@@ -2,8 +2,8 @@ name: actor-validate
 description: >-
   Valida a quien ejecuta el pipeline. schedule: sistema · bots: solo los de confianza (nunca en prod/rollback) ·
   personas: write/maintain/admin en el repo. Ejecuciones manuales (workflow_dispatch), prod y rollback exigen además
-  pertenecer al squad dueño del repo (custom properties tribu/squad, o topics tribu-*/squad-*) o al equipo de
-  plataforma; si el repo aún no declara dueño, se exige maintain/admin y se avisa.
+  pertenecer a un equipo de la tribu dueña del repo (<tribu>-dev, -dev-lt o -qa; custom property tribu, o topic tribu-*),
+  al equipo de operación o al de plataforma; si el repo aún no declara dueño, se exige maintain/admin y se avisa.
 author: DevSecOps
 
 inputs:
@@ -21,7 +21,7 @@ inputs:
     description: "Evento del run (github.event_name)."
     required: true
   require-squad:
-    description: "Exigir pertenencia al squad dueño o a plataforma (true | false)."
+    description: "Exigir pertenencia a la tribu dueña, a operación o a plataforma (true | false)."
     required: true
   allow-bots:
     description: "Permitir bots de confianza en esta etapa (true | false)."
@@ -34,7 +34,11 @@ inputs:
   admin-team:
     description: "Slug del equipo de plataforma (siempre autorizado en ejecuciones manuales)."
     required: false
-    default: "devsecops"
+    default: "devsecops-glb"
+  operator-team:
+    description: "Slug del equipo global de operación (autorizado en ejecuciones manuales, prod y rollback de cualquier repo). Vacío = no se considera."
+    required: false
+    default: "operator-glb"
 
 outputs:
   requester:

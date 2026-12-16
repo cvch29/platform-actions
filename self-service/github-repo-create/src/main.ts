@@ -4,6 +4,7 @@ import { fail, run, sleep } from '@platform-actions/lib/action';
 import { client, exists, fileAt, message, orNull } from '@platform-actions/lib/github';
 import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
+import { tribuTeams } from '@platform-actions/lib/teams';
 
 async function main(): Promise<void> {
   const adopt = bool('adopt');
@@ -37,6 +38,8 @@ async function main(): Promise<void> {
   ] as const);
   const branching = choice('branching-strategy', ['tbd', 'gitflow'] as const);
   const admin = str('admin-team', { required: true, pattern: RX.team });
+  const security = str('security-team', { required: true, pattern: RX.team });
+  const operator = str('operator-team', { required: true, pattern: RX.team });
   const gh = client(str('token', { required: true }));
 
   let created = false;
@@ -131,14 +134,27 @@ async function main(): Promise<void> {
     names: [`tribu-${tribu}`, `squad-${squad}`, `family-${family}`, `stack-${stack}`, `branching-${branching}`],
   });
 
-  for (const [team, permission] of [
-    [`squad-${tribu}-${squad}`, 'maintain'],
-    [`tribu-${tribu}`, 'pull'],
+  const t = tribuTeams(tribu);
+  const access = [
+    [t.dev, 'push'],
+    [t.lt, 'push'],
+    [t.qa, 'push'],
+    [security, 'push'],
+    [operator, 'pull'],
     [admin, 'admin'],
-  ] as const)
+  ] as const;
+  for (const [team, permission] of access) {
+    if (!(await exists(gh.rest.teams.getByName({ org, team_slug: team }))))
+      fail(`No existe el equipo ${team} (crear los equipos de la tribu con github-team-create-tf)`);
     await gh.rest.teams.addOrUpdateRepoPermissionsInOrg({ org, team_slug: team, owner: org, repo, permission });
+  }
+  for (const legacy of await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo, per_page: 100 }))
+    if (/^(tribu|squad)-/.test(legacy.slug)) {
+      await gh.rest.teams.removeRepoInOrg({ org, team_slug: legacy.slug, owner: org, repo });
+      core.notice(`Acceso del equipo jerárquico ${legacy.slug} retirado (modelo por rol)`);
+    }
 
-  const sq = `@${org}/squad-${tribu}-${squad}`,
+  const sq = `@${org}/${t.lt}`,
     pl = `@${org}/${admin}`;
   const content = [
     `# Generado por platform-selfservice (tribu ${tribu} · squad ${squad}). Cambios vía PR con aprobación de plataforma.`,

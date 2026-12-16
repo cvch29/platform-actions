@@ -14,6 +14,10 @@ inputs:
   admin-team:
     description: "Equipo administrador de plataforma (se excluye de los hallazgos)."
     required: true
+  security-team:
+    description: "Equipo global de seguridad (write esperado en todos los repos: se excluye de los hallazgos). Vacío = no se excluye."
+    required: false
+    default: ""
   inactive-days:
     description: "Días sin contribuciones para reportar a un miembro (30-365)."
     required: false

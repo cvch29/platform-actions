@@ -1,6 +1,6 @@
 name: tf-github-team-members
 description: >-
-  Agrega o quita usuarios de un equipo (squad o tribu) con Terraform (módulo terraform/github/team, state en Azure
+  Agrega o quita usuarios de un equipo de tribu por rol (<tribu>-dev | -dev-lt | -qa) con Terraform (módulo terraform/github/team, state en Azure
   Storage): lee los miembros del state, aplica el cambio y reconcilia (leer-modificar-aplicar). Mismo resultado que
   github-team-members. Solo usuarios que ya son miembros de la organización. Si el equipo no estaba en el state (creado
   con la versión sin Terraform), lo adopta con sus miembros actuales. Requiere azure-login previo.
@@ -16,15 +16,14 @@ inputs:
   tribu:
     description: "Tribu (kebab-case)."
     required: true
-  squad:
-    description: "Squad (kebab-case). Vacío = equipo de la tribu."
-    required: false
-    default: ""
+  team-role:
+    description: "Rol del equipo en la tribu (equipo <tribu>-<rol>). Valores permitidos: dev | dev-lt | qa."
+    required: true
   users:
     description: "Logins de GitHub separados por coma (1 a 20)."
     required: true
   role:
-    description: "Rol al agregar. Valores permitidos: member | maintainer."
+    description: "Rol en el equipo al agregar. Valores permitidos: member | maintainer (maintainer puede gestionar el equipo desde la UI, fuera de Terraform: solo para DevSecOps)."
     required: false
     default: "member"
   operation:
@@ -64,7 +63,7 @@ runs:
       env:
         ORG: ${{ inputs.organization }}
         TRIBU: ${{ inputs.tribu }}
-        SQUAD: ${{ inputs.squad }}
+        TEAM_ROLE: ${{ inputs.team-role }}
         USERS: ${{ inputs.users }}
         ROLE: ${{ inputs.role }}
         OP: ${{ inputs.operation }}
@@ -75,7 +74,7 @@ runs:
         KEBAB='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$TRIBU" =~ $KEBAB ]] || { echo "::error::tribu inválida"; exit 1; }
-        [[ -z "$SQUAD" || "$SQUAD" =~ $KEBAB ]] || { echo "::error::squad inválido"; exit 1; }
+        [[ "$TEAM_ROLE" =~ ^(dev|dev-lt|qa)$ ]] || { echo "::error::team-role debe ser dev|dev-lt|qa"; exit 1; }
         [[ "$ROLE" =~ ^(member|maintainer)$ ]] || { echo "::error::role debe ser member|maintainer"; exit 1; }
         [[ "$OP" =~ ^(add|remove)$ ]] || { echo "::error::operation debe ser add|remove"; exit 1; }
         [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
@@ -84,7 +83,7 @@ runs:
         N=$(grep -c . <<<"$LOGINS" || true)
         (( N >= 1 && N <= 20 )) || { echo "::error::users: entre 1 y 20 logins"; exit 1; }
         while read -r u; do [[ "$u" =~ ^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$ ]] || { echo "::error::login inválido: $u"; exit 1; }; done <<<"$LOGINS"
-        if [[ -n "$SQUAD" ]]; then SLUG="squad-$TRIBU-$SQUAD"; else SLUG="tribu-$TRIBU"; fi
+        SLUG="$TRIBU-$TEAM_ROLE"
         echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
 
     - name: Read state

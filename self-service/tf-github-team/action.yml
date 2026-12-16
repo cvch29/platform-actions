@@ -1,6 +1,6 @@
 name: tf-github-team
 description: >-
-  Alta o reconciliación de una tribu (tribu-<tribu>) o de un squad (squad-<tribu>-<squad>, hijo de la tribu) con
+  Alta o reconciliación de un equipo de tribu por rol (<tribu>-dev, <tribu>-dev-lt o <tribu>-qa, sin jerarquía) con
   Terraform (módulo terraform/github/team de platform-selfservice, state en Azure Storage). Mismo resultado que
   github-team-create. Conserva los miembros que ya gestiona el state; si el equipo existe pero no está en el state
   (creado con la versión sin Terraform), lo adopta con sus miembros actuales. Requiere azure-login previo.
@@ -16,15 +16,14 @@ inputs:
   tribu:
     description: "Tribu (kebab-case, 3-30)."
     required: true
-  squad:
-    description: "Squad (kebab-case, 3-30). Vacío = el equipo es la tribu."
-    required: false
-    default: ""
+  team-role:
+    description: "Rol del equipo en la tribu (equipo <tribu>-<rol>). Valores permitidos: dev | dev-lt | qa."
+    required: true
   description:
     description: "Descripción del equipo (10-150 caracteres)."
     required: true
-  maintainers:
-    description: "Maintainers: logins de GitHub separados por coma (1 a 5). Deben ser miembros de la organización."
+  members:
+    description: "Miembros (rol member): logins de GitHub separados por coma (1 a 20). Deben ser miembros de la organización. Las altas y bajas posteriores las hace DevSecOps con tf-github-team-members."
     required: true
   modules-path:
     description: "Ruta a los módulos terraform/github dentro del checkout de platform-selfservice."
@@ -62,9 +61,9 @@ runs:
       env:
         ORG: ${{ inputs.organization }}
         TRIBU: ${{ inputs.tribu }}
-        SQUAD: ${{ inputs.squad }}
+        TEAM_ROLE: ${{ inputs.team-role }}
         DESCRIPTION: ${{ inputs.description }}
-        MAINTAINERS: ${{ inputs.maintainers }}
+        MEMBERS: ${{ inputs.members }}
         CMD: ${{ inputs.command }}
         MODULES: ${{ inputs.modules-path }}
       run: |
@@ -72,15 +71,15 @@ runs:
         KEBAB='^[a-z][a-z0-9-]{1,28}[a-z0-9]$'
         [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "::error::organization inválida"; exit 1; }
         [[ "$TRIBU" =~ $KEBAB ]] || { echo "::error::tribu inválida (kebab-case, 3-30)"; exit 1; }
-        [[ -z "$SQUAD" || "$SQUAD" =~ $KEBAB ]] || { echo "::error::squad inválido (kebab-case, 3-30)"; exit 1; }
+        [[ "$TEAM_ROLE" =~ ^(dev|dev-lt|qa)$ ]] || { echo "::error::team-role debe ser dev|dev-lt|qa"; exit 1; }
         (( ${#DESCRIPTION} >= 10 && ${#DESCRIPTION} <= 150 )) || { echo "::error::description entre 10 y 150 caracteres"; exit 1; }
         [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
         [[ -f "$MODULES/team/main.tf" ]] || { echo "::error::No existe el módulo $MODULES/team"; exit 1; }
-        LOGINS=$(tr ', ' '\n\n' <<<"$MAINTAINERS" | sed '/^$/d' | sort -u)
+        LOGINS=$(tr ', ' '\n\n' <<<"$MEMBERS" | sed '/^$/d' | sort -u)
         N=$(grep -c . <<<"$LOGINS" || true)
-        (( N >= 1 && N <= 5 )) || { echo "::error::maintainers: entre 1 y 5 logins"; exit 1; }
+        (( N >= 1 && N <= 20 )) || { echo "::error::members: entre 1 y 20 logins"; exit 1; }
         while read -r u; do [[ "$u" =~ ^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$ ]] || { echo "::error::login inválido: $u"; exit 1; }; done <<<"$LOGINS"
-        if [[ -n "$SQUAD" ]]; then SLUG="squad-$TRIBU-$SQUAD"; else SLUG="tribu-$TRIBU"; fi
+        SLUG="$TRIBU-$TEAM_ROLE"
         echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
 
     - name: Read state

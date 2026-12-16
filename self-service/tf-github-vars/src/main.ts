@@ -7,7 +7,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { choice, list, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
-import { parseReviewers } from '@platform-actions/lib/reviewers';
+import { expandReviewers, parseReviewers } from '@platform-actions/lib/reviewers';
 
 import {
   adoptableAccess,
@@ -105,11 +105,13 @@ async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json)
     organization: org,
     name: repo,
     admin_team: p['admin-team'],
+    ...(p['security-team'] ? { security_team: p['security-team'] } : {}),
+    ...(p['operator-team'] ? { operator_team: p['operator-team'] } : {}),
     ...(bypassApps.length ? { release_bypass_apps: bypassApps } : {}),
-    ...(reviewers.length ? { required_reviewers: reviewers } : {}),
   });
   if (missing.length)
     fail(`Falta ${missing.join(', ')} (no viene en los inputs, ni en el state, ni en el repositorio)`);
+  if (reviewers.length) vars.required_reviewers = expandReviewers(reviewers, String(vars.tribu ?? ''));
 
   const adopt = adopting && archived;
   const main = !(adopt && cmd === 'plan');
@@ -129,8 +131,6 @@ async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json)
 
 async function team(gh: GitHub, p: Params, hasState: boolean, state: Json, slug: string): Promise<void> {
   const org = p.organization!;
-  if (p.squad && !(await exists(gh.rest.teams.getByName({ org, team_slug: `tribu-${p.tribu}` }))))
-    fail(`No existe la tribu tribu-${p.tribu}: créala primero`);
   let members: Members = hasState ? ((state.members as Members) ?? {}) : {};
   let importing = false;
   if (!hasState && (await exists(gh.rest.teams.getByName({ org, team_slug: slug })))) {
@@ -139,17 +139,17 @@ async function team(gh: GitHub, p: Params, hasState: boolean, state: Json, slug:
     members = await teamMembers(gh, org, slug);
   }
   const importMembers = importing ? Object.keys(members).sort() : [];
-  for (const u of userList(p.maintainers ?? '')) {
+  for (const u of userList(p.members ?? '')) {
     if (!(await isOrgMember(gh, org, u)))
       fail(`${u} no es miembro de ${org} (el alta en la organización la hace el IdP)`);
-    members[u] = 'maintainer';
+    members[u] = 'member';
   }
   core.setOutput(
     'file',
     await write('tf-team', {
       organization: org,
       tribu: p.tribu,
-      squad: p.squad ?? '',
+      role: p['team-role'],
       description: p.description,
       members,
       import_existing: importing,
@@ -202,14 +202,12 @@ async function teamMembersOp(gh: GitHub, p: Params, hasState: boolean, state: Js
     .write();
   if (invalid.length)
     fail(`${invalid.length} usuario(s) no son miembros de ${org} (${invalid.join(', ')}): no se aplica nada`);
-  if (!Object.values(members).includes('maintainer'))
-    core.warning(`${slug} queda sin maintainers gestionados: nadie del equipo podrá aprobar altas/bajas`);
   core.setOutput(
     'file',
     await write('tf-team-members', {
       organization: org,
       tribu: p.tribu,
-      squad: p.squad ?? '',
+      role: p['team-role'],
       description,
       members,
       import_existing: !hasState,

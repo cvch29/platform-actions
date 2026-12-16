@@ -49,7 +49,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | Dominio | Action | Qué hace |
 |---|---|---|
 | **shared** | `github-api` | Deja `lib/github-api.sh` disponible para los scripts inline de un workflow (exporta `GITHUB_API_SH`). **No se usa GitHub CLI (`gh`)**: REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F` y `release` (view, finals, download, create). Las actions no lo usan: la lógica de API va en actions JavaScript |
-| | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → squad dueño (custom properties o topics) o plataforma; bots de confianza (nunca en prod/rollback) |
+| | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la tribu dueña (`<tribu>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
 | | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |
@@ -102,13 +102,13 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `gitops-diff` | En un PR de `platform-charts`: render Helm de cada `envs/<env>/<servicio>` afectado en base y head (chart en `chartRevision` + values del servicio en `sourceRevision` + values GitOps) y diff en un comentario fijo (Secrets redactados) |
 | | `deploy-freeze` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): `check` corta el pipeline (un JSON inválido también); `enable` / `except` / `disable` lo administran |
 | | `dora-metrics` | Frecuencia, lead time, tasa de fallos y recuperación por repo, desde los runs de `prod.yml` y `rollback.yml` |
-| **self-service** | `authorize` | El actor debe ser member/maintainer del squad o tribu dueño (o plataforma); delega en Port si el dispatcher es de confianza |
-| | `ownership-resolve` · `service-resolve` | Tribu/squad y sus equipos (inputs o custom properties/topics del repo) · namespace y Rollout desde `platform-charts/envs` |
+| **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<tribu>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
+| | `ownership-resolve` · `service-resolve` | Tribu/squad (custom properties/topics del repo) y los equipos por rol de la tribu (`<tribu>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-charts/envs` |
 | | `fleet-base-image-patch` | Rama de parche por repo desde la versión en prod con el digest nuevo de la imagen base (sin checkout, commit firmado por la App); agrega al equipo de plataforma como reviewer de `release` y `prod` (`platform-reviewers-team`); reporte de flota por estado |
 | | `github-org-custom-properties` | Esquema de custom properties de la organización (tribu, squad, family, stack, branching): plan + aplicación idempotente sin quitar valores |
 | | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS (`adopt: true` regulariza un repo existente sin dueño) · rulesets (aprobaciones por equipo con `required-reviewers`) + environments por TBD/GitFlow · solo environments dev/qa/release/prod (reviewers del squad, más plataforma con `platform-reviewers-team`, y deployment refs; la usa `github-repo-protect`) |
 | | `tf-github-repo` · `tf-github-repo-archive` | Repo con el mismo resultado que `github-repo-create` + `github-repo-protect`, con Terraform (state en Azure Storage; adopta con `import` un repo existente) · archivado con confirmación y sin despliegues GitOps vigentes (`gitops-repository`) |
-| | `tf-github-team` · `tf-github-team-members` | Equipo `tribu-<t>` o `squad-<t>-<s>` (hijo) con maintainers · alta/baja de miembros, con Terraform (leer-modificar-aplicar sobre el state del equipo) |
+| | `tf-github-team` · `tf-github-team-members` | Equipo de tribu por rol (`<tribu>-dev`, `-dev-lt`, `-qa`; plano, miembros con rol member) · alta/baja de miembros (solo DevSecOps), con Terraform (leer-modificar-aplicar sobre el state del equipo) |
 | | `tf-github-repo-access` | Acceso de otro equipo (sin admin), con Terraform (mapa de accesos del repo en su state) |
 | | `tf-github-vars` | Paso interno de las `tf-github-*` (JavaScript): arma el `tfvars.json` desde inputs + state + lo que haya que adoptar con `import` |
 | | `github-workflow-dispatch` | Ejecuta el workflow de un repo (`workflow_dispatch`) validando antes el trigger, los inputs declarados, los obligatorios y los valores `choice`/`boolean`; opcionalmente espera la conclusión |

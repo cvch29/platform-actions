@@ -2,7 +2,7 @@ name: tf-github-repo
 description: >-
   Alta, reconciliación o archivado de un repositorio de componente con Terraform (módulo terraform/github/repository de
   platform-selfservice, state en Azure Storage). Mismo resultado que github-repo-create + github-repo-protect: propiedad
-  (custom properties + topics), permisos de equipos, CODEOWNERS, rulesets y environments. Si el repositorio ya existe y
+  (custom properties + topics), permisos por rol (<tribu>-dev/-dev-lt/-qa write, seguridad write, operación read, plataforma admin), CODEOWNERS, rulesets y environments. Si el repositorio ya existe y
   aún no está en el state (creado con la versión sin Terraform), lo adopta con import (repo, rulesets y políticas de deployment).
   Requiere azure-login previo (state con Entra ID).
 author: DevSecOps
@@ -56,8 +56,16 @@ inputs:
     description: "Slugs de GitHub Apps (separados por coma) que saltan el ruleset de release/* y hotfix/* (cherry-pick sin conflictos directo). Vacío = los del state."
     required: false
     default: ""
+  security-team:
+    description: "Equipo global de seguridad (write; aprueba PRs). Vacío = el del state o security-glb."
+    required: false
+    default: ""
+  operator-team:
+    description: "Equipo global de operación (read; aprueba el environment prod). Vacío = el del state o operator-glb."
+    required: false
+    default: ""
   required-reviewers:
-    description: "Aprobaciones por equipo en los PRs (equipo:mínimo:patrón,patrón;…, como github-repo-protect). Vacío = las del state."
+    description: "Aprobaciones por equipo en los PRs (equipo:mínimo:patrón,patrón;…, {tribu} = tribu del repo; como github-repo-protect). Vacío = las del state."
     required: false
     default: ""
   archived:

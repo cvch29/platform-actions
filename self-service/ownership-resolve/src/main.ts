@@ -4,6 +4,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull } from '@platform-actions/lib/github';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
+import { tribuTeams } from '@platform-actions/lib/teams';
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
@@ -28,22 +29,20 @@ async function main(): Promise<void> {
     if (squad && !RX.kebab.test(squad)) fail('squad inválido (kebab-case, 3-30 caracteres)');
   }
 
-  const tribuTeam = `tribu-${tribu}`;
-  const squadTeam = squad ? `squad-${tribu}-${squad}` : '';
+  const teams = tribuTeams(tribu);
   if (requireTeams) {
-    const t = await orNull(gh.rest.teams.getByName({ org, team_slug: tribuTeam }));
-    if (!t) fail(`No existe el equipo ${tribuTeam} (crear la tribu primero)`);
-    if (squadTeam) {
-      const s = await orNull(gh.rest.teams.getByName({ org, team_slug: squadTeam }));
-      if (!s) fail(`No existe el equipo ${squadTeam} (crear el squad primero)`);
-      if (s.parent?.id !== t.id) fail(`${squadTeam} no pertenece a ${tribuTeam}`);
-    }
+    const missing = [];
+    for (const slug of Object.values(teams))
+      if (!(await orNull(gh.rest.teams.getByName({ org, team_slug: slug })))) missing.push(slug);
+    if (missing.length)
+      fail(`No existe ${missing.join(', ')}: créalos con platform-selfservice → github-team-create-tf (DevSecOps)`);
   }
   core.setOutput('tribu', tribu);
   core.setOutput('squad', squad);
-  core.setOutput('tribu-team', tribuTeam);
-  core.setOutput('squad-team', squadTeam);
-  core.info(`Propiedad: tribu=${tribu} squad=${squad || '—'} (equipos ${tribuTeam} ${squadTeam})`);
+  core.setOutput('dev-team', teams.dev);
+  core.setOutput('lt-team', teams.lt);
+  core.setOutput('qa-team', teams.qa);
+  core.info(`Propiedad: tribu=${tribu} squad=${squad || '—'} (equipos ${Object.values(teams).join(', ')})`);
 }
 
 run(main);
