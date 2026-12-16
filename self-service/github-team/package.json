@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-team",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Equipo de tribu por rol (<tribu>-dev, -dev-lt, -qa) y sus miembros por la API de GitHub, sin Terraform.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

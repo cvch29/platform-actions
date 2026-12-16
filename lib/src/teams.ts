@@ -10,8 +10,3 @@ export interface TribuTeams {
 export function tribuTeams(tribu: string): TribuTeams {
   return { dev: `${tribu}-dev`, lt: `${tribu}-dev-lt`, qa: `${tribu}-qa` };
 }
-
-export function parseTribuTeam(slug: string): { tribu: string; role: TribuRole } | null {
-  const m = /^([a-z][a-z0-9-]{1,28}[a-z0-9])-(dev-lt|dev|qa)$/.exec(slug);
-  return m ? { tribu: m[1]!, role: m[2] as TribuRole } : null;
-}

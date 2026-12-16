@@ -327,6 +327,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  self-service/github-team:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   self-service/github-user-offboard:
     dependencies:
       '@actions/core':

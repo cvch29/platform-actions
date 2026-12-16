@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { adoptableAccess, adoptedBase, applyAccess, applyMembers, repoVars } from '../src/vars.js';
+import { adoptableAccess, adoptedBase, applyAccess, repoVars } from '../src/vars.js';
 
 describe('tf-github-vars', () => {
   it('repoVars: inputs > state > internal y faltantes', () => {
@@ -18,18 +18,6 @@ describe('tf-github-vars', () => {
       visibility: 'internal',
       tribu: 'a',
     });
-  });
-  it('applyMembers', () => {
-    const r = applyMembers({ ana: 'member' }, ['ana', 'bea'], 'add', 'maintainer');
-    expect(r.members).toEqual({ ana: 'maintainer', bea: 'maintainer' });
-    expect(r.results).toEqual([
-      ['ana', 'member → maintainer'],
-      ['bea', 'alta (maintainer)'],
-    ]);
-    expect(applyMembers({ ana: 'member' }, ['ana', 'x'], 'remove', 'member').results).toEqual([
-      ['ana', 'baja'],
-      ['x', 'no era miembro (gestionado)'],
-    ]);
   });
   it('applyAccess / adoptableAccess', () => {
     expect(applyAccess({ t: 'pull' }, 't', 'grant', 'push')).toEqual({ access: { t: 'push' }, result: 'pull → push' });

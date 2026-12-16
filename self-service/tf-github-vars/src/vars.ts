@@ -1,5 +1,4 @@
 export type Json = Record<string, unknown>;
-export type Members = Record<string, 'member' | 'maintainer'>;
 export type Access = Record<string, string>;
 
 const nonEmpty = (o: Record<string, string | null | undefined>) =>
@@ -36,27 +35,6 @@ export function adoptedBase(
     stack: props.stack,
     branching: props.branching,
   });
-}
-
-export function applyMembers(
-  current: Members,
-  users: string[],
-  op: 'add' | 'remove',
-  role: 'member' | 'maintainer',
-): { members: Members; results: [string, string][] } {
-  const members = { ...current };
-  const results: [string, string][] = [];
-  for (const u of users) {
-    const cur = members[u];
-    if (op === 'add') {
-      members[u] = role;
-      results.push([u, cur === role ? `sin cambios (${role})` : cur ? `${cur} → ${role}` : `alta (${role})`]);
-    } else {
-      delete members[u];
-      results.push([u, cur ? 'baja' : 'no era miembro (gestionado)']);
-    }
-  }
-  return { members, results };
 }
 
 export function applyAccess(

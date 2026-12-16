@@ -108,7 +108,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `github-org-custom-properties` | Esquema de custom properties de la organización (tribu, squad, family, stack, branching): plan + aplicación idempotente sin quitar valores |
 | | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo (golden path) con propiedad, permisos, seguridad y CODEOWNERS (`adopt: true` regulariza un repo existente sin dueño) · rulesets (aprobaciones por equipo con `required-reviewers`) + environments por TBD/GitFlow · solo environments dev/qa/release/prod (reviewers del squad, más plataforma con `platform-reviewers-team`, y deployment refs; la usa `github-repo-protect`) |
 | | `tf-github-repo` · `tf-github-repo-archive` | Repo con el mismo resultado que `github-repo-create` + `github-repo-protect`, con Terraform (state en Azure Storage; adopta con `import` un repo existente) · archivado con confirmación y sin despliegues GitOps vigentes (`gitops-repository`) |
-| | `tf-github-team` · `tf-github-team-members` | Equipo de tribu por rol (`<tribu>-dev`, `-dev-lt`, `-qa`; plano, miembros con rol member) · alta/baja de miembros (solo DevSecOps), con Terraform (leer-modificar-aplicar sobre el state del equipo) |
+| | `github-team` | Equipo de tribu por rol (`<tribu>-dev`, `-dev-lt`, `-qa`; visible, sin padre) y alta/baja de miembros de la organización con rol member, por la API de GitHub (sin Terraform). Solo DevSecOps |
 | | `tf-github-repo-access` | Acceso de otro equipo (sin admin), con Terraform (mapa de accesos del repo en su state) |
 | | `tf-github-vars` | Paso interno de las `tf-github-*` (JavaScript): arma el `tfvars.json` desde inputs + state + lo que haya que adoptar con `import` |
 | | `github-workflow-dispatch` | Ejecuta el workflow de un repo (`workflow_dispatch`) validando antes el trigger, los inputs declarados, los obligatorios y los valores `choice`/`boolean`; opcionalmente espera la conclusión |
@@ -120,7 +120,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `gitops-app` | Cambios en `platform-charts`: alta de servicio y cuota de namespace (PR) y ambientes efímeros por PR (commit) |
 | | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |
 | | `github-security-alerts` · `github-access-review` | Alertas de GHAS por squad con SLA · revisión de accesos para auditoría (CSV) |
-| | `github-user-offboard` | Baja de una persona: inventario y retiro de accesos que no gestiona Terraform |
+| | `github-user-offboard` | Baja de una persona: inventario y retiro de sus equipos, accesos directos y, opcional, la organización |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-publish` | Spectral (ruleset propio) · oasdiff contra la base · import en APIM + política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
 | **domains/backend-ms/db-migration** | — | Flyway (`validate` / `info` / `migrate`) o Liquibase (`validate` / `status` / `update`) con las imágenes oficiales fijadas por digest; credenciales solo por variables de entorno del contenedor |

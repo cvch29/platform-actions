@@ -9,16 +9,7 @@ import { choice, list, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
 import { expandReviewers, parseReviewers } from '@platform-actions/lib/reviewers';
 
-import {
-  adoptableAccess,
-  adoptedBase,
-  applyAccess,
-  applyMembers,
-  REPO_KEYS,
-  repoVars,
-  type Json,
-  type Members,
-} from './vars.js';
+import { adoptableAccess, adoptedBase, applyAccess, REPO_KEYS, repoVars, type Json } from './vars.js';
 
 type Params = Record<string, string>;
 
@@ -32,16 +23,6 @@ const membersTable = (m: Record<string, string>, h: [string, string]) => [
   h.map((data) => ({ data, header: true })),
   ...Object.entries(m).map(([k, v]) => [`<code>${k}</code>`, v]),
 ];
-
-async function teamMembers(gh: GitHub, org: string, slug: string): Promise<Members> {
-  const members: Members = {};
-  for (const role of ['member', 'maintainer'] as const)
-    for (const u of await gh.paginate(gh.rest.teams.listMembersInOrg, { org, team_slug: slug, role, per_page: 100 }))
-      members[u.login] = role;
-  return members;
-}
-const isOrgMember = (gh: GitHub, org: string, username: string) =>
-  exists(gh.rest.orgs.checkMembershipForUser({ org, username }));
 
 async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json): Promise<void> {
   const org = p.organization!,
@@ -129,93 +110,6 @@ async function repository(gh: GitHub, p: Params, hasState: boolean, state: Json)
     .write();
 }
 
-async function team(gh: GitHub, p: Params, hasState: boolean, state: Json, slug: string): Promise<void> {
-  const org = p.organization!;
-  let members: Members = hasState ? ((state.members as Members) ?? {}) : {};
-  let importing = false;
-  if (!hasState && (await exists(gh.rest.teams.getByName({ org, team_slug: slug })))) {
-    importing = true;
-    core.notice(`${slug} existe pero no está en el state: se adopta con sus miembros actuales`);
-    members = await teamMembers(gh, org, slug);
-  }
-  const importMembers = importing ? Object.keys(members).sort() : [];
-  for (const u of userList(p.members ?? '')) {
-    if (!(await isOrgMember(gh, org, u)))
-      fail(`${u} no es miembro de ${org} (el alta en la organización la hace el IdP)`);
-    members[u] = 'member';
-  }
-  core.setOutput(
-    'file',
-    await write('tf-team', {
-      organization: org,
-      tribu: p.tribu,
-      role: p['team-role'],
-      description: p.description,
-      members,
-      import_existing: importing,
-      import_members: importMembers,
-    }),
-  );
-  await core.summary
-    .addHeading(`Equipo <code>${slug}</code> · Terraform`, 3)
-    .addRaw(`En state: ${hasState} · adopción (import): ${importing}`, true)
-    .addTable(membersTable(members, ['Usuario', 'Rol']))
-    .write();
-}
-
-async function teamMembersOp(gh: GitHub, p: Params, hasState: boolean, state: Json, slug: string): Promise<void> {
-  const org = p.organization!,
-    op = p.operation as 'add' | 'remove',
-    role = p.role as 'member' | 'maintainer';
-  const t = await orNull(gh.rest.teams.getByName({ org, team_slug: slug }));
-  if (!t) fail(`No existe el equipo ${slug}`);
-  let current: Members,
-    description: string,
-    importMembers: string[] = [];
-  if (hasState) {
-    current = (state.members as Members) ?? {};
-    description = String(state.description ?? '');
-  } else {
-    core.notice(`${slug} no está en el state: se adopta con sus miembros actuales`);
-    current = await teamMembers(gh, org, slug);
-    importMembers = Object.keys(current).sort();
-    description = t.description ?? '';
-  }
-  if (description.length < 10) description = `Equipo ${slug} (gestionado por Terraform)`;
-  const users = userList(p.users ?? '');
-  const invalid =
-    op === 'add'
-      ? (await Promise.all(users.map(async (u) => ((await isOrgMember(gh, org, u)) ? null : u)))).filter(
-          (u): u is string => !!u,
-        )
-      : [];
-  const { members, results } = applyMembers(
-    current,
-    users.filter((u) => !invalid.includes(u)),
-    op,
-    role,
-  );
-  const rows = [...results, ...invalid.map((u): [string, string] => [u, '❌ no es miembro de la organización'])];
-  await core.summary
-    .addHeading(`${op === 'add' ? `Alta (${role})` : 'Baja'} en <code>${slug}</code> · Terraform`, 3)
-    .addTable(membersTable(Object.fromEntries(rows), ['Usuario', 'Resultado']))
-    .write();
-  if (invalid.length)
-    fail(`${invalid.length} usuario(s) no son miembros de ${org} (${invalid.join(', ')}): no se aplica nada`);
-  core.setOutput(
-    'file',
-    await write('tf-team-members', {
-      organization: org,
-      tribu: p.tribu,
-      role: p['team-role'],
-      description,
-      members,
-      import_existing: !hasState,
-      import_members: importMembers,
-    }),
-  );
-}
-
 async function repoAccess(gh: GitHub, p: Params, hasState: boolean, state: Json): Promise<void> {
   const org = p.organization!,
     repo = p.repository!,
@@ -250,18 +144,13 @@ async function repoAccess(gh: GitHub, p: Params, hasState: boolean, state: Json)
 }
 
 async function main(): Promise<void> {
-  const resource = choice('resource', ['repository', 'team', 'team-members', 'repo-access'] as const);
+  const resource = choice('resource', ['repository', 'repo-access'] as const);
   const params = JSON.parse(core.getInput('params', { required: true })) as Params;
   const hasState = core.getInput('has-state') === 'true';
   const state = hasState ? (JSON.parse(core.getInput('state-json') || '{}') as Json) : {};
-  const slug = str('team-slug-computed');
   const gh = client(str('token', { required: true }));
   if (resource === 'repository') return repository(gh, params, hasState, state);
-  if (resource === 'repo-access') return repoAccess(gh, params, hasState, state);
-  if (!slug) fail('team-slug-computed es obligatorio para team / team-members');
-  return resource === 'team'
-    ? team(gh, params, hasState, state, slug)
-    : teamMembersOp(gh, params, hasState, state, slug);
+  return repoAccess(gh, params, hasState, state);
 }
 
 run(main);

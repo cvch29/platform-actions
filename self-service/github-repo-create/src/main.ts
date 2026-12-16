@@ -145,7 +145,7 @@ async function main(): Promise<void> {
   ] as const;
   for (const [team, permission] of access) {
     if (!(await exists(gh.rest.teams.getByName({ org, team_slug: team }))))
-      fail(`No existe el equipo ${team} (crear los equipos de la tribu con github-team-create-tf)`);
+      fail(`No existe el equipo ${team} (crear los equipos de la tribu con github-team-create)`);
     await gh.rest.teams.addOrUpdateRepoPermissionsInOrg({ org, team_slug: team, owner: org, repo, permission });
   }
   for (const legacy of await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo, per_page: 100 }))

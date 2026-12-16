@@ -1,0 +1,43 @@
+name: github-team
+description: >-
+  Equipo de tribu por rol (<tribu>-dev, <tribu>-dev-lt o <tribu>-qa) y sus miembros, directo por la API de GitHub (sin
+  Terraform ni state). create: crea el equipo (visible, sin padre) o lo regulariza si ya existe, y agrega a los usuarios.
+  add / remove: alta o baja de usuarios. Solo usuarios que ya son miembros de la organización; siempre con rol member.
+  Idempotente.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con members write sobre la organización."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  tribu:
+    description: "Tribu (kebab-case, 3-30)."
+    required: true
+  team-role:
+    description: "Rol del equipo en la tribu. Valores permitidos: dev | dev-lt | qa."
+    required: true
+  operation:
+    description: "Operación. Valores permitidos: create | add | remove."
+    required: true
+  users:
+    description: "Logins de GitHub separados por coma (1-20). create: los miembros iniciales."
+    required: true
+  description:
+    description: "create: descripción del equipo (10-150 caracteres). Vacío = la actual o una por defecto."
+    required: false
+    default: ""
+  dry-run:
+    description: "Solo muestra los cambios (true | false)."
+    required: false
+    default: "false"
+
+outputs:
+  team-slug:
+    description: "Slug del equipo."
+
+runs:
+  using: node24
+  main: dist/index.mjs

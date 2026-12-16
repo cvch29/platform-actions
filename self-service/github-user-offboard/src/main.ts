@@ -4,8 +4,6 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, message, orNull, status } from '@platform-actions/lib/github';
 import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
 
-import { classify } from './teams.js';
-
 async function main(): Promise<void> {
   const operation = choice('operation', ['inventory', 'remove'] as const);
   const org = str('organization', { required: true, pattern: RX.org });
@@ -44,26 +42,22 @@ async function main(): Promise<void> {
   }
   if (errors.length)
     fail(`No se pudo leer la pertenencia a ${errors.length} equipo(s): ${errors.slice(0, 5).join('; ')}`);
-  const { managed, other } = classify(mine);
+  const teams = mine.map((t) => t.slug);
 
   if (operation === 'inventory') {
-    core.setOutput('managed', JSON.stringify(managed));
     await core.summary
       .addHeading(`Accesos de ${user}`, 3)
       .addTable([
         ['Tipo', 'Detalle'].map((data) => ({ data, header: true })),
         ['Organización', membership ? `${membership.role} (${membership.state})` : 'no es miembro'],
-        ['Equipos (Terraform)', managed.map((m) => m.slug).join(', ') || '—'],
-        ['Otros equipos', other.join(', ') || '—'],
+        ['Equipos', teams.join(', ') || '—'],
         ['Repos con acceso directo', direct.join(', ') || '—'],
       ])
       .write();
     return;
   }
 
-  if (managed.length)
-    fail(`Todavía pertenece a equipos gestionados por Terraform: ${managed.map((m) => m.slug).join(', ')}`);
-  for (const slug of other) await gh.rest.teams.removeMembershipForUserInOrg({ org, team_slug: slug, username: user });
+  for (const slug of teams) await gh.rest.teams.removeMembershipForUserInOrg({ org, team_slug: slug, username: user });
   for (const repo of direct) await gh.rest.repos.removeCollaborator({ owner: org, repo, username: user });
   let removed = false;
   if (bool('remove-from-organization')) {
@@ -77,7 +71,7 @@ async function main(): Promise<void> {
   await core.summary
     .addHeading(`Baja de ${user}`, 3)
     .addList([
-      `Equipos retirados por API: ${other.join(', ') || 'ninguno'}`,
+      `Equipos retirados: ${teams.join(', ') || 'ninguno'}`,
       `Accesos directos retirados: ${direct.join(', ') || 'ninguno'}`,
       `Organización: ${removed ? 'retirado' : 'sin cambios (la baja en el IdP la retira)'}`,
     ])

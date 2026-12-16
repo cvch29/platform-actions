@@ -35,7 +35,7 @@ async function main(): Promise<void> {
     for (const slug of Object.values(teams))
       if (!(await orNull(gh.rest.teams.getByName({ org, team_slug: slug })))) missing.push(slug);
     if (missing.length)
-      fail(`No existe ${missing.join(', ')}: créalos con platform-selfservice → github-team-create-tf (DevSecOps)`);
+      fail(`No existe ${missing.join(', ')}: créalos con platform-selfservice → github-team-create (DevSecOps)`);
   }
   core.setOutput('tribu', tribu);
   core.setOutput('squad', squad);

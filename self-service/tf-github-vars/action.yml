@@ -1,6 +1,6 @@
 name: tf-github-vars
 description: >-
-  Paso interno de las composites tf-github-*: construye el tfvars.json del módulo terraform/github (repository, team o
+  Paso interno de las composites tf-github-*: construye el tfvars.json del módulo terraform/github (repository o
   repo-access) combinando los inputs, el state y, si el recurso existe en GitHub pero no en el state, lo necesario para
   adoptarlo con import. Con resource=repository y archived=true comprueba antes que no siga desplegado en GitOps.
 author: DevSecOps
@@ -10,7 +10,7 @@ inputs:
     description: "Token de GitHub App (lectura de repos, equipos, miembros, rulesets y environments)."
     required: true
   resource:
-    description: "repository | team | team-members | repo-access."
+    description: "repository | repo-access."
     required: true
   params:
     description: "Inputs de la composite que llama, como JSON (toJSON(inputs))."
@@ -23,10 +23,6 @@ inputs:
     description: "Outputs del state como JSON."
     required: false
     default: "{}"
-  team-slug-computed:
-    description: "Slug del equipo (<tribu>-<rol>); obligatorio para team y team-members."
-    required: false
-    default: ""
 
 outputs:
   file:
