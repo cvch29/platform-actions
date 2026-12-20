@@ -111,3 +111,4 @@ runs:
         path: .testing/mobile/reports/
         retention-days: 14
         if-no-files-found: warn
+        include-hidden-files: true

@@ -130,6 +130,7 @@ runs:
         path: .testing/target/karate-reports/
         retention-days: 14
         if-no-files-found: warn
+        include-hidden-files: true
 
     - name: Stop port-forward
       if: always() && steps.pf.outputs.pid != ''
