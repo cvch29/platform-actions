@@ -58,6 +58,10 @@ inputs:
     description: "Rama de referencia del código nuevo en análisis de otras ramas (sonar.newCode.referenceBranch). Vacío = rama por defecto del repo."
     required: false
     default: ""
+  quality-gate-property:
+    description: "Custom property del repositorio con el nombre del Quality Gate que se asigna al proyecto (vacío o sin valor = mantiene el actual)."
+    required: false
+    default: "property_sonar_quality_gate"
   reports:
     description: "Generar reportes para el desarrollador: cobertura JaCoCo interactiva y reporte Sonar (true | false)."
     required: false
@@ -270,6 +274,21 @@ runs:
         { echo "### SonarQube · análisis de $([[ $MODE == pr ]] && echo "PR #$PR_NUMBER ($PR_HEAD → $PR_BASE)" || echo "rama \`$BRANCH\`")"
           echo "- Proyecto: \`$KEY\` ($NAME) · versión \`$PV\` · scanner \`$SCANNER\`"
           [[ -z "$EXCL" ]] || echo "- Excluido de cobertura: \`$EXCL\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Sonar project
+      shell: bash
+      env:
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        KEY: ${{ inputs.project-key }}
+        NAME: ${{ inputs.project-name || github.event.repository.name }}
+        MAIN_BRANCH: ${{ inputs.main-branch || github.event.repository.default_branch || 'main' }}
+        QG_PROPERTY: ${{ inputs.quality-gate-property }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        [[ -z "$QG_PROPERTY" || "$QG_PROPERTY" =~ ^[A-Za-z0-9_.-]{1,75}$ ]] || { echo "::error::quality-gate-property inválida"; exit 1; }
+        python3 -I "$GITHUB_ACTION_PATH/sonar_project.py"
 
     - name: SonarQube Scan · Maven (${{ steps.ctx.outputs.mode }})
       if: inputs.scanner == 'maven'

@@ -51,7 +51,7 @@ METRIC_LABEL = {m: label for n, o, label, _ in METRICS for m in (n, o)}
 def api(path, **params):
     q = urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
     req = urllib.request.Request(f"{HOST}/{path}?{q}", headers={"Authorization": AUTH, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (HOST validado https en la action)
+    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (HOST validado en la action)
         return json.load(r)
 
 
