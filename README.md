@@ -81,7 +81,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `dast-zap` | OWASP ZAP sobre QA: `baseline` o API scan con el OpenAPI del servicio; falla con hallazgos bloqueantes |
 | | `dast-fortify-sc` | Fortify ScanCentral DAST vía SSC con fcli: inicia con los scan settings del servicio y espera a que complete. fcli con la action oficial `fortify/github-action/setup` |
 | | `dast-fortify-fod` | Fortify on Demand DAST Automated (asíncrono) para el release ya configurado en FoD |
-| | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN) |
+| | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN), con semgrep en el `PATH` para que corran las reglas de código. Falla con WARNING/ERROR o si el análisis no se completó; respeta el `.mobsf` del repo. Android: lee `targetSdk` de Gradle y, si todos los valores son >= 29, omite `android_task_hijacking1/2` (mobsfscan solo lo busca en el AndroidManifest y asume 26) |
 | | `image-verify` | Antes de promover / desplegar: firma Cosign keyless de un workflow de `platform-workflows` (main o tag) + attestation SPDX (mismo control que Kyverno, adelantado) |
 | | `artifact-attest` | Provenance SLSA (`actions/attest-build-provenance`) de archivos (AAB, IPA, JAR…) o de una imagen por digest; verificable con `gh attestation verify`. El job necesita `id-token: write` y `attestations: write` |
 | | `scorecard` | OpenSSF Scorecard → SARIF en Code scanning (categoría `scorecard`) + resumen |

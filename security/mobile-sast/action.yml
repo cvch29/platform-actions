@@ -2,7 +2,9 @@ name: mobile-sast
 description: >-
   SAST específico móvil con mobsfscan (reglas OWASP MASVS: almacenamiento inseguro, criptografía débil,
   WebViews, logging de datos sensibles, red sin TLS) para Kotlin/Java, Swift/ObjC y JS de React Native.
-  Publica SARIF en Code Scanning. Complementa a CodeQL.
+  Publica SARIF en Code Scanning. Complementa a CodeQL. En Android lee targetSdk de Gradle: si es >= 29 omite
+  android_task_hijacking1/2 (mobsfscan solo lo busca en el AndroidManifest). Falla con WARNING/ERROR o si el análisis
+  no se completó.
 author: DevSecOps
 
 inputs:
@@ -27,9 +29,15 @@ runs:
         set -euo pipefail
         [[ -d "$SRC" ]] || { echo "::error::source-path no existe"; exit 1; }
         [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::mobsfscan-version inválida"; exit 1; }
-        python3 -m venv "$RUNNER_TEMP/mobsf" && "$RUNNER_TEMP/mobsf/bin/pip" install --quiet "mobsfscan==$V"
-        "$RUNNER_TEMP/mobsf/bin/mobsfscan" "$SRC" --sarif -o mobsfscan.sarif || true
-        "$RUNNER_TEMP/mobsf/bin/mobsfscan" "$SRC" --exit-warning
+        VENV="$RUNNER_TEMP/mobsf"
+        python3 -m venv "$VENV" && "$VENV/bin/pip" install --quiet "mobsfscan==$V"
+        export PATH="$VENV/bin:$PATH"
+        CFG="$RUNNER_TEMP/mobsf-config.yml"; rm -f "$CFG"
+        "$VENV/bin/python" -I "$GITHUB_ACTION_PATH/mobsf_config.py" "$SRC" "$CFG"
+        ARGS=(); [[ ! -f "$CFG" ]] || ARGS=(--config "$CFG")
+        mobsfscan "$SRC" ${ARGS[@]+"${ARGS[@]}"} --sarif -o mobsfscan.sarif --no-fail
+        mobsfscan "$SRC" ${ARGS[@]+"${ARGS[@]}"} --json -o "$RUNNER_TEMP/mobsfscan.json" --no-fail
+        "$VENV/bin/python" -I "$GITHUB_ACTION_PATH/mobsf_report.py" "$RUNNER_TEMP/mobsfscan.json"
 
     - name: Upload SARIF
       if: always()
