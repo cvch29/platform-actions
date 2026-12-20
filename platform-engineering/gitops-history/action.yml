@@ -11,7 +11,7 @@ inputs:
   gitops-path:
     description: "Ruta del checkout del repo GitOps."
     required: false
-    default: "platform-charts"
+    default: "platform-gitops-aks"
   environment:
     description: "Ambiente. Valores permitidos: dev | qa | prod."
     required: true

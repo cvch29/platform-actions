@@ -39,6 +39,8 @@ runs:
       run: |
         set -euo pipefail
         [[ "$SCHEME" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::ios-scheme inválido"; exit 1; }
+        SPM=""
+        if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM="-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources "; fi
         case "$STACK" in
           java)                echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=mvn -B -ntp -DskipTests package" ;;
           gradle)              echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=./gradlew --no-daemon -x test assemble" ;;
@@ -46,7 +48,7 @@ runs:
           nodejs|react-native) echo "language=javascript-typescript"; echo "mode=none";     echo "cmd=" ;;
           golang)              echo "language=go";                   echo "mode=autobuild"; echo "cmd=" ;;
           python)              echo "language=python";               echo "mode=none";      echo "cmd=" ;;
-          ios)                 echo "language=swift";                echo "mode=manual";    echo "cmd=xcodebuild build -scheme $SCHEME -destination generic/platform=iOS\\ Simulator CODE_SIGNING_ALLOWED=NO" ;;
+          ios)                 echo "language=swift";                echo "mode=manual";    echo "cmd=xcodebuild build ${SPM}-scheme $SCHEME -destination generic/platform=iOS\\ Simulator CODE_SIGNING_ALLOWED=NO" ;;
           *) echo "::error::stack no soportado: $STACK"; exit 1 ;;
         esac >> "$GITHUB_OUTPUT"
 
@@ -58,6 +60,7 @@ runs:
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
+        overwrite-settings: false
         java-version: "17"
         cache: gradle
     - name: Setup Go

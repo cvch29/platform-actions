@@ -13,9 +13,9 @@ inputs:
     description: "Nombre del Rollout o Deployment."
     required: true
   kind:
-    description: "Tipo de workload. Valores permitidos: rollout | deployment."
+    description: "Tipo de workload. Valores permitidos: auto (Rollout si existe, si no Deployment) | rollout | deployment."
     required: false
-    default: "rollout"
+    default: "auto"
   timeout-seconds:
     description: "Tiempo máximo de espera hasta quedar sano (60-1800)."
     required: false
@@ -42,7 +42,7 @@ runs:
         [[ "$NS" =~ $DNS && ${#NS} -le 63 ]] || { echo "::error::namespace inválido"; exit 1; }
         [[ "$NS" =~ ^(kube-.*|default|argocd|argo-rollouts|istio-system|kyverno|litmus|monitoring)$ ]] && { echo "::error::El namespace $NS es de plataforma"; exit 1; }
         [[ "$NAME" =~ $DNS && ${#NAME} -le 63 ]] || { echo "::error::name inválido"; exit 1; }
-        [[ "$KIND" =~ ^(rollout|deployment)$ ]] || { echo "::error::kind debe ser rollout|deployment"; exit 1; }
+        [[ "$KIND" =~ ^(auto|rollout|deployment)$ ]] || { echo "::error::kind debe ser auto|rollout|deployment"; exit 1; }
         [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::timeout-seconds entre 60 y 1800"; exit 1; }
 
     - name: Restart
@@ -54,7 +54,11 @@ runs:
         KIND: ${{ inputs.kind }}
       run: |
         set -euo pipefail
+        if [[ "$KIND" == "auto" ]]; then
+          if kubectl -n "$NS" get rollout "$NAME" >/dev/null 2>&1; then KIND=rollout; else KIND=deployment; fi
+        fi
         kubectl -n "$NS" get "$KIND" "$NAME" >/dev/null 2>&1 || { echo "::error::No existe $KIND/$NAME en $NS"; exit 1; }
+        echo "kind=$KIND" >> "$GITHUB_OUTPUT"
         AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
         echo "Pods antes del reinicio:"; kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$NAME" -o wide || true
         if [[ "$KIND" == "rollout" ]]; then
@@ -72,7 +76,7 @@ runs:
       env:
         NS: ${{ inputs.namespace }}
         NAME: ${{ inputs.name }}
-        KIND: ${{ inputs.kind }}
+        KIND: ${{ steps.restart.outputs.kind }}
         TIMEOUT: ${{ inputs.timeout-seconds }}
         AT: ${{ steps.restart.outputs.at }}
       run: |

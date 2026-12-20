@@ -9,7 +9,7 @@ inputs:
     description: "Token de GitHub App con contents read sobre el repo GitOps."
     required: true
   gitops-repository:
-    description: "Repositorio GitOps owner/nombre (ej. cvch29/platform-charts)."
+    description: "Repositorio GitOps owner/nombre (ej. cvch29/platform-gitops-aks)."
     required: true
   gitops-ref:
     description: "Rama o tag del repo GitOps a leer."
@@ -26,7 +26,7 @@ outputs:
   namespace:
     description: "Namespace del servicio en AKS."
   workload:
-    description: "Nombre del Rollout (= service.name del chart)."
+    description: "Nombre del Rollout o Deployment (= service.name del chart)."
 
 runs:
   using: node24

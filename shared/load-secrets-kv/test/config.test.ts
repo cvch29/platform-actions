@@ -53,6 +53,45 @@ describe('load-secrets-kv', () => {
     expect(bad('keyvault: { name: x }\nsecrets: []')).toThrow(/inválido/);
   });
 
+  it('prefix: por archivo, por secreto y sin prefijo', () => {
+    const shared = parseKvFile(
+      `keyvault:
+  names: { desarrollo: kv-ncd-mobile-dev }
+  prefix: android
+secrets:
+  - { env: FACEPHI_USER, key: facephi-user }
+  - { env: FIREBASE_PROJECT_ID, key: project-id, prefix: firebase }
+  - { env: COMMON, key: common-key, prefix: '' }
+`,
+      'a',
+    );
+    const loans = parseKvFile(
+      'keyvault: { prefix: android--loans }\nsecrets:\n  - { env: APP_KEY, key: app-key }',
+      'b',
+    );
+    const p = plan(
+      [
+        { file: 'a', config: shared },
+        { file: 'b', config: loans },
+      ],
+      'desarrollo',
+    );
+    expect(p.vault).toBe('kv-ncd-mobile-dev');
+    expect(p.secrets.map((s) => [s.env, s.name])).toEqual([
+      ['FACEPHI_USER', 'android--facephi-user'],
+      ['FIREBASE_PROJECT_ID', 'firebase--project-id'],
+      ['COMMON', 'common-key'],
+      ['APP_KEY', 'android--loans--app-key'],
+    ]);
+    const bad = (y: string) => () => plan([{ file: 'x', config: parseKvFile(y, 'x') }], 'desarrollo');
+    expect(bad('keyvault: { name: kv-ok-1, prefix: "-mal" }\nsecrets: []')).toThrow(/prefix/);
+    expect(bad('keyvault: { name: kv-ok-1 }\nsecrets:\n  - { env: A, key: a--b }')).toThrow(/--/);
+    expect(bad('keyvault: { name: kv-ok-1, prefix: a---b }\nsecrets: []')).toThrow(/prefix/);
+    expect(
+      bad(`keyvault: { name: kv-ok-1, prefix: ${'p'.repeat(120)} }\nsecrets:\n  - { env: A, key: clave-larga }`),
+    ).toThrow(/127/);
+  });
+
   it('render: base64, quoted y archivo', () => {
     expect(render(Buffer.from('hola').toString('base64'), { decoding: 'base64' })).toBe('hola');
     expect(render('a"b', { quoted: true })).toBe('"a\\"b"');

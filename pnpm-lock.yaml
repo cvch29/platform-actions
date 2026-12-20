@@ -417,6 +417,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/artifact-registry:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   shared/azure-keyvault-secrets:
     dependencies:
       '@actions/core':

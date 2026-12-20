@@ -36,9 +36,11 @@ runs:
         fi
         WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
         if [[ -n "$WS" ]]; then TARGET=(-workspace "$WS"); else TARGET=(-project "$(ls -d *.xcodeproj | head -1)"); fi
+        SPM=()
+        if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM=(-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources); fi
         rm -rf build/TestResults.xcresult
         set -o pipefail
-        xcodebuild test "${TARGET[@]}" -scheme "$SCHEME" -destination "$DEST" \
+        xcodebuild test "${TARGET[@]}" ${SPM[@]+"${SPM[@]}"} -scheme "$SCHEME" -destination "$DEST" \
           -enableCodeCoverage YES -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO | tail -50
 
     - name: Convert coverage

@@ -1,0 +1,106 @@
+name: artifact-registry
+description: >-
+  Configura el registro de artefactos corporativo para todo el job: Nexus, JFrog Artifactory o Azure Artifacts, con
+  Maven (~/.m2/settings.xml: servers, mirror, perfil activo con repositories y pluginRepositories y las propiedades
+  altReleaseDeploymentRepository / altSnapshotDeploymentRepository para mvn deploy, sin tocar el pom.xml), Gradle (init
+  script en ~/.gradle/init.d y credenciales en ~/.gradle/gradle.properties), npm (~/.npmrc, global o por scope), pip
+  (pip.conf + ~/.netrc), Go (GOPROXY + ~/.netrc) y Swift Package Manager (registries.json + ~/.netrc, solo JFrog;
+  el build de Xcode debe usar -packageDependencySCMToRegistryTransformation). Sirve para backend, librerías y mobile. provider none = no hace nada.
+  Con enforce (por defecto), el repositorio no decide de dónde salen los artefactos: borra settings.xml del repo y los -s
+  de .mvn/maven.config, quita repositories, pluginRepositories, distributionManagement y alt*DeploymentRepository de los
+  pom.xml, las líneas de registry y credenciales de .npmrc, .yarnrc y .yarnrc.yml, pip.conf y los --index-url de los
+  requirements, registries.json y mirrors.json de SwiftPM, y en Gradle redirige al registro todo repositorio Maven que declare el proyecto. Cada cambio queda como
+  warning en el archivo. Los cambios son solo en el workspace del job.
+author: DevSecOps
+
+inputs:
+  provider:
+    description: "nexus | jfrog | azure-artifacts | none."
+    required: false
+    default: "none"
+  url:
+    description: "URL https del servidor. nexus: https://nexus.mi-dominio.com · jfrog: https://<org>.jfrog.io/artifactory · azure-artifacts: https://pkgs.dev.azure.com/<org>[/<proyecto>]."
+    required: false
+    default: ""
+  ecosystems:
+    description: "maven gradle npm pip go spm (separados por espacio o coma) | auto (según los archivos de working-directory y de android/)."
+    required: false
+    default: "auto"
+  repository:
+    description: "Repositorio (Nexus / JFrog) o feed (Azure Artifacts) por defecto para todos los ecosistemas."
+    required: false
+    default: ""
+  maven-repository:
+    description: "Repositorio de dependencias Maven y Gradle (vacío = repository)."
+    required: false
+    default: ""
+  maven-releases-repository:
+    description: "Repositorio para publicar releases con mvn deploy (vacío = no se configura la publicación)."
+    required: false
+    default: ""
+  maven-snapshots-repository:
+    description: "Repositorio para publicar snapshots con mvn deploy (vacío = maven-releases-repository)."
+    required: false
+    default: ""
+  maven-mirror:
+    description: "Redirigir todos los repositorios Maven al del registro (mirrorOf *) (true | false)."
+    required: false
+    default: "true"
+  npm-repository:
+    description: "Repositorio npm (vacío = repository)."
+    required: false
+    default: ""
+  npm-scope:
+    description: "Scope npm (ej. @miorg): solo ese scope usa el registro. Vacío = registry global."
+    required: false
+    default: ""
+  pip-repository:
+    description: "Repositorio PyPI (vacío = repository)."
+    required: false
+    default: ""
+  go-repository:
+    description: "Repositorio Go proxy (vacío = repository). Azure Artifacts no soporta Go."
+    required: false
+    default: ""
+  spm-repository:
+    description: "Repositorio Swift de JFrog (vacío = repository). Nexus y Azure Artifacts no lo soportan."
+    required: false
+    default: ""
+  username:
+    description: "Usuario. Azure Artifacts: cualquier valor no vacío."
+    required: false
+    default: ""
+  password:
+    description: "Password o token (Azure Artifacts: PAT con Packaging Read, o Read & write para publicar)."
+    required: false
+    default: ""
+  enforce:
+    description: "Quitar la configuración de repositorios y registries que traiga el repositorio y forzar la de la plataforma (true | false)."
+    required: false
+    default: "true"
+  working-directory:
+    description: "Directorio donde se detectan los ecosistemas con ecosystems auto y donde se aplica enforce."
+    required: false
+    default: "."
+
+outputs:
+  configured:
+    description: "true si se configuró algún ecosistema."
+  ecosystems:
+    description: "Ecosistemas configurados, separados por espacio."
+  maven-url:
+    description: "URL del repositorio Maven / Gradle."
+  npm-registry:
+    description: "URL del registry npm."
+  pip-index-url:
+    description: "Index de pip (sin credenciales)."
+  go-proxy:
+    description: "GOPROXY configurado."
+  spm-registry:
+    description: "URL del registry de Swift Package Manager (también en la variable PLATFORM_SPM_REGISTRY)."
+  enforced:
+    description: "Cantidad de archivos del repositorio corregidos o eliminados por enforce."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -3,7 +3,8 @@ description: >-
   Valida el contrato de values del servicio contra el chart base de plataforma (values.schema.json),
   renderiza los manifiestos por ambiente y los evalúa con las políticas Kyverno de la plataforma (shift-left).
   Por ambiente combina, en el mismo orden que Argo CD: helm/values.yaml (base del servicio) →
-  helm/values-<env>.yaml (servicio, obligatorio) → platform-charts/envs/<env>/<servicio>/values.yaml (GitOps).
+  helm/values-<env>.yaml (servicio, obligatorio) → platform-gitops-aks/envs/<env>/<servicio>/values.yaml (GitOps, si se
+  indica gitops-path). El chart base y las políticas salen de platform-charts.
 author: DevSecOps
 
 inputs:
@@ -22,6 +23,10 @@ inputs:
     description: "Ruta donde se hizo checkout del repo platform-charts."
     required: false
     default: "platform-charts"
+  gitops-path:
+    description: "Ruta del checkout de platform-gitops-aks (values GitOps por ambiente). Vacío = sin values GitOps (ej. OCP)."
+    required: false
+    default: ""
   output-dir:
     description: "Directorio donde se dejan los manifiestos renderizados."
     required: false
@@ -45,6 +50,7 @@ runs:
         SVC: ${{ inputs.service-name }}
         VALUES: ${{ inputs.service-values }}
         PC: ${{ inputs.platform-charts-path }}
+        GP: ${{ inputs.gitops-path }}
         KV: ${{ inputs.kyverno-version }}
         ENVS: ${{ inputs.environments }}
       run: |
@@ -57,6 +63,7 @@ runs:
         [[ "$KV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::kyverno-version debe ser SemVer"; exit 1; }
         [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
         [[ -d "$PC/charts/microservice-base" ]] || { echo "::error::No se encontró $PC/charts/microservice-base"; exit 1; }
+        [[ -z "$GP" || -d "$GP/envs" ]] || { echo "::error::No se encontró $GP/envs (checkout de platform-gitops-aks)"; exit 1; }
 
     - name: Install Helm
       uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -67,6 +74,7 @@ runs:
         SVC: ${{ inputs.service-name }}
         VALUES: ${{ inputs.service-values }}
         PC: ${{ inputs.platform-charts-path }}
+        GP: ${{ inputs.gitops-path }}
         OUT: ${{ inputs.output-dir }}
         ENVS: ${{ inputs.environments }}
       run: |
@@ -74,9 +82,8 @@ runs:
         CHART="$PC/charts/microservice-base"
         mkdir -p "$OUT"
         for env in $ENVS; do
-          GITOPS_VALUES="$PC/envs/$env/$SVC/values.yaml"
           ARGS=(-f "$VALUES" -f "${VALUES%.yaml}-$env.yaml")
-          [[ -f "$GITOPS_VALUES" ]] && ARGS+=(-f "$GITOPS_VALUES")
+          if [[ -n "$GP" && -f "$GP/envs/$env/$SVC/values.yaml" ]]; then ARGS+=(-f "$GP/envs/$env/$SVC/values.yaml"); fi
           echo "::group::Render $env"
           helm lint --strict "$CHART" "${ARGS[@]}"
           helm template "$SVC" "$CHART" -n "$SVC" "${ARGS[@]}" > "$OUT/$env.yaml"

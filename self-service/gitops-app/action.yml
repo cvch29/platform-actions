@@ -1,6 +1,6 @@
 name: gitops-app
 description: >-
-  Cambios de autoservicio en el repo GitOps (platform-charts) con commits firmados por la GitHub App: register (alta de
+  Cambios de autoservicio en el repo GitOps (platform-gitops-aks) con commits firmados por la GitHub App: register (alta de
   un servicio y su namespace) y quota abren un PR; preview-create / preview-destroy / preview-cleanup administran los
   ambientes efímeros de envs/preview con commits directos a la rama principal.
 author: DevSecOps

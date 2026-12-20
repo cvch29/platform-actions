@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/artifact-registry",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configura el registro de artefactos corporativo (Nexus, JFrog Artifactory o Azure Artifacts) para Maven, Gradle, npm, pip, Go y Swift Package Manager.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

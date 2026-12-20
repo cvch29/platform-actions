@@ -12,19 +12,24 @@ export interface SecretOutput {
 export interface SecretEntry {
   env: string;
   key: string;
+  prefix?: string;
   output?: SecretOutput;
+}
+
+export interface ResolvedSecret extends SecretEntry {
+  name: string;
 }
 
 export interface KvFile {
   apiVersion?: string;
   type?: string;
-  keyvault?: { name?: string; names?: Record<string, string> };
+  keyvault?: { name?: string; names?: Record<string, string>; prefix?: string };
   secrets?: SecretEntry[];
 }
 
 export interface KvPlan {
   vault: string;
-  secrets: SecretEntry[];
+  secrets: ResolvedSecret[];
 }
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
@@ -41,7 +46,23 @@ const RESERVED = new Set([
   'CI',
 ]);
 const KV_SECRET = /^[0-9A-Za-z-]{1,127}$/;
+const KEY = /^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$/;
 const KV_NAME = /^[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]$/;
+const PREFIX = /^[0-9A-Za-z]+(-{1,2}[0-9A-Za-z]+)*$/;
+export const SEPARATOR = '--';
+
+export function secretName(prefix: string, key: string): string {
+  return prefix ? `${prefix}${SEPARATOR}${key}` : key;
+}
+
+function checkPrefix(prefix: unknown, where: string): string {
+  if (prefix === undefined || prefix === '') return '';
+  if (typeof prefix !== 'string' || !PREFIX.test(prefix))
+    throw new Error(
+      `${where}: prefix "${String(prefix)}" inválido (letras, números y guiones; niveles separados por --)`,
+    );
+  return prefix;
+}
 
 export function parseKvFile(text: string, file: string): KvFile {
   const doc = (parse(text) ?? {}) as unknown;
@@ -62,6 +83,10 @@ function checkEntry(s: SecretEntry, file: string): void {
     throw new Error(
       `${file}: ${s.env}: key "${String(s.key)}" no es un nombre de secreto de Key Vault (letras, números y guiones)`,
     );
+  if (!KEY.test(s.key))
+    throw new Error(
+      `${file}: ${s.env}: key "${s.key}" no puede empezar ni terminar en guion ni tener -- (separa el prefijo)`,
+    );
   const o = s.output;
   if (o === undefined) return;
   if (o.type !== undefined && o.type !== 'text' && o.type !== 'file')
@@ -77,13 +102,18 @@ function checkEntry(s: SecretEntry, file: string): void {
 export function plan(files: { file: string; config: KvFile }[], environment: string): KvPlan {
   let name: string | undefined;
   let names: Record<string, string> | undefined;
-  const secrets = new Map<string, SecretEntry>();
+  let prefix = '';
+  const secrets = new Map<string, ResolvedSecret>();
   for (const { file, config } of files) {
     if (config.keyvault?.name) name = config.keyvault.name;
     if (config.keyvault?.names) names = { ...names, ...config.keyvault.names };
+    if (config.keyvault?.prefix !== undefined) prefix = checkPrefix(config.keyvault.prefix, `${file}: keyvault`);
     for (const s of config.secrets ?? []) {
       checkEntry(s, file);
-      secrets.set(s.env, s);
+      const p = s.prefix !== undefined ? checkPrefix(s.prefix, `${file}: ${s.env}`) : prefix;
+      const full = secretName(p, s.key);
+      if (!KV_SECRET.test(full)) throw new Error(`${file}: ${s.env}: ${full} supera 127 caracteres`);
+      secrets.set(s.env, { ...s, name: full });
     }
   }
   const vault = names?.[environment] ?? name;

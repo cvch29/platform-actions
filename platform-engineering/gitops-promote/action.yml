@@ -1,12 +1,12 @@
 name: gitops-promote
 description: >-
-  Actualiza image.tag (values.yaml) y sourceRevision (app.yaml) del servicio en platform-charts/envs/<ambiente>/<servicio>/ y hace push
+  Actualiza image.tag (values.yaml) y sourceRevision (app.yaml) del servicio en platform-gitops-aks/envs/<ambiente>/<servicio>/ y hace push
   con reintentos. Argo CD reconcilia el cambio. Devuelve el commit GitOps para verificar el sync.
 author: DevSecOps
 
 inputs:
   gitops-repository:
-    description: "Repositorio GitOps owner/nombre (ej. cvch29/platform-charts)."
+    description: "Repositorio GitOps owner/nombre (ej. cvch29/platform-gitops-aks)."
     required: true
   gitops-token:
     description: "Token de GitHub App con contents write SOLO sobre el repo GitOps."

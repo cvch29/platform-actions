@@ -2,7 +2,9 @@ name: load-secrets-kv
 description: >-
   Carga secretos de Azure Key Vault declarados en archivos YAML versionados (platform-workflows/secrets-kv) y los exporta
   enmascarados al resto del job, con el mismo formato de secrets que secrets-hv (env, key, output text | file, quoted,
-  decoding base64). El Key Vault se declara con keyvault.name o, por ambiente, keyvault.names.<ambiente>. Usa la sesión
+  decoding base64). El Key Vault se declara con keyvault.name o, por ambiente, keyvault.names.<ambiente>. Como Key Vault
+  no tiene rutas, keyvault.prefix (o prefix en cada secreto; "" = sin prefijo) separa a quienes comparten un Key Vault:
+  el secreto leído es <prefix>--<key> (ej. android--facephi-user). Usa la sesión
   OIDC de azure-login: la identidad necesita el rol Key Vault Secrets User. Los archivos (output.type file) se escriben
   relativos a working-directory y nunca fuera del workspace.
 author: DevSecOps

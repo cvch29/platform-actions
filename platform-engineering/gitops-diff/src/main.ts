@@ -1,6 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import * as core from '@actions/core';
 import { exec, getExecOutput } from '@actions/exec';
@@ -22,17 +22,25 @@ async function show(rev: string, path: string): Promise<string | null> {
   return r.ok ? r.out : null;
 }
 
-async function render(rev: string, app: App, work: string, reader: GitHub): Promise<string> {
+async function chartCommit(charts: string, revision: string): Promise<string> {
+  for (const ref of [revision, `origin/${revision}`, `refs/tags/${revision}`]) {
+    const sha = await revParse(ref, charts);
+    if (sha) return sha;
+  }
+  const head = (await revParse('HEAD', charts)) ?? fail(`No hay commits en ${charts}`);
+  core.warning(`chartRevision ${revision} no existe en platform-charts, se usa ${head.slice(0, 7)}`);
+  return head;
+}
+
+async function render(rev: string, app: App, work: string, reader: GitHub, charts: string): Promise<string> {
   const appYaml = await show(rev, `envs/${app.env}/${app.service}/app.yaml`);
   if (appYaml === null) return '';
   const spec = parseApp(appYaml);
   const dir = await mkdtemp(join(work, `${app.env}-${app.service}-`));
 
-  const chartRef = (await revParse(spec.chartRevision)) ?? rev;
-  if (chartRef === rev)
-    core.warning(`${app.env}/${app.service}: ${spec.chartRevision} no existe, se usa el chart de ${rev.slice(0, 7)}`);
-  await exec('bash', ['-c', 'git archive "$REF" "$CHART" | tar -x -C "$DIR"'], {
-    env: { ...(process.env as Record<string, string>), REF: chartRef, CHART, DIR: dir },
+  const chartRef = await chartCommit(charts, spec.chartRevision);
+  await exec('bash', ['-c', 'git -C "$CHARTS" archive "$REF" "$CHART" | tar -x -C "$DIR"'], {
+    env: { ...(process.env as Record<string, string>), CHARTS: charts, REF: chartRef, CHART, DIR: dir },
     silent: true,
   });
 
@@ -88,13 +96,11 @@ async function main(): Promise<void> {
   const reader = client(str('read-token', { required: true }));
   const commenter = client(str('github-token', { required: true }));
   await requireFullHistory();
+  const charts = resolve(str('charts-path', { required: true }));
+  await requireFullHistory(charts);
 
   const changed = (await out(['diff', '--name-only', `${base}...${head}`])).split('\n').filter(Boolean);
   const apps = affected(changed);
-  if (changed.some((f) => f.startsWith(`${CHART}/`)))
-    core.notice(
-      'El PR cambia el chart base: las apps lo usan al subir chartRevision en su app.yaml (no se renderiza aquí)',
-    );
 
   const work = await mkdtemp(join(tmpdir(), 'gitops-diff-'));
   const results: Result[] = [];
@@ -102,7 +108,7 @@ async function main(): Promise<void> {
     for (const app of apps) {
       core.startGroup(`${app.env}/${app.service}`);
       try {
-        const [a, b] = [await render(base, app, work, reader), await render(head, app, work, reader)];
+        const [a, b] = [await render(base, app, work, reader, charts), await render(head, app, work, reader, charts)];
         const note = !a ? 'app nueva' : !b ? 'app eliminada' : undefined;
         results.push({ app, diff: await diff(a, b, work), ...(note ? { note } : {}) });
       } catch (e) {

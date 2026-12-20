@@ -62,9 +62,9 @@ async function main(): Promise<void> {
   const missing: string[] = [];
   const rows: string[][] = [];
   for (const s of p.secrets) {
-    const raw = await readSecret(p.vault, s.key);
+    const raw = await readSecret(p.vault, s.name);
     if (raw === null) {
-      missing.push(`${s.env} (${s.key})`);
+      missing.push(`${s.env} (${s.name})`);
       continue;
     }
     for (const m of masks(raw)) core.setSecret(m);
@@ -74,12 +74,12 @@ async function main(): Promise<void> {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, value, { mode: 0o600 });
       core.exportVariable(s.env, s.output.filename!);
-      rows.push([s.env, s.key, `archivo ${s.output.filename}`]);
+      rows.push([s.env, s.name, `archivo ${s.output.filename}`]);
     } else {
       const text = value as string;
       for (const m of masks(text)) core.setSecret(m);
       core.exportVariable(s.env, text);
-      rows.push([s.env, s.key, 'texto']);
+      rows.push([s.env, s.name, 'texto']);
     }
   }
   if (missing.length) {

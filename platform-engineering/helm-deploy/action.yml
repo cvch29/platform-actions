@@ -1,0 +1,184 @@
+name: helm-deploy
+description: >-
+  Despliega un microservicio con Helm desde el pipeline, para servicios con deployer: helm en
+  platform-gitops-aks/envs/<ambiente>/<servicio>/app.yaml (sin Argo CD). Combina los values igual que el
+  ApplicationSet: helm/values.yaml y helm/values-<ambiente>.yaml del servicio en sourceRevision + values GitOps, con
+  el chart microservice-base de platform-charts en chartRevision. Crea y etiqueta el namespace (Pod Security
+  restricted; istio-injection si el clúster tiene Istio), toma la propiedad de recursos que antes gestionaba Argo CD,
+  espera el Rollout o el Deployment y, si falla, vuelve a la revisión anterior. Requiere aks-connect previo y el commit
+  GitOps ya hecho (gitops-promote).
+author: DevSecOps
+
+inputs:
+  gitops-path:
+    description: "Ruta del checkout de platform-gitops-aks (con el commit de gitops-promote)."
+    required: true
+  environment:
+    description: "Ambiente. Valores permitidos: dev | qa | prod."
+    required: true
+  service-name:
+    description: "Nombre del servicio (kebab-case)."
+    required: true
+  token:
+    description: "Token con contents read sobre platform-charts y el repo del servicio."
+    required: true
+  charts-repository:
+    description: "Repositorio de charts owner/nombre (vacío = <owner>/platform-charts)."
+    required: false
+    default: ""
+  helm-version:
+    description: "Versión de Helm (v4.x: usa --take-ownership, --rollback-on-failure y --wait=legacy)."
+    required: false
+    default: "v4.2.2"
+  timeout-seconds:
+    description: "Tiempo máximo de espera del despliegue (120-3600)."
+    required: false
+    default: "900"
+
+outputs:
+  revision:
+    description: "Revisión de Helm desplegada."
+    value: ${{ steps.deploy.outputs.revision }}
+  kind:
+    description: "Rollout | Deployment."
+    value: ${{ steps.verify.outputs.kind }}
+  namespace:
+    description: "Namespace del servicio."
+    value: ${{ steps.app.outputs.namespace }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read app.yaml
+      id: app
+      shell: bash
+      env:
+        GP: ${{ inputs.gitops-path }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        SVC: ${{ inputs.service-name }}
+        TO: ${{ inputs.timeout-seconds }}
+        CHARTS: ${{ inputs.charts-repository || format('{0}/platform-charts', github.repository_owner) }}
+        HV: ${{ inputs.helm-version }}
+      run: |
+        set -euo pipefail
+        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
+        [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 120 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
+        [[ "$CHARTS" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::charts-repository inválido"; exit 1; }
+        [[ "$HV" =~ ^v4\.[0-9]+\.[0-9]+$ ]] || { echo "::error::helm-version debe ser v4.X.Y"; exit 1; }
+        DIR="$GP/envs/$ENVIRONMENT/$SVC"
+        [[ -f "$DIR/app.yaml" ]] || { echo "::error::No existe $DIR/app.yaml"; exit 1; }
+        get() { sed -n "s/^$1:[[:space:]]*//p" "$DIR/app.yaml" | tr -d "\"'" | head -1; }
+        DEPLOYER=$(get deployer); NS=$(get namespace); CHART_REV=$(get chartRevision); SRC_REV=$(get sourceRevision); SRC_REPO=$(get sourceRepo)
+        [[ "${DEPLOYER:-argocd}" == "helm" ]] || { echo "::error::$DIR/app.yaml tiene deployer ${DEPLOYER:-argocd}: lo despliega Argo CD, no helm-deploy"; exit 1; }
+        [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]] || { echo "::error::namespace inválido en app.yaml"; exit 1; }
+        [[ "$CHART_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::chartRevision inválido en app.yaml"; exit 1; }
+        [[ "$SRC_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::sourceRevision inválido en app.yaml"; exit 1; }
+        [[ "$SRC_REPO" =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] || { echo "::error::sourceRepo debe ser un repo de GitHub"; exit 1; }
+        SRC="${BASH_REMATCH[1]%.git}"
+        {
+          echo "namespace=$NS"; echo "chart-revision=$CHART_REV"; echo "source-revision=$SRC_REV"
+          echo "source-repository=$SRC"; echo "charts-repository=$CHARTS"
+          echo "values=$DIR/values.yaml"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Checkout chart
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ steps.app.outputs.charts-repository }}
+        ref: ${{ steps.app.outputs.chart-revision }}
+        token: ${{ inputs.token }}
+        path: .helm-deploy/charts
+        sparse-checkout: charts/microservice-base
+        persist-credentials: false
+
+    - name: Checkout service values
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ steps.app.outputs.source-repository }}
+        ref: ${{ steps.app.outputs.source-revision }}
+        token: ${{ inputs.token }}
+        path: .helm-deploy/service
+        sparse-checkout: helm
+        persist-credentials: false
+
+    - name: Install Helm
+      uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      with:
+        version: ${{ inputs.helm-version }}
+
+    - name: Namespace
+      shell: bash
+      env:
+        NS: ${{ steps.app.outputs.namespace }}
+      run: |
+        set -euo pipefail
+        kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+        kubectl label namespace "$NS" --overwrite pod-security.kubernetes.io/enforce=restricted
+        if kubectl get crd virtualservices.networking.istio.io >/dev/null 2>&1; then
+          kubectl label namespace "$NS" --overwrite istio-injection=enabled
+        fi
+
+    - name: Helm upgrade
+      id: deploy
+      shell: bash
+      env:
+        SVC: ${{ inputs.service-name }}
+        NS: ${{ steps.app.outputs.namespace }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        GITOPS_VALUES: ${{ steps.app.outputs.values }}
+        TO: ${{ inputs.timeout-seconds }}
+      run: |
+        set -euo pipefail
+        CHART=.helm-deploy/charts/charts/microservice-base
+        ARGS=()
+        for f in .helm-deploy/service/helm/values.yaml ".helm-deploy/service/helm/values-$ENVIRONMENT.yaml" "$GITOPS_VALUES"; do
+          if [[ -f "$f" ]]; then ARGS+=(-f "$f"); else echo "::notice::Sin $f"; fi
+        done
+        helm upgrade "$SVC" "$CHART" --install --namespace "$NS" "${ARGS[@]}" \
+          --take-ownership --rollback-on-failure --wait=legacy --timeout "${TO}s" --history-max 10
+        echo "revision=$(helm status "$SVC" -n "$NS" -o json | jq -r '.version')" >> "$GITHUB_OUTPUT"
+
+    - name: Wait for workload
+      id: verify
+      shell: bash
+      env:
+        SVC: ${{ inputs.service-name }}
+        NS: ${{ steps.app.outputs.namespace }}
+        TO: ${{ inputs.timeout-seconds }}
+        REV: ${{ steps.deploy.outputs.revision }}
+      run: |
+        set -uo pipefail
+        TAG=$(helm get values "$SVC" -n "$NS" --all -o json | jq -r '.image.tag')
+        rollback() {
+          if (( REV > 1 )); then
+            echo "::error::$1: vuelvo a la revisión $(( REV - 1 ))"
+            helm rollback "$SVC" $(( REV - 1 )) -n "$NS" --wait=legacy --timeout "${TO}s"
+          else
+            echo "::error::$1"
+          fi
+          exit 1
+        }
+        if kubectl -n "$NS" get rollout "$SVC" >/dev/null 2>&1 && \
+           [[ "$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}')" == "$SVC" ]]; then
+          echo "kind=Rollout" >> "$GITHUB_OUTPUT"
+          deadline=$(( $(date +%s) + TO ))
+          while :; do
+            PHASE=$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.status.phase}' 2>/dev/null)
+            IMG=$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
+            echo "$(date +%T) rollout=$PHASE image=${IMG##*/}"
+            [[ "$PHASE" != "Degraded" ]] || { echo "::error::Rollout Degraded: el análisis falló y Argo Rollouts volvió a la versión estable"; exit 1; }
+            [[ "$PHASE" == "Healthy" && "$IMG" == *":$TAG" ]] && break
+            (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe rollout "$SVC" | tail -40; rollback "Timeout esperando el Rollout"; }
+            sleep 15
+          done
+        else
+          echo "kind=Deployment" >> "$GITHUB_OUTPUT"
+          kubectl -n "$NS" rollout status "deployment/$SVC" --timeout="${TO}s" || { kubectl -n "$NS" describe deployment "$SVC" | tail -40; rollback "El Deployment no quedó disponible"; }
+        fi
+        echo "### Helm · $SVC $TAG → \`$NS\` (revisión $REV)" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Cleanup
+      if: always()
+      shell: bash
+      run: rm -rf .helm-deploy
