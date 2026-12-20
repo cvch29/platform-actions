@@ -34,6 +34,10 @@ async function main(): Promise<void> {
 
   const gh = client(str('github-token', { required: true }));
   const commits = await gh.paginate(gh.rest.pulls.listCommits, { ...context.repo, pull_number: pr, per_page: 100 });
+  if (commits.length === 0)
+    fail(
+      `El PR #${pr} no tiene commits por delante de la rama base: la rama quedó igual a la base (¿falló el commit antes del push?). Crea el commit y vuelve a hacer push.`,
+    );
 
   const errors: string[] = [];
   const rows: string[][] = [];
