@@ -3,14 +3,17 @@ import { context } from '@actions/github';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
-import { str } from '@platform-actions/lib/inputs';
+import { bool, str } from '@platform-actions/lib/inputs';
+import { stickyComment } from '@platform-actions/lib/pulls';
 
-import { parseStages, passed, render, rows, type Job } from './render.js';
+import { parseStages, passed, render, rows, sonar, type Job } from './render.js';
+
+const MARKER = '<!-- platform:pr-gate -->';
 
 async function main(): Promise<void> {
-  let needs: Record<string, { result?: string }>;
+  let needs: Record<string, { result?: string; outputs?: Record<string, string> }>;
   try {
-    needs = JSON.parse(str('needs', { required: true })) as Record<string, { result?: string }>;
+    needs = JSON.parse(str('needs', { required: true })) as typeof needs;
   } catch {
     fail('needs debe ser el JSON de toJSON(needs)');
   }
@@ -22,6 +25,12 @@ async function main(): Promise<void> {
     fail(message(e));
   }
   const app = str('app-changed', { pattern: /^(true|false)$/, message: 'app-changed debe ser true|false' });
+  const sonarHost = str('sonar-host-url');
+  const sonarKey = str('sonar-project-key', {
+    pattern: /^[A-Za-z0-9_.:-]{1,400}$/,
+    message: 'sonar-project-key inválido',
+  });
+  const postComment = bool('comment');
   const gh = client(str('github-token', { required: true }));
 
   let jobs: Job[] = [];
@@ -42,13 +51,14 @@ async function main(): Promise<void> {
 
   const pr = context.payload.pull_request;
   const ok = passed(needs);
+  const ref = context.ref.replace(/^refs\/(heads|tags)\//, '');
   const rs = rows(stages, needs, jobs, app, context.eventName);
   const md = render(
     rs,
     ok,
     {
       event: context.eventName,
-      ref: context.ref.replace(/^refs\/(heads|tags)\//, ''),
+      ref,
       sha: (pr?.head as { sha?: string } | undefined)?.sha ?? context.sha,
       pr: pr?.number,
       title: pr?.title as string | undefined,
@@ -58,10 +68,20 @@ async function main(): Promise<void> {
       runNumber: context.runNumber,
       attempt: context.runAttempt,
       runUrl: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}/attempts/${context.runAttempt}`,
+      sonar: sonar(needs, sonarHost, sonarKey, { pr: pr?.number, ref }),
     },
     withJobs,
   );
   await core.summary.addRaw(md, true).write();
+  if (postComment && pr?.number)
+    try {
+      await stickyComment(gh, context.repo.owner, context.repo.repo, pr.number, MARKER, md);
+      core.info(`Resumen publicado en el PR #${pr.number}`);
+    } catch (e) {
+      core.warning(
+        `No se pudo comentar el resumen en el PR (${message(e)}); requiere pull-requests write (los PR desde forks no lo tienen)`,
+      );
+    }
 
   for (const r of rs.filter((x) => x.result === 'failure' || x.result === 'cancelled'))
     core.error(`${r.name}: ${r.result}`, { title: 'PR gate' });

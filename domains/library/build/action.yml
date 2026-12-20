@@ -64,6 +64,12 @@ outputs:
   url:
     description: "publish: página de paquetes del repositorio."
     value: ${{ steps.publish.outputs.url }}
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-jvm.outputs.quality-gate || steps.sonar-npm.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-jvm.outputs.dashboard-url || steps.sonar-npm.outputs.dashboard-url }}
 
 runs:
   using: composite
@@ -129,6 +135,7 @@ runs:
       with:
         working-directory: ${{ inputs.working-directory }}
     - name: Sonar
+      id: sonar-jvm
       if: inputs.mode == 'verify' && inputs.stack != 'npm'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -140,6 +147,7 @@ runs:
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
     - name: Sonar
+      id: sonar-npm
       if: inputs.mode == 'verify' && inputs.stack == 'npm'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:

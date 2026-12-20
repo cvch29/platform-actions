@@ -27,6 +27,12 @@ export interface Context {
   runNumber: number;
   attempt: number;
   runUrl: string;
+  sonar?: Sonar;
+}
+
+export interface Sonar {
+  status: string;
+  url: string;
 }
 
 export interface Stage {
@@ -62,6 +68,31 @@ const HINT: Record<string, string> = {
   security:
     'CodeQL, SCA (Dependency Review y Trivy) y mobsfscan en mobile. Los hallazgos están en la pestaña Code scanning del PR.',
 };
+
+const GATE: Record<string, string> = { OK: '✅', ERROR: '❌', WARN: '⚠️', NONE: '❔' };
+
+export function sonar(
+  needs: Record<string, { result?: string; outputs?: Record<string, string> }>,
+  host: string,
+  key: string,
+  scope: { pr?: number; ref: string },
+): Sonar | undefined {
+  const out = Object.values(needs).find(
+    (n) => n.outputs?.['sonar-quality-gate'] || n.outputs?.['sonar-dashboard-url'],
+  )?.outputs;
+  const ran = out !== undefined || needs.quality?.result === 'success' || bad(needs.quality?.result);
+  if (!ran) return undefined;
+  let url = out?.['sonar-dashboard-url'] ?? '';
+  if (!/^https?:\/\/[^\s)]+$/.test(url)) url = '';
+  if (!url && /^https?:\/\/[A-Za-z0-9._:-]+(\/[A-Za-z0-9._/-]*)?$/.test(host) && key) {
+    const q = new URLSearchParams({ id: key });
+    if (scope.pr) q.set('pullRequest', String(scope.pr));
+    else q.set('branch', scope.ref);
+    url = `${host.replace(/\/+$/, '')}/dashboard?${q.toString()}`;
+  }
+  if (!url) return undefined;
+  return { status: (out?.['sonar-quality-gate'] ?? '').toUpperCase(), url };
+}
 
 const EVENT: Record<string, string> = { schedule: 'nocturna', workflow_dispatch: 'manual' };
 
@@ -170,6 +201,11 @@ export function render(rs: Row[], ok: boolean, ctx: Context, withJobs: boolean):
       `${failed.length} etapa(s) fallaron: ${failed.map((r) => r.name).join(', ')}. Corrige y vuelve a hacer push o relanza los jobs fallidos.`,
     );
   else out.push('Una etapa no terminó correctamente.');
+  if (ctx.sonar)
+    out.push(
+      '',
+      `**SonarQube** · Quality Gate ${ctx.sonar.status ? `${GATE[ctx.sonar.status] ?? '❔'} \`${esc(ctx.sonar.status)}\`` : 'sin resultado'} · [Abrir análisis](${ctx.sonar.url})`,
+    );
   out.push('', '| Etapa | Resultado | Duración | Detalle |', '|---|---|---|---|');
   for (const r of rs)
     out.push(

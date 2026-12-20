@@ -26,6 +26,14 @@ inputs:
     description: "Clave del proyecto en SonarQube."
     required: true
 
+outputs:
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-android.outputs.quality-gate || steps.sonar-ios.outputs.quality-gate || steps.sonar-react-native.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-android.outputs.dashboard-url || steps.sonar-ios.outputs.dashboard-url || steps.sonar-react-native.outputs.dashboard-url }}
+
 runs:
   using: composite
   steps:
@@ -45,6 +53,7 @@ runs:
       with:
         gradle: ${{ steps.android.outputs.gradle }}
     - name: Sonar
+      id: sonar-android
       if: inputs.stack == 'android'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -69,6 +78,7 @@ runs:
       with:
         scheme: ${{ inputs.ios-scheme }}
     - name: Sonar
+      id: sonar-ios
       if: inputs.stack == 'ios'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -88,6 +98,7 @@ runs:
       if: inputs.stack == 'react-native'
       uses: cvch29/platform-actions/domains/mobile/react-native/build-test@main
     - name: Sonar
+      id: sonar-react-native
       if: inputs.stack == 'react-native'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { duration, parseStages, passed, render, rows, type Context, type Job } from '../src/render.js';
+import { duration, parseStages, passed, render, rows, sonar, type Context, type Job } from '../src/render.js';
 
 const STAGES = parseStages('validation=Validate\npr-lint=PR lint\nquality=Quality\nsecurity=Security\n');
 
@@ -96,5 +96,40 @@ describe('pr-gate', () => {
     expect(duration(125)).toBe('2m 5s');
     expect(duration(3720)).toBe('1h 2m');
     expect(() => parseStages('Quality')).toThrow('línea inválida');
+  });
+
+  it('muestra el Quality Gate de Sonar con el enlace de quality o el de respaldo', () => {
+    const withOut = {
+      validation: { result: 'success' },
+      quality: {
+        result: 'failure',
+        outputs: {
+          'sonar-quality-gate': 'ERROR',
+          'sonar-dashboard-url': 'https://sonar.x/dashboard?id=k&pullRequest=12',
+        },
+      },
+    };
+    const s1 = sonar(withOut, 'https://sonar.x', 'k', { pr: 12, ref: 'main' });
+    expect(s1).toEqual({ status: 'ERROR', url: 'https://sonar.x/dashboard?id=k&pullRequest=12' });
+    expect(render([], false, { ...CTX, sonar: s1 }, true)).toContain(
+      '**SonarQube** · Quality Gate ❌ `ERROR` · [Abrir análisis](https://sonar.x/dashboard?id=k&pullRequest=12)',
+    );
+    const fallback = sonar(
+      { validation: { result: 'success' }, quality: { result: 'success', outputs: {} } },
+      'http://sonar.local:9000/',
+      'org_app',
+      { ref: 'main' },
+    );
+    expect(fallback).toEqual({ status: '', url: 'http://sonar.local:9000/dashboard?id=org_app&branch=main' });
+    expect(
+      sonar({ validation: { result: 'success' }, quality: { result: 'skipped' } }, 'https://sonar.x', 'k', {
+        ref: 'main',
+      }),
+    ).toBeUndefined();
+    expect(
+      sonar({ quality: { result: 'success', outputs: { 'sonar-dashboard-url': 'javascript:alert(1)' } } }, '', '', {
+        ref: 'main',
+      }),
+    ).toBeUndefined();
   });
 });

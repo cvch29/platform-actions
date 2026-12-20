@@ -32,6 +32,14 @@ inputs:
     required: false
     default: ""
 
+outputs:
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-java.outputs.quality-gate || steps.sonar-nodejs.outputs.quality-gate || steps.sonar-golang.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-java.outputs.dashboard-url || steps.sonar-nodejs.outputs.dashboard-url || steps.sonar-golang.outputs.dashboard-url }}
+
 runs:
   using: composite
   steps:
@@ -53,6 +61,7 @@ runs:
       with:
         run-tests: ${{ inputs.mode == 'verify' }}
     - name: Sonar
+      id: sonar-java
       if: inputs.stack == 'java' && inputs.mode == 'verify'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -77,6 +86,7 @@ runs:
       with:
         run-tests: ${{ inputs.mode == 'verify' }}
     - name: Sonar
+      id: sonar-nodejs
       if: inputs.stack == 'nodejs' && inputs.mode == 'verify'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
@@ -103,6 +113,7 @@ runs:
       with:
         run-tests: ${{ inputs.mode == 'verify' }}
     - name: Sonar
+      id: sonar-golang
       if: inputs.stack == 'golang' && inputs.mode == 'verify'
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
