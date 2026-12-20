@@ -1,0 +1,74 @@
+name: Resolve Android NCD Runner Groups
+description: Resolve runner groups for Android NCD workflows.
+
+inputs:
+  environment:
+    description: Environment used to choose runner groups
+    required: true
+
+outputs:
+  runner_devsecops:
+    description: DevSecOps runner group
+    value: ${{ steps.resolve.outputs.runner_devsecops }}
+  runner_ncd:
+    description: NCD runner group
+    value: ${{ steps.resolve.outputs.runner_ncd }}
+  runner_mobile:
+    description: Mobile runner group
+    value: ${{ steps.resolve.outputs.runner_mobile }}
+  runner_ncd_general:
+    description: NCD General runner group
+    value: ${{ steps.resolve.outputs.runner_ncd_general }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve Environment Runner Groups
+      id: resolve
+      shell: bash
+      env:
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        echo "Resolving runner groups for environment: $INPUT_ENVIRONMENT"
+
+        case "$INPUT_ENVIRONMENT" in
+          desarrollo)
+            echo "Selected runner groups for desarrollo."
+            echo "runner_devsecops=rg-arc-devsecops-develop" >> "$GITHUB_OUTPUT"
+            echo "runner_ncd=rg-arc-ncd-develop" >> "$GITHUB_OUTPUT"
+            echo "runner_mobile=rg-arc-ncd-mobile-develop" >> "$GITHUB_OUTPUT"
+            echo "runner_ncd_general=rg-arc-ncd-general-develop" >> "$GITHUB_OUTPUT"
+            echo "runner_devsecops: rg-arc-devsecops-develop"
+            echo "runner_ncd: rg-arc-ncd-develop"
+            echo "runner_mobile: rg-arc-ncd-mobile-develop"
+            echo "runner_general: rg-arc-ncd-general-develop"
+            ;;
+
+          calidad)
+            echo "Selected runner groups for calidad."
+            echo "runner_devsecops=rg-arc-devsecops-certification" >> "$GITHUB_OUTPUT"
+            echo "runner_ncd=rg-arc-ncd-certification" >> "$GITHUB_OUTPUT"
+            echo "runner_mobile=rg-arc-ncd-mobile-certification" >> "$GITHUB_OUTPUT"
+            echo "runner_ncd_general=rg-arc-ncd-general-certification" >> "$GITHUB_OUTPUT"
+            echo "runner_devsecops: rg-arc-devsecops-certification"
+            echo "runner_ncd: rg-arc-ncd-certification"
+            echo "runner_mobile: rg-arc-ncd-mobile-certification"
+            echo "runner_ncd_general: rg-arc-ncd-general-certification"
+            ;;
+
+          produccion)
+            echo "Selected runner groups for produccion."
+            echo "runner_devsecops=rg-arc-devsecops-production" >> "$GITHUB_OUTPUT"
+            echo "runner_ncd=rg-arc-ncd-production" >> "$GITHUB_OUTPUT"
+            echo "runner_mobile=rg-arc-ncd-mobile-production" >> "$GITHUB_OUTPUT"
+            echo "runner_ncd_general=rg-arc-ncd-general-production" >> "$GITHUB_OUTPUT"
+            echo "runner_devsecops: rg-arc-devsecops-production"
+            echo "runner_ncd: rg-arc-ncd-production"
+            echo "runner_mobile: rg-arc-ncd-mobile-production"
+            echo "runner_ncd_general: rg-arc-ncd-general-production"
+            ;;
+
+          *)
+            echo "::error::Environment no soportado para runner groups: $INPUT_ENVIRONMENT. Valores permitidos: desarrollo, calidad, produccion."
+            exit 1
+            ;;
+        esac

@@ -1,0 +1,45 @@
+name: Resolve Android NCD Vault Prefix
+description: Resolve the Vault prefix for Android NCD workflows.
+
+inputs:
+  environment:
+    description: Environment to map to a Vault prefix
+    required: true
+
+outputs:
+  vault_prefix:
+    description: Resolved Vault prefix
+    value: ${{ steps.resolve.outputs.vault_prefix }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Environment Vault
+      id: resolve
+      shell: bash
+      env:
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        echo "Resolving Vault prefix for environment: $INPUT_ENVIRONMENT"
+
+        case "$INPUT_ENVIRONMENT" in
+          desarrollo|dev|develop|development)
+            PREFIX="desarrollo"
+            ;;
+          calidad|test)
+            PREFIX="calidad"
+            ;;
+          staging|stg)
+            PREFIX="staging"
+            ;;
+          produccion|prod|production)
+            PREFIX="produccion"
+            ;;
+          *)
+            echo "::error::Environment no soportado: $INPUT_ENVIRONMENT. Valores permitidos: desarrollo, dev, develop, development, calidad, test, staging, stg, produccion, prod, production."
+            exit 1
+            ;;
+        esac
+
+        echo "Resolved Vault prefix: $PREFIX"
+        echo "vault_prefix=$PREFIX" >> "$GITHUB_OUTPUT"

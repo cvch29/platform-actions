@@ -1,0 +1,43 @@
+name: Load Vault Secrets HV2
+
+description: Load secrets from Hashicorp Vault KV v2
+
+inputs:
+  vault-url:
+    description: Vault URL. Not needed when input-file is provided
+    required: false
+
+  vault-prefix:
+    description: Vault KV mount prefix. Not needed when input-file is provided
+    required: false
+
+  role-id:
+    description: Vault AppRole Role ID. Not needed when input-file is provided
+    required: false
+
+  secret-id:
+    description: Vault AppRole Secret ID. Not needed when input-file is provided
+    required: false
+
+  config-files:
+    description: YAML config files. Last file overrides previous values
+    required: true
+
+  skip-ssl-validation:
+    description: Disable SSL certificate validation
+    required: false
+    default: "false"
+
+  output-file:
+    description: Optional path to write the raw, untransformed Vault secrets as JSON, keyed the same way the API returns them
+    required: false
+
+  input-file:
+    description: >
+      Optional path to a JSON file previously produced by output-file. When set, secrets are
+      loaded from this file instead of querying Vault
+    required: false
+
+runs:
+  using: node24
+  main: dist/index.js

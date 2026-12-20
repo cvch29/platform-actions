@@ -60,6 +60,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `azure-login` / `aks-connect` | OIDC sin client secret / credenciales AKS + kubelogin |
 | | `notify-teams` | Tarjeta adaptativa en un canal de Microsoft Teams (webhook de Workflows): estado, hechos, enlaces (incluye el del run) y menciones; sin webhook no hace nada |
 | | `azure-keyvault-secrets` | Lee secretos de un Azure Key Vault (requiere `azure-login`); valores enmascarados en el output `json` |
+| | `load-vars` · `load-secrets` · `load-secrets-kv` | Variables y secretos de las apps desde YAML versionado en `platform-workflows` (`env-vars/`, `secrets-hv/`, `secrets-kv/`): variables no secretas por ambiente · secretos de HashiCorp Vault (AppRole) · secretos de Azure Key Vault (OIDC de `azure-login`, Key Vault por ambiente con `keyvault.names`). Exportan al resto del job; `output.type: file` escribe archivos (keystore, plist) |
 | | `jira-sync` | Tickets de Jira de un cambio (claves explícitas, texto o commits entre dos refs; `from-ref: latest-release` = desde lo que está en prod): comentario, fixVersion (la crea; `release-version` la marca liberada) y transición. Jira Cloud (email + API token, API v3) o Data Center (PAT, API v2); los errores avisan sin cortar el pipeline |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | Conventional Commits con commitlint empaquetado (`@commitlint/config-conventional`; JavaScript, sin instalar nada), sin merge commits, commits firmados; resumen por commit |
@@ -101,7 +102,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `dynatrace-deployment` | Evento `CUSTOM_DEPLOYMENT` (Events API v2) sobre las entidades del servicio; con `verify-minutes` revisa los problemas que Davis abrió desde el despliegue (`fail-on-problems` para cortar) |
 | | `gitops-diff` | En un PR de `platform-charts`: render Helm de cada `envs/<env>/<servicio>` afectado en base y head (chart en `chartRevision` + values del servicio en `sourceRevision` + values GitOps) y diff en un comentario fijo (Secrets redactados) |
 | | `deploy-freeze` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): `check` corta el pipeline (un JSON inválido también); `enable` / `except` / `disable` lo administran |
-| | `dora-metrics` | Frecuencia, lead time, tasa de fallos y recuperación por repo, desde los runs de `prod.yml` y `rollback.yml` |
+| | `dora-metrics` | Frecuencia, lead time, tasa de fallos y recuperación por repo, desde los runs de `workflow-prod.yml` y `workflow-rollback.yml` |
 | **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<tribu>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Tribu/squad (custom properties/topics del repo) y los equipos por rol de la tribu (`<tribu>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-charts/envs` |
 | | `fleet-base-image-patch` | Rama de parche por repo desde la versión en prod con el digest nuevo de la imagen base (sin checkout, commit firmado por la App); agrega al equipo de plataforma como reviewer de `release` y `prod` (`platform-reviewers-team`); reporte de flota por estado |

@@ -1,0 +1,79 @@
+name: Resolve Android NCD Environment
+description: Resolve the Android NCD workflow environment from input or Git ref.
+
+inputs:
+  environment:
+    description: Environment provided by the workflow caller
+    required: false
+    default: ''
+  github-ref:
+    description: Git ref used to infer the environment when environment is empty
+    required: false
+  github-ref-name:
+    description: Git ref name used to infer the environment when environment is empty
+    required: false
+
+outputs:
+  environment:
+    description: Resolved environment
+    value: ${{ steps.resolve.outputs.environment }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Environment Workflow
+      id: resolve
+      shell: bash
+      env:
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_GITHUB_REF: ${{ inputs.github-ref }}
+        INPUT_GITHUB_REF_NAME: ${{ inputs.github-ref-name }}
+        CURRENT_GITHUB_REF: ${{ github.ref }}
+        CURRENT_GITHUB_REF_NAME: ${{ github.ref_name }}
+      run: |
+        if [[ -n "$INPUT_ENVIRONMENT" ]]; then
+          ENVIRONMENT="$INPUT_ENVIRONMENT"
+          RESOLUTION_REASON="environment input provided explicitly"
+        else
+          REF="$INPUT_GITHUB_REF"
+          REF_NAME="$INPUT_GITHUB_REF_NAME"
+
+          if [[ -z "$REF" ]]; then
+            REF="$CURRENT_GITHUB_REF"
+          fi
+
+          if [[ -z "$REF_NAME" ]]; then
+            REF_NAME="$CURRENT_GITHUB_REF_NAME"
+          fi
+
+          REF_VALUE="$REF $REF_NAME"
+
+          if [[ "$REF" == "refs/heads/develop" ]]; then
+            ENVIRONMENT="desarrollo"
+            RESOLUTION_REASON="develop branch maps to desarrollo"
+          elif [[ "$REF" == "refs/heads/release" ]]; then
+            ENVIRONMENT="calidad"
+            RESOLUTION_REASON="release branch maps to calidad"
+          elif [[ "$REF_VALUE" =~ (^|[[:space:]/])(hotfix|bugfix)(/|$) ]]; then
+            ENVIRONMENT="calidad"
+            RESOLUTION_REASON="hotfix or bugfix ref maps to calidad"
+          elif [[ "$REF_VALUE" =~ (^|[[:space:]/])staging($|[[:space:]/]) ]]; then
+            ENVIRONMENT="calidad"
+            RESOLUTION_REASON="staging ref maps to calidad"
+          elif [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            ENVIRONMENT="calidad"
+            RESOLUTION_REASON="release-candidate tag maps to calidad"
+          elif [[ "$REF" == "refs/heads/main" ]]; then
+            ENVIRONMENT="produccion"
+            RESOLUTION_REASON="main branch maps to produccion"
+          elif [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            ENVIRONMENT="produccion"
+            RESOLUTION_REASON="version tag maps to produccion"
+          else
+            ENVIRONMENT="desarrollo"
+            RESOLUTION_REASON="no specific branch or tag rule matched; defaulting to desarrollo"
+          fi
+        fi
+
+        echo "Resolved environment: $ENVIRONMENT"
+        echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"

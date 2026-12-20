@@ -1,0 +1,19 @@
+{
+  "name": "@platform-actions/load-secrets-kv",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Carga secretos de Azure Key Vault declarados en YAML versionado (platform-workflows/secrets-kv), con el mismo formato de secrets que secrets-hv.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@platform-actions/lib": "workspace:*",
+    "yaml": "catalog:"
+  }
+}

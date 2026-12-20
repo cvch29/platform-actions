@@ -123,7 +123,7 @@ async function main(): Promise<void> {
 
   const lines = [
     `Tipo: ${type} (${branching}) · desde <code>${from}</code> (<code>${baseSha.slice(0, 7)}</code>)`,
-    `Rama: <code>${branch}</code> (<code>${oid.slice(0, 7)}</code>) → release.yml genera v${v}-rc.1`,
+    `Rama: <code>${branch}</code> (<code>${oid.slice(0, 7)}</code>) → workflow-release.yml genera v${v}-rc.1`,
     ...(prUrl ? [`CHANGELOG en ${integ}: ${prUrl}`] : []),
     ...(type === 'hotfix'
       ? [

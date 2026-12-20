@@ -219,7 +219,25 @@ cmd_release() {
         ok || fail_http PATCH "$API_URL/repos/$REPO/releases/$rid"
       fi
       jq -r .html_url "$TMPD/body" ;;
-    *) die "release: subcomando no soportado: $sub (view | finals | download | create)" ;;
+    upload)
+      [[ -n "$tag" ]] || die "release upload: falta TAG"
+      ((${#files[@]} > 0)) || die "release upload: indica al menos un archivo"
+      local f
+      for f in "${files[@]}"; do [[ -f "$f" ]] || die "release upload: no existe el archivo $f"; done
+      release_json "$tag" || die "release upload: no existe el Release $tag en $REPO"
+      local up aid; up=$(jq -r '.upload_url | sub("\\{.*$"; "")' "$TMPD/release.json")
+      cp "$TMPD/release.json" "$TMPD/release-up.json"
+      for f in "${files[@]}"; do
+        aid=$(jq -r --arg n "$(basename "$f")" '.assets[] | select(.name == $n) | .id' "$TMPD/release-up.json")
+        if [[ -n "$aid" ]]; then
+          request DELETE "$API_URL/repos/$REPO/releases/assets/$aid"
+          ok || fail_http DELETE "$API_URL/repos/$REPO/releases/assets/$aid"
+        fi
+        request POST "$up?name=$(uri "$(basename "$f")")" "$f" "application/vnd.github+json" "application/octet-stream"
+        ok || fail_http POST "$up ($(basename "$f"))"
+      done
+      echo "github-api: ${#files[@]} asset(s) en $tag" >&2 ;;
+    *) die "release: subcomando no soportado: $sub (view | finals | download | create | upload)" ;;
   esac
 }
 

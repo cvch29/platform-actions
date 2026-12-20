@@ -238,10 +238,21 @@ async function main(): Promise<void> {
       .then((r) => new Set((r.data as { name: string }[]).map((f) => f.name))),
     new Set<string>(),
   );
-  for (const w of ['pr.yml', 'dev.yml', 'release.yml', 'prod.yml', 'rollback.yml'])
+  for (const w of [
+    'workflow-pr.yml',
+    'workflow-dev.yml',
+    'workflow-release.yml',
+    'workflow-prod.yml',
+    'workflow-rollback.yml',
+  ])
     wf.has(w)
       ? ok(`workflow \`${w}\``, 'existe')
-      : (w === 'dev.yml' || (w === 'rollback.yml' && family === 'library') ? warn : bad)(`workflow \`${w}\``, 'falta');
+      : (w === 'workflow-dev.yml' || (w === 'workflow-rollback.yml' && family === 'library') ? warn : bad)(
+          `workflow \`${w}\``,
+          'falta',
+        );
+  for (const w of ['pr.yml', 'dev.yml', 'release.yml', 'prod.yml', 'rollback.yml', 'rollout-advance.yml'])
+    if (wf.has(w)) bad(`workflow \`${w}\``, `nombre anterior: renómbralo a \`workflow-${w}\``);
   for (const w of ['cherry-pick.yml', 'release-cut.yml', 'diagnostico-secrets.yml'])
     if (wf.has(w)) warn(`workflow \`${w}\``, 'ya está centralizado en platform-selfservice: se puede quitar del repo');
 

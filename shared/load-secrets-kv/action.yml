@@ -1,0 +1,32 @@
+name: load-secrets-kv
+description: >-
+  Carga secretos de Azure Key Vault declarados en archivos YAML versionados (platform-workflows/secrets-kv) y los exporta
+  enmascarados al resto del job, con el mismo formato de secrets que secrets-hv (env, key, output text | file, quoted,
+  decoding base64). El Key Vault se declara con keyvault.name o, por ambiente, keyvault.names.<ambiente>. Usa la sesión
+  OIDC de azure-login: la identidad necesita el rol Key Vault Secrets User. Los archivos (output.type file) se escriben
+  relativos a working-directory y nunca fuera del workspace.
+author: DevSecOps
+
+inputs:
+  config-files:
+    description: "Archivos YAML, uno por línea; el último gana (keyvault y secretos con el mismo env)."
+    required: true
+  environment:
+    description: "Ambiente (clave de keyvault.names, ej. desarrollo | calidad | produccion)."
+    required: true
+  working-directory:
+    description: "Directorio base de los archivos con output.type file."
+    required: false
+    default: "."
+  fail-on-missing:
+    description: "Fallar si un secreto declarado no existe en el Key Vault (true | false)."
+    required: false
+    default: "true"
+
+outputs:
+  names:
+    description: "Variables exportadas, separadas por coma."
+
+runs:
+  using: node24
+  main: dist/index.mjs

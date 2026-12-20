@@ -3,7 +3,7 @@ description: >-
   TBD: lleva un fix ya fusionado en main a la rama de estabilización release/X.Y.Z. Sin conflictos (on-clean: push) agrega
   el commit firmado directo a release/X.Y.Z y ese push genera el rc.N+1; requiere que la App esté en el bypass del ruleset
   de release/* y, si el push es rechazado, abre el PR. Con on-clean: pr o con conflictos abre el PR
-  hotfix/<X.Y.Z>-pr-<N> -> release/X.Y.Z (pasa por pr.yml y su merge genera el rc.N+1).
+  hotfix/<X.Y.Z>-pr-<N> -> release/X.Y.Z (pasa por workflow-pr.yml y su merge genera el rc.N+1).
   El commit se crea por la API GraphQL (createCommitOnBranch) con el token de la App: GitHub lo firma, como
   exigen el ruleset de release/* y commit-lint. El CHANGELOG no se copia del commit de main ([Unreleased]):
   sus líneas nuevas se agregan bajo "## [X.Y.Z]" / "### Fixed" de la rama de release.

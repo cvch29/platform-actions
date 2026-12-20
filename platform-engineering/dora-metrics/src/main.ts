@@ -8,7 +8,13 @@ import { dora, hours, versionOf, type Dora, type Run } from './dora.js';
 
 async function runsOf(gh: GitHub, owner: string, repo: string, kind: Run['kind'], since: string): Promise<Run[]> {
   const data = await orNull(
-    gh.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: `${kind}.yml`, created: `>=${since}`, per_page: 100 }),
+    gh.rest.actions.listWorkflowRuns({
+      owner,
+      repo,
+      workflow_id: `workflow-${kind}.yml`,
+      created: `>=${since}`,
+      per_page: 100,
+    }),
   );
   return (data?.workflow_runs ?? [])
     .filter((r) => r.status === 'completed')

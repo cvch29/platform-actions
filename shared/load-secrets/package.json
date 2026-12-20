@@ -1,0 +1,25 @@
+{
+  "name": "load-secrets-hv-v2",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "packageManager": "pnpm@11.5.2",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=9"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js --minify",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "3.0.1",
+    "console-table-printer": "2.16.1",
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "22.0.0",
+    "esbuild": "0.28.0",
+    "typescript": "5.4.5"
+  }
+}

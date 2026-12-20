@@ -22,9 +22,14 @@ inputs:
   version-code:
     description: "versionCode entero creciente (1-2100000000)."
     required: true
+  keystore-file:
+    description: "Ruta al keystore ya escrito (por ejemplo por load-secrets desde Vault / Key Vault), relativa al workspace o absoluta. Tiene prioridad sobre keystore-base64."
+    required: false
+    default: ""
   keystore-base64:
-    description: "Keystore de upload en base64 (secret)."
-    required: true
+    description: "Keystore de upload en base64 (secret). Se usa si no hay keystore-file."
+    required: false
+    default: ""
   keystore-password:
     description: "Password del keystore (secret)."
     required: true
@@ -68,6 +73,7 @@ runs:
         MODULE: ${{ inputs.module }}
         VNAME: ${{ inputs.version-name }}
         VCODE: ${{ inputs.version-code }}
+        KS_FILE: ${{ inputs.keystore-file }}
         KS_B64: ${{ inputs.keystore-base64 }}
         KS_PASS: ${{ inputs.keystore-password }}
         KEY_ALIAS: ${{ inputs.key-alias }}
@@ -80,23 +86,29 @@ runs:
         [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version-name inválido"; exit 1; }
         [[ "$VCODE" =~ ^[0-9]+$ ]] && (( VCODE >= 1 && VCODE <= 2100000000 )) || { echo "::error::version-code fuera de rango"; exit 1; }
         missing=()
-        [[ -n "$KS_B64" ]] || missing+=(ANDROID_KEYSTORE_BASE64)
+        [[ -n "$KS_FILE" || -n "$KS_B64" ]] || missing+=("ANDROID_STORE_FILE (Vault / Key Vault) o ANDROID_KEYSTORE_BASE64")
         [[ -n "$KS_PASS" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
         [[ -n "$KEY_ALIAS" ]] || missing+=(ANDROID_KEY_ALIAS)
         [[ -n "$KEY_PASS" ]] || missing+=(ANDROID_KEY_PASSWORD)
         (( ${#missing[@]} == 0 )) || { echo "::error::Secretos de firma vacíos o no disponibles para este repo: ${missing[*]}"; exit 1; }
-        KS="$RUNNER_TEMP/upload.jks"
         umask 077
-        printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS" 2>/dev/null \
-          || { rm -f "$KS"; echo "::error::ANDROID_KEYSTORE_BASE64 no es base64 válido (genéralo con: base64 -i upload.jks | tr -d '\\n')"; exit 1; }
+        if [[ -n "$KS_FILE" ]]; then
+          KS="$KS_FILE"; [[ "$KS" == /* ]] || KS="$GITHUB_WORKSPACE/$KS"
+          [[ -f "$KS" ]] || { echo "::error::No existe el keystore $KS_FILE"; exit 1; }
+          KS_TMP=false
+        else
+          KS="$RUNNER_TEMP/upload.jks"; KS_TMP=true
+          printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS" 2>/dev/null \
+            || { rm -f "$KS"; echo "::error::ANDROID_KEYSTORE_BASE64 no es base64 válido (genéralo con: base64 -i upload.jks | tr -d '\\n')"; exit 1; }
+        fi
         if ! keytool -list -keystore "$KS" -storepass:env KS_PASS >/dev/null 2>&1; then
-          rm -f "$KS"
-          echo "::error::ANDROID_KEYSTORE_BASE64 no decodifica a un keystore legible con ANDROID_KEYSTORE_PASSWORD (¿base64 doble, archivo equivocado o password incorrecta?)"
+          [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
+          echo "::error::El keystore no es legible con la password (¿base64 doble, archivo equivocado o password incorrecta?)"
           exit 1
         fi
         if ! keytool -list -keystore "$KS" -storepass:env KS_PASS -alias "$KEY_ALIAS" >/dev/null 2>&1; then
           ALIASES=$(keytool -list -v -keystore "$KS" -storepass:env KS_PASS 2>/dev/null | sed -n 's/^Alias name: //p' | paste -sd, -)
-          rm -f "$KS"
+          [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
           echo "::error::El keystore no tiene el alias de ANDROID_KEY_ALIAS (alias disponibles: ${ALIASES:-ninguno})"
           exit 1
         fi
@@ -106,7 +118,7 @@ runs:
           -Pandroid.injected.signing.store.password="$KS_PASS" \
           -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
           -Pandroid.injected.signing.key.password="$KEY_PASS"
-        rm -f "$KS"
+        [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
         AAB=$(find "$MODULE/build/outputs/bundle/release" -name '*.aab' | head -1)
         APK=$(find "$MODULE/build/outputs/apk/release" -name '*.apk' | head -1)
         [[ -f "$AAB" && -f "$APK" ]] || { echo "::error::No se generaron AAB/APK"; exit 1; }

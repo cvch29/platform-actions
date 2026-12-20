@@ -13,7 +13,7 @@ async function main(): Promise<void> {
   const wf = str('workflow', {
     required: true,
     pattern: /^[A-Za-z0-9_.-]{1,100}\.ya?ml$/,
-    message: 'workflow debe ser el nombre del archivo (ej. release.yml)',
+    message: 'workflow debe ser el nombre del archivo (ej. workflow-release.yml)',
   });
   let ref = str('ref', { pattern: /^(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/, message: 'ref inválido' });
   const actor = str('actor', { pattern: /^[A-Za-z0-9-]+(\[bot\])?$/ });

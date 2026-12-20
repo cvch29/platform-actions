@@ -1,0 +1,16 @@
+name: Load Platform Environment
+
+description: Load platform environment variables from YAML configuration
+
+inputs:
+  config-files:
+    description: YAML configuration files ordered by priority
+    required: true
+
+  environment:
+    description: Environment name
+    required: true
+
+runs:
+  using: node24
+  main: dist/index.js
