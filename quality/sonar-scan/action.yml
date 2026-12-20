@@ -282,18 +282,24 @@ runs:
         PLUGIN: ${{ inputs.gradle-plugin-version }}
       run: |
         set -euo pipefail
-        if grep -lsE 'org\.sonarqube|sonarqube-gradle-plugin' build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradle/libs.versions.toml >/dev/null 2>&1; then
+        FILES=()
+        for f in build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradle/libs.versions.toml; do [[ ! -f "$f" ]] || FILES+=("$f"); done
+        if (( ${#FILES[@]} > 0 )) && grep -qE 'org\.sonarqube|sonarqube-gradle-plugin' "${FILES[@]}"; then
           echo "El build ya aplica org.sonarqube: se usa la versión del repositorio"
           echo "init-args=" >> "$GITHUB_OUTPUT"; exit 0
         fi
         INIT="$RUNNER_TEMP/sonar-init.gradle"
         cat > "$INIT" <<EOF
-        initscript {
-            repositories { gradlePluginPortal() }
-            dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$PLUGIN" }
-        }
         rootProject {
-            apply plugin: org.sonarqube.gradle.SonarQubePlugin
+            buildscript {
+                repositories { gradlePluginPortal() }
+                dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$PLUGIN" }
+            }
+            afterEvaluate {
+                if (!plugins.hasPlugin("org.sonarqube")) {
+                    apply plugin: "org.sonarqube"
+                }
+            }
         }
         EOF
         echo "Plugin org.sonarqube $PLUGIN inyectado por init script"
