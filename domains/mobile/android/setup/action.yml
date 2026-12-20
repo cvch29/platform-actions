@@ -20,6 +20,9 @@ outputs:
   gradle:
     description: "Comando Gradle a usar (./gradlew si existe el wrapper, gradle en otro caso)."
     value: ${{ steps.gradle-cmd.outputs.cmd }}
+  gradle-version:
+    description: "Versión de Gradle instalada por la plataforma (vacío si el repo trae wrapper). Para gradle/actions/dependency-submission."
+    value: ${{ steps.gradle-cmd.outputs.version }}
 
 runs:
   using: composite
@@ -50,9 +53,11 @@ runs:
       id: gradle-cmd
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        GV: ${{ inputs.gradle-version }}
       run: |
-        if [[ -x ./gradlew ]]; then echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"; echo "wrapper=true" >> "$GITHUB_OUTPUT"
-        else echo "::warning::Sin Gradle wrapper: se usa la versión fijada por la plataforma. Recomendado: commitear el wrapper."; echo "cmd=gradle" >> "$GITHUB_OUTPUT"; echo "wrapper=false" >> "$GITHUB_OUTPUT"; fi
+        if [[ -x ./gradlew ]]; then { echo "cmd=./gradlew"; echo "wrapper=true"; echo "version="; } >> "$GITHUB_OUTPUT"
+        else echo "::warning::Sin Gradle wrapper: se usa la versión fijada por la plataforma. Recomendado: commitear el wrapper."; { echo "cmd=gradle"; echo "wrapper=false"; echo "version=$GV"; } >> "$GITHUB_OUTPUT"; fi
 
     - name: Gradle
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
