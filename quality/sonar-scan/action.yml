@@ -195,10 +195,12 @@ runs:
       run: |
         set -euo pipefail
         [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
-        if [[ "$HOST" =~ ^http://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$ && "$ALLOW_HTTP" == "true" ]]; then
+        if [[ "$HOST" == http://* ]]; then
+          [[ "$ALLOW_HTTP" == "true" ]] || { echo "::error::sonar-host-url es http y allow-http llegó en false: crea la variable SONAR_ALLOW_HTTP=true (org o repo, visible para este repositorio) o usa https"; exit 1; }
+          [[ "$HOST" =~ ^http://[A-Za-z0-9._-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::sonar-host-url http con formato no soportado: '$HOST' (solo host, puerto y ruta; sin espacios ni credenciales)"; exit 1; }
           echo "::warning::SonarQube por http ($HOST): el token viaja sin cifrar. Excepción temporal (SONAR_ALLOW_HTTP); pasar a https"
         else
-          [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https (http solo con SONAR_ALLOW_HTTP=true, temporal)"; exit 1; }
+          [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https: '$HOST'"; exit 1; }
         fi
         [[ "$KEY" =~ ^[A-Za-z0-9_.:-]{3,100}$ ]] || { echo "::error::project-key inválido"; exit 1; }
         [[ "$NAME" =~ ^[A-Za-z0-9_.:()-]{1,100}$ ]] || { echo "::error::project-name inválido (sin espacios: letras, números, . _ : ( ) -)"; exit 1; }
