@@ -49,6 +49,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | Dominio | Action | Qué hace |
 |---|---|---|
 | **shared** | `github-api` | Deja `lib/github-api.sh` disponible para los scripts inline de un workflow (exporta `GITHUB_API_SH`). **No se usa GitHub CLI (`gh`)**: REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F` y `release` (view, finals, download, create). Las actions no lo usan: la lógica de API va en actions JavaScript |
+| | `pr-gate` | Gate final del pipeline de PR (`PR / PR gate`): aprueba o bloquea según el resultado de cada etapa y deja un resumen con contexto del PR, estado, duración y enlace por etapa, pasos que fallaron o avisaron, motivo de las etapas omitidas y qué revisar. Lee los jobs del run con `actions: read` (sin él, solo el resultado por etapa) |
 | | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la tribu dueña (`<tribu>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
@@ -178,7 +179,7 @@ platform-actions/
 
 ```
 quality/               commit-lint
-shared/                actor-validate · release-tag · release-publish · release-cut · gitflow-backmerge · tbd-cherry-pick
+shared/                actor-validate · pr-gate · release-tag · release-publish · release-cut · gitflow-backmerge · tbd-cherry-pick
 platform-engineering/  release-readiness · gitops-history · js-actions-publish
 self-service/          authorize · ownership-resolve · service-resolve · github-repo-create · github-repo-protect
                        github-repo-environments · github-repo-diagnose · github-org-custom-properties

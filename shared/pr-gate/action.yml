@@ -1,0 +1,26 @@
+name: pr-gate
+description: >-
+  Gate final del pipeline de PR: decide si el PR puede fusionarse a partir del resultado de cada etapa y deja un
+  resumen detallado (contexto del PR, estado, duración y enlace de cada etapa, pasos que fallaron o avisaron, por qué
+  se omitió una etapa y qué revisar). Con actions read lee el detalle de los jobs del run; sin él, solo el resultado
+  por etapa.
+author: DevSecOps
+
+inputs:
+  needs:
+    description: "Resultado de las etapas: toJSON(needs) del job gate."
+    required: true
+  stages:
+    description: "Etapas en orden, una por línea: clave=Nombre del job en el orquestador (ej. pr-lint=PR lint)."
+    required: true
+  app-changed:
+    description: "Output app de shared-validation (true | false): explica por qué se omitieron quality y security."
+    required: false
+    default: ""
+  github-token:
+    description: "Token con actions read para leer los jobs del run."
+    required: true
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+
+import { duration, parseStages, passed, render, rows, type Context, type Job } from '../src/render.js';
+
+const STAGES = parseStages('validation=Validate\npr-lint=PR lint\nquality=Quality\nsecurity=Security\n');
+
+const job = (name: string, conclusion: string, start: string, end: string, steps: [string, string][] = []): Job => ({
+  name,
+  status: 'completed',
+  conclusion,
+  started_at: `2026-12-20T10:${start}Z`,
+  completed_at: `2026-12-20T10:${end}Z`,
+  html_url: `https://x/${encodeURIComponent(name)}`,
+  steps: steps.map(([n, c]) => ({ name: n, conclusion: c })),
+});
+
+const JOBS: Job[] = [
+  job('PR / Validate / Validate · pr', 'success', '00:00', '00:15'),
+  job('PR / PR lint / PR lint', 'failure', '00:20', '00:50', [
+    ['PR checks', 'success'],
+    ['Check commits', 'failure'],
+  ]),
+  job('PR / Quality / Quality', 'success', '00:20', '07:41', [['Sonar', 'failure']]),
+  job('PR / Quality / IaC', 'success', '00:20', '08:02'),
+  { ...job('PR / PR gate', 'success', '09:00', '09:00'), status: 'in_progress', conclusion: null },
+];
+
+const CTX: Context = {
+  event: 'pull_request',
+  ref: '12/merge',
+  sha: 'abcdef1234567',
+  pr: 12,
+  title: 'feat(cards): agrega <b>tarjetas</b> | x',
+  head: 'feature/cards',
+  base: 'main',
+  author: 'dev1',
+  runNumber: 45,
+  attempt: 1,
+  runUrl: 'https://github.com/o/r/actions/runs/1/attempts/1',
+};
+
+describe('pr-gate', () => {
+  it('detalla etapas fallidas, avisos, omitidas y duración', () => {
+    const needs = {
+      validation: { result: 'success' },
+      'pr-lint': { result: 'failure' },
+      quality: { result: 'success' },
+      security: { result: 'skipped' },
+    };
+    const rs = rows(STAGES, needs, JOBS, 'false', 'pull_request');
+    expect(passed(needs)).toBe(false);
+    const md = render(rs, false, CTX, true);
+    expect(md).toContain('## PR gate · ❌ Bloqueado');
+    expect(md).toContain('| [PR lint](https://x/');
+    expect(md).toContain('❌ failure | 30s | Falló: PR lint → Check commits |');
+    expect(md).toContain('✅ success | 7m 42s | ⚠️ Con avisos: Sonar |');
+    expect(md).toContain('| Security | ⏭️ skipped | — | Sin cambios en la app: no aplica |');
+    expect(md).toContain('### Qué revisar');
+    expect(md).not.toContain('<b>');
+  });
+
+  it('aprueba una ejecución nocturna sin detalle de jobs', () => {
+    const needs = {
+      validation: { result: 'success' },
+      'pr-lint': { result: 'skipped' },
+      quality: { result: 'success' },
+      security: { result: 'success' },
+    };
+    const md = render(
+      rows(STAGES, needs, [], 'true', 'schedule'),
+      passed(needs),
+      { ...CTX, event: 'schedule', pr: undefined, ref: 'main' },
+      false,
+    );
+    expect(md).toContain('## PR gate · ✅ Aprobado');
+    expect(md).toContain('**Ejecución nocturna** · rama `main`');
+    expect(md).toContain('| PR lint | ⏭️ skipped | — | Solo en eventos de PR |');
+    expect(md).toContain('Sin detalle de jobs');
+  });
+
+  it('bloquea si falla la validación y explica las etapas omitidas', () => {
+    const needs = { validation: { result: 'failure' }, quality: { result: 'skipped' } };
+    const rs = rows(
+      STAGES.filter((s) => s.key !== 'pr-lint' && s.key !== 'security'),
+      needs,
+      [],
+      'true',
+      'pull_request',
+    );
+    expect(passed(needs)).toBe(false);
+    expect(rs[1]?.reason).toBe('No corrió: falló la validación');
+  });
+
+  it('formatea duraciones y valida stages', () => {
+    expect(duration(5)).toBe('5s');
+    expect(duration(125)).toBe('2m 5s');
+    expect(duration(3720)).toBe('1h 2m');
+    expect(() => parseStages('Quality')).toThrow('línea inválida');
+  });
+});

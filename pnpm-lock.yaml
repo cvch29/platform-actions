@@ -575,6 +575,18 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/pr-gate:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@actions/github':
+        specifier: 'catalog:'
+        version: 9.1.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   shared/release-cut:
     dependencies:
       '@actions/core':
