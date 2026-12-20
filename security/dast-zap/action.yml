@@ -1,0 +1,71 @@
+name: dast-zap
+description: >-
+  DAST con OWASP ZAP sobre el ambiente QA en la etapa del rc: baseline o API scan con el OpenAPI del servicio. Falla con
+  hallazgos bloqueantes según el archivo de reglas del repo.
+author: DevSecOps
+
+inputs:
+  target-url:
+    description: "URL https del servicio en QA (host interno aprobado)."
+    required: true
+  scan-type:
+    description: "Tipo de escaneo. Valores permitidos: baseline | api."
+    required: false
+    default: "api"
+  openapi-path:
+    description: "Ruta relativa del OpenAPI expuesto por el servicio (para scan-type api)."
+    required: false
+    default: "/v3/api-docs"
+  rules-file:
+    description: "Archivo de reglas ZAP (tsv) en el repo del servicio para ajustar falsos positivos."
+    required: false
+    default: ".zap/rules.tsv"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        URL: ${{ inputs.target-url }}
+        TYPE: ${{ inputs.scan-type }}
+        OAS: ${{ inputs.openapi-path }}
+      run: |
+        set -euo pipefail
+        [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path"; exit 1; }
+        [[ "$TYPE" =~ ^(baseline|api)$ ]] || { echo "::error::scan-type debe ser baseline | api"; exit 1; }
+        [[ "$OAS" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::openapi-path inválido"; exit 1; }
+
+    - name: ZAP baseline
+      if: inputs.scan-type == 'baseline'
+      uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+      with:
+        target: ${{ inputs.target-url }}
+        rules_file_name: ${{ inputs.rules-file }}
+        fail_action: true
+        allow_issue_writing: false
+        artifact_name: zap-baseline
+
+    - name: ZAP API scan
+      if: inputs.scan-type == 'api'
+      shell: bash
+      env:
+        URL: ${{ inputs.target-url }}
+        OAS: ${{ inputs.openapi-path }}
+        RULES: ${{ inputs.rules-file }}
+      run: |
+        set -euo pipefail
+        mkdir -p zap-out && chmod 777 zap-out
+        [[ -f "$RULES" ]] && cp "$RULES" zap-out/rules.tsv || touch zap-out/rules.tsv
+        docker run --rm -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+          zap-api-scan.py -t "${URL}${OAS}" -f openapi -c rules.tsv -r report.html -J report.json -I || RC=$?
+        [[ "${RC:-0}" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
+
+    - name: Report
+      if: always() && inputs.scan-type == 'api'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: zap-api-${{ github.run_id }}-${{ github.run_attempt }}
+        path: zap-out/
+        retention-days: 30
+        if-no-files-found: warn

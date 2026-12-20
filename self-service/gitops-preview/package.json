@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/gitops-preview",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ambientes efímeros por PR en el repo GitOps.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

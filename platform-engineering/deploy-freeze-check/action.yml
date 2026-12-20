@@ -1,0 +1,19 @@
+name: deploy-freeze-check
+description: >-
+  Corta el pipeline de producción si hay una ventana de congelamiento vigente (variable de organización DEPLOY_FREEZE)
+  sin excepción para el repositorio. Un JSON inválido también bloquea. No afecta a los rollbacks.
+author: DevSecOps
+
+inputs:
+  freeze-json:
+    description: "Valor de la variable DEPLOY_FREEZE (vacío = sin congelamiento)."
+    required: false
+    default: ""
+
+outputs:
+  frozen:
+    description: "true si producción está congelada para el repositorio."
+
+runs:
+  using: node24
+  main: dist/index.mjs

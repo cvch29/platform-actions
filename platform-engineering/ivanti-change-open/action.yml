@@ -1,0 +1,51 @@
+name: ivanti-change-open
+description: >-
+  Abre el cambio de despliegue en Ivanti Neurons for ITSM (OData + REST API key) con las evidencias del pipeline; campos configurables por tenant con fields-json.
+author: DevSecOps
+
+inputs:
+  base-url:
+    description: "URL del tenant de Ivanti (https://<tenant>.ivanticloud.com), variable IVANTI_BASE_URL."
+    required: true
+  api-key:
+    description: "REST API key del tenant (secret IVANTI_API_KEY), con permiso para crear y editar cambios."
+    required: true
+  business-object:
+    description: "Objeto de negocio de cambios en la API OData."
+    required: false
+    default: "changes"
+  service-name:
+    description: "Servicio que se despliega."
+    required: false
+    default: ""
+  version:
+    description: "Versión que se despliega (vX.Y.Z)."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente destino."
+    required: false
+    default: "prod"
+  description:
+    description: "Detalle adicional del cambio (p. ej. notas del Release y tickets de Jira)."
+    required: false
+    default: ""
+  fields-json:
+    description: >-
+      Objeto JSON con los campos del cambio; los valores admiten {{service}}, {{version}}, {{environment}},
+      {{description}}, {{repository}}, {{sha}}, {{actor}}, {{run_url}}. Vacío = Subject, Description, TypeOfChange
+      Standard y Status Requested (variable IVANTI_CHANGE_FIELDS para el tenant).
+    required: false
+    default: ""
+
+outputs:
+  change-id:
+    description: "RecId del cambio."
+  change-number:
+    description: "Número visible del cambio."
+  status:
+    description: "Estado del cambio."
+
+runs:
+  using: node24
+  main: dist/index.mjs

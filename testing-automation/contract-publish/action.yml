@@ -1,0 +1,55 @@
+name: contract-publish
+description: >-
+  Publica en el Pact Broker los pactos que generaron las pruebas del PR, con la imagen oficial pact-cli. La versión en
+  el Broker es el commit que probó el PR. Sin pactos (servicio solo proveedor) no hace nada.
+author: DevSecOps
+
+inputs:
+  broker-url:
+    description: "URL https del Pact Broker."
+    required: true
+  broker-token:
+    description: "Token del Pact Broker (secret)."
+    required: true
+  pacticipant:
+    description: "Nombre del servicio en el Broker."
+    required: true
+  commit:
+    description: "SHA probado (40 caracteres)."
+    required: true
+  branch:
+    description: "Rama de los pactos."
+    required: true
+  pacts-path:
+    description: "Carpeta de pactos. Vacío = target/pacts, pacts o build/pacts (la primera que exista)."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Publish pacts
+      shell: bash
+      env:
+        PACT_BROKER_BASE_URL: ${{ inputs.broker-url }}
+        PACT_BROKER_TOKEN: ${{ inputs.broker-token }}
+        APP: ${{ inputs.pacticipant }}
+        COMMIT: ${{ inputs.commit }}
+        BRANCH: ${{ inputs.branch }}
+        PACTS: ${{ inputs.pacts-path }}
+        IMAGE: pactfoundation/pact-cli@sha256:77b98079e5be279353f61e116a0b9b3af19e55b215532b30d430ff5df66e5ac9
+      run: |
+        set -euo pipefail
+        [[ "$PACT_BROKER_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::broker-url debe ser https"; exit 1; }
+        [[ -n "$PACT_BROKER_TOKEN" ]] || { echo "::error::Falta broker-token"; exit 1; }
+        [[ "$APP" =~ ^[a-z][a-z0-9-]{1,60}$ ]] || { echo "::error::pacticipant inválido"; exit 1; }
+        [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit debe ser un SHA de 40 caracteres"; exit 1; }
+        [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::branch inválida"; exit 1; }
+        if [[ -z "$PACTS" ]]; then
+          for d in target/pacts pacts build/pacts; do [[ -d "$d" ]] && { PACTS="$d"; break; }; done
+        fi
+        if [[ -z "$PACTS" ]] || ! compgen -G "$PACTS/*.json" > /dev/null; then
+          echo "::notice::No hay pactos que publicar (el servicio puede ser solo proveedor)"; exit 0
+        fi
+        docker run --rm -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN -v "$(realpath "$PACTS"):/pacts:ro" "$IMAGE" \
+          publish /pacts --consumer-app-version="$COMMIT" --branch="$BRANCH"

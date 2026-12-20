@@ -39,7 +39,7 @@ export const spm: Ecosystem = {
     return undefined;
   },
   configure(ctx) {
-    const url = ctx.url('spm', ctx.repo('spm-repository'));
+    const url = ctx.url('spm', ctx.repository);
     const json = registriesJson(url);
     ctx.write(join(ctx.home, '.swiftpm', 'configuration', 'registries.json'), json);
     if (process.platform === 'darwin')

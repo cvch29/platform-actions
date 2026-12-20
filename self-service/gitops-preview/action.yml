@@ -1,0 +1,51 @@
+name: gitops-preview
+description: >-
+  Ambientes efímeros por PR en el repo GitOps (envs/preview): create (desde la imagen dev o rc del PR), destroy (los del PR) o cleanup (PR cerrados o vencidos por ttl-days).
+author: DevSecOps
+
+inputs:
+  operation:
+    description: "create | destroy | cleanup."
+    required: true
+  token:
+    description: "Token de GitHub App con contents y pull-requests write en el repo GitOps."
+    required: true
+  read-token:
+    description: "Token con pull-requests: read en los servicios. Vacío = token."
+    required: false
+    default: ""
+  gitops-repository:
+    description: "Repositorio GitOps owner/nombre."
+    required: true
+  gitops-ref:
+    description: "Rama principal del repo GitOps."
+    required: false
+    default: "main"
+  service-name:
+    description: "Servicio (= repositorio). create y destroy."
+    required: false
+    default: ""
+  pull-request:
+    description: "create / destroy: número del PR del servicio."
+    required: false
+    default: "1"
+  image-tag:
+    description: "create: imagen ya publicada (vX.Y.Z-dev.N o -rc.N)."
+    required: false
+    default: ""
+  ttl-days:
+    description: "cleanup: días de vida como máximo (1-60)."
+    required: false
+    default: "7"
+  requester:
+    description: "Solicitante (auditoría)."
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: "URL del ambiente efímero (create)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

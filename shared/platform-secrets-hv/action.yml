@@ -1,0 +1,120 @@
+name: platform-secrets-hv
+description: >-
+  Carga los secretos de plataforma de una app desde HashiCorp Vault. Las rutas están en platform-workflows
+  (secrets-hv/<type>.yml y secrets-hv/apps/<app-config>.yml, que lo sobrescribe), y los valores se exportan
+  enmascarados al resto del job.
+author: DevSecOps
+
+inputs:
+  app-config:
+    description: "Nombre de la app en platform-workflows (apps/<app-config>.yml). Vacío = no hace nada."
+    required: false
+    default: ""
+  type:
+    description: "Archivo base del tipo de app (ej. mobile-android | mobile-ios | backend-ms | backend-fun)."
+    required: true
+  environment:
+    description: "Ambiente de la configuración: desarrollo | calidad | produccion."
+    required: true
+  platform-client-id:
+    description: "Client ID de la GitHub App de plataforma (lee platform-workflows)."
+    required: true
+  private-key:
+    description: "Llave privada de la GitHub App de plataforma."
+    required: true
+  config-ref:
+    description: "Rama o tag de platform-workflows con la configuración."
+    required: false
+    default: "main"
+  vault-url:
+    description: "URL de HashiCorp Vault."
+    required: true
+  vault-prefix:
+    description: "Prefijo de las rutas en Vault."
+    required: false
+    default: ""
+  vault-role-id:
+    description: "AppRole role_id."
+    required: true
+  vault-secret-id:
+    description: "AppRole secret_id."
+    required: true
+
+outputs:
+  loaded:
+    description: "true si se cargó configuración."
+    value: ${{ steps.files.outputs.loaded }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      if: inputs.app-config != ''
+      shell: bash
+      env:
+        APP: ${{ inputs.app-config }}
+        TYPE: ${{ inputs.type }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        REF: ${{ inputs.config-ref }}
+      run: |
+        set -euo pipefail
+        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "::error::app-config inválido (kebab-case)"; exit 1; }
+        [[ "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::type inválido"; exit 1; }
+        [[ "$ENVIRONMENT" =~ ^(desarrollo|calidad|produccion)$ ]] || { echo "::error::environment debe ser desarrollo | calidad | produccion"; exit 1; }
+        [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::config-ref inválido"; exit 1; }
+
+    - name: Token · platform config
+      id: token
+      if: inputs.app-config != ''
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ inputs.platform-client-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ github.repository_owner }}
+        repositories: platform-workflows
+        permission-contents: read
+
+    - name: Checkout platform config
+      if: inputs.app-config != ''
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ github.repository_owner }}/platform-workflows
+        ref: ${{ inputs.config-ref }}
+        token: ${{ steps.token.outputs.token }}
+        path: .platform-config-secrets-hv
+        persist-credentials: false
+        sparse-checkout: secrets-hv
+
+    - name: Resolve config files
+      id: files
+      shell: bash
+      env:
+        APP: ${{ inputs.app-config }}
+        TYPE: ${{ inputs.type }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        DIR: .platform-config-secrets-hv/secrets-hv
+      run: |
+        set -euo pipefail
+        if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        FILES=""
+        for f in "$DIR/$TYPE.yml" "$DIR/apps/$APP.yml"; do [[ ! -f "$f" ]] || FILES+="$f"$'\n'; done
+        FILES="${FILES%$'\n'}"
+        [[ -n "$FILES" ]] || { echo "::error::No hay secrets-hv/$TYPE.yml ni secrets-hv/apps/$APP.yml"; exit 1; }
+        D="EOF_$(openssl rand -hex 8)"
+        { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
+        { echo "### secrets-hv · $APP · $ENVIRONMENT"; echo "${FILES//$'\n'/, }"; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Load secrets · HashiCorp Vault
+      if: steps.files.outputs.loaded == 'true'
+      uses: cvch29/platform-actions/shared/load-secrets@main
+      with:
+        config-files: ${{ steps.files.outputs.files }}
+        vault-url: ${{ inputs.vault-url }}
+        vault-prefix: ${{ inputs.vault-prefix }}
+        role-id: ${{ inputs.vault-role-id }}
+        secret-id: ${{ inputs.vault-secret-id }}
+
+    - name: Clean platform config
+      if: always() && inputs.app-config != ''
+      shell: bash
+      run: rm -rf .platform-config-secrets-hv

@@ -1,0 +1,65 @@
+name: ios-crashlytics-symbols
+description: >-
+  Sube los dSYM de un build iOS a Firebase Crashlytics con upload-symbols del SDK de Crashlytics (CocoaPods o SPM) y
+  GoogleService-Info.plist. Solo macOS.
+author: DevSecOps
+
+inputs:
+  app-id:
+    description: "Firebase App ID iOS (ej. 1:1234567890:ios:abc123)."
+    required: true
+  dsyms-path:
+    description: "Carpeta con los .dSYM."
+    required: true
+  google-service-plist:
+    description: "Ruta a GoogleService-Info.plist de la app."
+    required: true
+  upload-symbols-path:
+    description: "Ruta al binario upload-symbols. Vacío = se busca bajo search-path (Pods/FirebaseCrashlytics o checkout SPM)."
+    required: false
+    default: ""
+  search-path:
+    description: "Carpeta donde buscar upload-symbols si no se indica."
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      id: v
+      shell: bash
+      env:
+        APP: ${{ inputs.app-id }}
+        SYMBOLS: ${{ inputs.dsyms-path }}
+        PLIST: ${{ inputs.google-service-plist }}
+        UPLOADER: ${{ inputs.upload-symbols-path }}
+        SEARCH: ${{ inputs.search-path }}
+      run: |
+        set -euo pipefail
+        [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::upload-symbols solo corre en macOS"; exit 1; }
+        [[ "$APP" =~ ^1:[0-9]+:ios:[a-f0-9]+$ ]] || { echo "::error::app-id inválido para ios"; exit 1; }
+        compgen -G "$SYMBOLS/*.dSYM" >/dev/null || { echo "::error::No hay .dSYM en $SYMBOLS"; exit 1; }
+        [[ -f "$PLIST" ]] || { echo "::error::No existe google-service-plist ($PLIST)"; exit 1; }
+        if [[ -z "$UPLOADER" ]]; then
+          [[ -d "$SEARCH" ]] || { echo "::error::search-path no existe"; exit 1; }
+          UPLOADER=$(find "$SEARCH" -type f -name upload-symbols \( -path '*FirebaseCrashlytics/upload-symbols' -o -path '*Crashlytics/upload-symbols' \) 2>/dev/null | head -1)
+        fi
+        [[ -n "$UPLOADER" && -f "$UPLOADER" ]] || { echo "::error::No se encontró upload-symbols (Pods/FirebaseCrashlytics o firebase-ios-sdk/Crashlytics de SPM)"; exit 1; }
+        chmod +x "$UPLOADER"
+        echo "uploader=$UPLOADER" >> "$GITHUB_OUTPUT"
+
+    - name: Upload dSYM
+      shell: bash
+      env:
+        SYMBOLS: ${{ inputs.dsyms-path }}
+        PLIST: ${{ inputs.google-service-plist }}
+        UPLOADER: ${{ steps.v.outputs.uploader }}
+      run: |
+        set -euo pipefail
+        N=0
+        for d in "$SYMBOLS"/*.dSYM; do
+          "$UPLOADER" -gsp "$PLIST" -p ios "$d"
+          N=$((N + 1))
+        done
+        { echo "### Firebase Crashlytics · ios"; echo "- $N dSYM subidos con $(basename "$(dirname "$UPLOADER")")/upload-symbols"; } >> "$GITHUB_STEP_SUMMARY"

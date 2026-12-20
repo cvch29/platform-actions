@@ -1,0 +1,198 @@
+name: mobile-experiment
+description: >-
+  Ejecuta un experimento de chaos móvil (platform-chaos-engineering/mobile-experiments) en dispositivos reales de Kobiton.
+  El Policy Engine del repo de chaos valida el experimento y lo une al perfil de la app; el runner Appium de
+  platform-testing-automation/mobile (suite chaos) inyecta el fallo: blackbox desde el dispositivo, whitebox mediante una
+  política firmada (HMAC) que activa el Chaos SDK de un build de testing. Falla si el verdict no es Pass.
+author: DevSecOps
+
+inputs:
+  experiment:
+    description: "Ruta del experimento (ej. mobile-experiments/products-cart/ce-001-app-background.yaml)."
+    required: true
+  kobiton-app:
+    description: "Versión ya subida a Kobiton (kobiton-store:v<versionId>), output kobiton-app de mobile/distribute."
+    required: true
+  kobiton-app-chaos:
+    description: "Versión en Kobiton del build de testing con el Chaos SDK (kobiton-store:v<versionId>). Vacío = los experimentos whitebox quedan Skipped."
+    required: false
+    default: ""
+  sdk-key:
+    description: "Llave HMAC del controlador (hex, ≥ 32 bytes, secret), la misma compilada en el build de testing. Obligatoria para whitebox."
+    required: false
+    default: ""
+  platform:
+    description: "Plataforma. Valores permitidos: android | ios."
+    required: true
+  devices:
+    description: "Grupo de dispositivos definido en wdio.shared.conf.ts."
+    required: false
+    default: "default"
+  kobiton-username:
+    description: "Usuario de Kobiton (secret)."
+    required: true
+  kobiton-api-key:
+    description: "API key de Kobiton (secret)."
+    required: true
+  chaos-repository:
+    description: "Repositorio de experimentos owner/nombre."
+    required: false
+    default: "cvch29/platform-chaos-engineering"
+  chaos-ref:
+    description: "Ref del repo de experimentos (rama o tag)."
+    required: false
+    default: "main"
+  testing-repository:
+    description: "Repositorio de pruebas owner/nombre."
+    required: false
+    default: "cvch29/platform-testing-automation"
+  testing-ref:
+    description: "Ref del repo de pruebas (rama o tag)."
+    required: false
+    default: "main"
+  repo-token:
+    description: "Token de GitHub App con contents read sobre los repos de chaos y de pruebas."
+    required: true
+
+outputs:
+  verdict:
+    description: "Pass | Fail | Skipped (no aplica a la plataforma o whitebox sin build de testing)."
+    value: ${{ steps.run.outputs.verdict || steps.render.outputs.verdict }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        EXP: ${{ inputs.experiment }}
+        KAPP: ${{ inputs.kobiton-app }}
+        KAPP_CHAOS: ${{ inputs.kobiton-app-chaos }}
+        PLATFORM: ${{ inputs.platform }}
+        DEVICES: ${{ inputs.devices }}
+      run: |
+        set -euo pipefail
+        [[ "$EXP" =~ ^mobile-experiments/[a-z0-9-]+/[a-z0-9-]+\.yaml$ ]] || { echo "::error::experiment debe ser mobile-experiments/<app>/<nombre>.yaml"; exit 1; }
+        [[ "$KAPP" =~ ^kobiton-store:v[0-9]+$ ]] || { echo "::error::kobiton-app debe ser kobiton-store:v<versionId>"; exit 1; }
+        [[ -z "$KAPP_CHAOS" || "$KAPP_CHAOS" =~ ^kobiton-store:v[0-9]+$ ]] || { echo "::error::kobiton-app-chaos debe ser kobiton-store:v<versionId>"; exit 1; }
+        [[ "$PLATFORM" =~ ^(android|ios)$ ]] || { echo "::error::platform inválida"; exit 1; }
+        [[ "$DEVICES" =~ ^[a-z0-9-]+$ ]] || { echo "::error::devices inválido"; exit 1; }
+
+    - name: Checkout experiments
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.chaos-repository }}
+        ref: ${{ inputs.chaos-ref }}
+        token: ${{ inputs.repo-token }}
+        path: .chaos
+        persist-credentials: false
+
+    - name: Setup Node.js · Policy Engine
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+
+    - name: Resolve experiment
+      id: render
+      shell: bash
+      working-directory: .chaos
+      env:
+        EXP: ${{ inputs.experiment }}
+        PLATFORM: ${{ inputs.platform }}
+        KAPP: ${{ inputs.kobiton-app }}
+        KAPP_CHAOS: ${{ inputs.kobiton-app-chaos }}
+        SDK_KEY: ${{ inputs.sdk-key }}
+      run: |
+        set -euo pipefail
+        [[ -f "$EXP" ]] || { echo "::error::No existe $EXP en el repo de chaos"; exit 1; }
+        T="$RUNNER_TEMP/policy"
+        mkdir -p "$T/apps"
+        for f in mobile-apps/*.yaml; do yq -o=json '.' "$f" > "$T/apps/$(basename "$f" .yaml).json"; done
+        yq -o=json '.' "$EXP" > "$T/source.json"
+        node policy/policy-engine.mjs resolve "$T/source.json" "$T/apps" > "$RUNNER_TEMP/experiment.json"
+        R="$RUNNER_TEMP/experiment.json"
+        NAME="$(jq -r '.id + "-" + .name' "$R")"
+        MODE="$(jq -r '.mode' "$R")"
+        skip() {
+          echo "::notice::$NAME: $1"
+          echo "### Chaos $NAME ($PLATFORM): Skipped · $1" >> "$GITHUB_STEP_SUMMARY"
+          { echo "verdict=Skipped"; echo "applies=false"; echo "name=$NAME"; } >> "$GITHUB_OUTPUT"
+          exit 0
+        }
+        jq -e --arg p "$PLATFORM" '.platforms | index($p)' "$R" >/dev/null || skip "no aplica a $PLATFORM"
+        APP="$KAPP"
+        if [[ "$MODE" == "whitebox" ]]; then
+          [[ -n "$KAPP_CHAOS" ]] || skip "whitebox requiere kobiton-app-chaos (build de testing con el Chaos SDK)"
+          [[ "$SDK_KEY" =~ ^([0-9a-fA-F]{2}){32,}$ ]] || { echo "::error::whitebox requiere sdk-key hexadecimal de al menos 32 bytes"; exit 1; }
+          APP="$KAPP_CHAOS"
+        fi
+        {
+          echo "name=$NAME"; echo "mode=$MODE"; echo "applies=true"; echo "file=$R"; echo "app=$APP"
+          echo "max-devices=$(jq -r '.safety.max_parallel_devices' "$R")"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Checkout tests
+      if: steps.render.outputs.applies == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.testing-repository }}
+        ref: ${{ inputs.testing-ref }}
+        token: ${{ inputs.repo-token }}
+        path: .testing
+        persist-credentials: false
+
+    - name: Setup Node.js
+      if: steps.render.outputs.applies == 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: .testing/mobile/package-lock.json
+
+    - name: Run experiment
+      id: run
+      if: steps.render.outputs.applies == 'true'
+      shell: bash
+      working-directory: .testing/mobile
+      env:
+        KOBITON_USERNAME: ${{ inputs.kobiton-username }}
+        KOBITON_API_KEY: ${{ inputs.kobiton-api-key }}
+        KOBITON_APP: ${{ steps.render.outputs.app }}
+        PLATFORM: ${{ inputs.platform }}
+        DEVICES: ${{ inputs.devices }}
+        MAX_DEVICES: ${{ steps.render.outputs.max-devices }}
+        CHAOS_EXPERIMENT: ${{ steps.render.outputs.file }}
+        CHAOS_SDK_KEY: ${{ steps.render.outputs.mode == 'whitebox' && inputs.sdk-key || '' }}
+        NAME: ${{ steps.render.outputs.name }}
+      run: |
+        set -uo pipefail
+        export SESSION_PREFIX="chaos $NAME"
+        npm ci --no-audit --no-fund || exit 1
+        rc=0
+        npx wdio run "wdio.$PLATFORM.conf.ts" --suite chaos || rc=$?
+        shopt -s nullglob
+        results=(reports/chaos-*.json)
+        VERDICT=Pass
+        (( rc == 0 && ${#results[@]} > 0 )) || VERDICT=Fail
+        {
+          echo "### Chaos $NAME ($PLATFORM · $(jq -r '.mode + " · " + .fault.type' "$CHAOS_EXPERIMENT"))"
+          echo "| Dispositivo | Paso | Resultado | Detalle |"
+          echo "|---|---|---|---|"
+          for r in "${results[@]}"; do
+            jq -r '.device as $d | .steps[] | "| \($d) | \(.title) | \(.state) | \((.error // "") | gsub("\\|"; "/") | gsub("\n"; " ")) |"' "$r"
+          done
+        } >> "$GITHUB_STEP_SUMMARY"
+        for r in "${results[@]}"; do [[ "$(jq -r '.verdict' "$r")" == "Pass" ]] || VERDICT=Fail; done
+        echo "**verdict=$VERDICT**" >> "$GITHUB_STEP_SUMMARY"
+        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+        [[ "$VERDICT" == "Pass" ]] || { echo "::error::La hipótesis de estado estable no se cumplió en $NAME ($PLATFORM)"; exit 1; }
+
+    - name: Upload reports
+      if: always() && steps.render.outputs.applies == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: chaos-${{ inputs.platform }}-${{ steps.render.outputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .testing/mobile/reports/
+        retention-days: 14
+        if-no-files-found: warn
+        include-hidden-files: true

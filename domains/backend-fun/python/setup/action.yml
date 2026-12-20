@@ -1,5 +1,5 @@
 name: backend-fun-python-setup
-description: Python para Azure Functions con caché de pip e índice corporativo opcional (Nexus PyPI group).
+description: Python para Azure Functions con caché de pip. El índice corporativo lo configura shared/artifact-registry.
 author: DevSecOps
 
 inputs:
@@ -11,10 +11,6 @@ inputs:
     description: "Directorio con requirements.txt."
     required: false
     default: "."
-  pip-index-url:
-    description: "URL https del índice PyPI en Nexus (vacío = PyPI). Puede incluir credenciales solo vía secret."
-    required: false
-    default: ""
 
 runs:
   using: composite
@@ -24,13 +20,10 @@ runs:
       env:
         PV: ${{ inputs.python-version }}
         WD: ${{ inputs.working-directory }}
-        IDX: ${{ inputs.pip-index-url }}
       run: |
         set -euo pipefail
         [[ "$PV" =~ ^3\.(11|12|13)$ ]] || { echo "::error::python-version no soportada por Azure Functions"; exit 1; }
         [[ -f "$WD/requirements.txt" ]] || { echo "::error::$WD/requirements.txt es obligatorio"; exit 1; }
-        [[ -z "$IDX" || "$IDX" =~ ^https:// ]] || { echo "::error::pip-index-url debe ser https"; exit 1; }
-        [[ -z "$IDX" ]] || echo "::add-mask::$IDX"
 
     - name: Setup Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -40,13 +33,3 @@ runs:
         cache-dependency-path: |
           ${{ inputs.working-directory }}/requirements.txt
           ${{ inputs.working-directory }}/requirements-dev.txt
-
-    - name: Corporate index
-      if: inputs.pip-index-url != ''
-      shell: bash
-      env:
-        IDX: ${{ inputs.pip-index-url }}
-      run: |
-        mkdir -p "$HOME/.config/pip"
-        umask 077
-        printf '[global]\nindex-url = %s\n' "$IDX" > "$HOME/.config/pip/pip.conf"

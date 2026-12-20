@@ -4,7 +4,7 @@ export const go: Ecosystem = {
   id: 'go',
   detect: (p) => p.has('go.mod'),
   configure(ctx) {
-    const url = ctx.url('go', ctx.repo('go-repository'));
+    const url = ctx.url('go', ctx.repository);
     ctx.netrc(url);
     ctx.exportVariable('GOPROXY', url);
     return { url, where: 'GOPROXY + ~/.netrc', output: ['go-proxy', url] };

@@ -1,5 +1,5 @@
 name: backend-ms-golang-setup
-description: Go con caché de módulos y GOPROXY corporativo opcional (Nexus go proxy).
+description: Go con caché de módulos. El proxy corporativo lo configura shared/artifact-registry.
 author: DevSecOps
 
 inputs:
@@ -7,10 +7,6 @@ inputs:
     description: "Archivo que declara la versión de Go (go.mod con directiva toolchain/go)."
     required: false
     default: "go.mod"
-  goproxy:
-    description: "URL https del proxy Go en Nexus (vacío = proxy.golang.org)."
-    required: false
-    default: ""
 
 runs:
   using: composite
@@ -19,22 +15,13 @@ runs:
       shell: bash
       env:
         F: ${{ inputs.go-version-file }}
-        P: ${{ inputs.goproxy }}
       run: |
         set -euo pipefail
         [[ -f "$F" ]] || { echo "::error::No existe $F"; exit 1; }
         [[ -f "$(dirname "$F")/go.sum" ]] || { echo "::error::go.sum es obligatorio"; exit 1; }
-        [[ -z "$P" || "$P" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "::error::goproxy debe ser https"; exit 1; }
 
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: ${{ inputs.go-version-file }}
         cache: true
-
-    - name: Module proxy
-      if: inputs.goproxy != ''
-      shell: bash
-      env:
-        P: ${{ inputs.goproxy }}
-      run: go env -w GOPROXY="$P,off" GOFLAGS=-mod=readonly

@@ -9,7 +9,16 @@ import { bool, list, str } from '@platform-actions/lib/inputs';
 
 import { ECOSYSTEM_IDS, ECOSYSTEMS, SKIP_DIRS } from './ecosystems/index.js';
 import type { Context, Ecosystem } from './ecosystems/types.js';
-import { checkRepo, checkUrl, mergeNetrc, PROVIDERS, repoUrl, secretsToMask, type Provider } from './providers.js';
+import {
+  checkRepo,
+  checkUrl,
+  mergeNetrc,
+  PROVIDERS,
+  repoFor,
+  repoUrl,
+  secretsToMask,
+  type Provider,
+} from './providers.js';
 
 const OUTPUTS = ['maven-url', 'npm-registry', 'pip-index-url', 'go-proxy', 'spm-registry'];
 
@@ -82,13 +91,16 @@ async function main(): Promise<void> {
   if (!(PROVIDERS as readonly string[]).includes(provider)) fail(`provider debe ser ${PROVIDERS.join(' | ')} | none`);
   const p = provider as Provider;
   const base = guard(() => checkUrl(p, str('url', { required: true, message: 'url es obligatoria con provider' })));
-  const username = core.getInput('username');
-  const password = core.getInput('password');
-  if (!username || !password) fail('username y password son obligatorios con provider');
+  const repository = guard(() =>
+    checkRepo('repository', str('repository', { required: true, message: 'repository es obligatorio con provider' })),
+  );
+  const username = process.env.ARTIFACT_USERNAME ?? '';
+  const password = process.env.ARTIFACT_PASSWORD ?? '';
+  if (!username || !password) fail('ARTIFACT_USERNAME y ARTIFACT_PASSWORD son obligatorios en el entorno con provider');
   for (const m of secretsToMask(username, password)) core.setSecret(m);
 
   const wd = resolve(process.env.GITHUB_WORKSPACE ?? process.cwd(), core.getInput('working-directory') || '.');
-  const wanted = core.getInput('ecosystems') || 'auto';
+  const wanted = core.getInput('technology') || 'auto';
   let active: Ecosystem[];
   if (wanted === 'auto') {
     const probe = {
@@ -99,7 +111,7 @@ async function main(): Promise<void> {
   } else {
     const ids = list(wanted);
     for (const id of ids)
-      if (!ECOSYSTEM_IDS.includes(id)) fail(`ecosystems: ${id} no soportado (${ECOSYSTEM_IDS.join(' ')} | auto)`);
+      if (!ECOSYSTEM_IDS.includes(id)) fail(`technology: ${id} no soportado (${ECOSYSTEM_IDS.join(' ')} | auto)`);
     active = ECOSYSTEMS.filter((e) => ids.includes(e.id));
   }
   if (!active.length) {
@@ -117,11 +129,8 @@ async function main(): Promise<void> {
     password,
     home: homedir(),
     enforce,
-    input: (name) => core.getInput(name),
-    flag: (name) => bool(name),
-    repo: (input, value) =>
-      guard(() => checkRepo(input, value ?? (core.getInput(input) || core.getInput('repository')))),
-    url: (kind, repo) => guard(() => repoUrl(p, base, kind, repo)),
+    repository,
+    url: (kind, repo) => guard(() => repoUrl(p, base, kind, repoFor(repo, kind))),
     write,
     read,
     netrc: (url) => netrcHosts.add(new URL(url).host),

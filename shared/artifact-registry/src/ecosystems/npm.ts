@@ -3,17 +3,10 @@ import { join } from 'node:path';
 import type { Provider } from '../providers.js';
 import { filterLines, type Cleaned, type Ecosystem } from './types.js';
 
-const SCOPE_RX = /^@[a-z0-9][a-z0-9._-]*$/;
-
-export function checkScope(scope: string): string {
-  if (scope && !SCOPE_RX.test(scope)) throw new Error(`npm-scope inválido: ${scope} (ej. @miorg)`);
-  return scope;
-}
-
-export function npmrc(provider: Provider, registry: string, scope: string, username: string, password: string): string {
+export function npmrc(provider: Provider, registry: string, username: string, password: string): string {
   const u = new URL(registry);
   const path = `//${u.host}${u.pathname}`;
-  const lines = [scope ? `${scope}:registry=${registry}` : `registry=${registry}`];
+  const lines = [`registry=${registry}`];
   if (provider === 'azure-artifacts') {
     const pass = Buffer.from(password).toString('base64');
     for (const p of [path, path.replace(/registry\/$/, '')])
@@ -77,9 +70,8 @@ export const npm: Ecosystem = {
     return undefined;
   },
   configure(ctx) {
-    const scope = checkScope(ctx.input('npm-scope'));
-    const url = ctx.url('npm', ctx.repo('npm-repository'));
-    ctx.write(join(ctx.home, '.npmrc'), npmrc(ctx.provider, url, scope, ctx.username, ctx.password));
-    return { url, where: `~/.npmrc${scope ? ` (${scope})` : ''}`, output: ['npm-registry', url] };
+    const url = ctx.url('npm', ctx.repository);
+    ctx.write(join(ctx.home, '.npmrc'), npmrc(ctx.provider, url, ctx.username, ctx.password));
+    return { url, where: '~/.npmrc', output: ['npm-registry', url] };
   },
 };

@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/ivanti-change-approval",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ivanti Neurons for ITSM: espera la aprobación del cambio.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

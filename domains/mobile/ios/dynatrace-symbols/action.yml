@@ -1,0 +1,94 @@
+name: ios-dynatrace-symbols
+description: >-
+  Procesa y sube los dSYM de un build iOS a Dynatrace con DTXDssClient (solo macOS; se descarga de un repositorio
+  interno y se verifica su sha256) para simbolizar los crashes de esa versión. Token con scope DssFileManagement.
+author: DevSecOps
+
+inputs:
+  environment-url:
+    description: "URL del ambiente Dynatrace (https://<id>.live.dynatrace.com o https://<activegate>:9999/e/<id>)."
+    required: true
+  api-token:
+    description: "API token con scope DssFileManagement (secret)."
+    required: true
+  application-id:
+    description: "Application ID de la app móvil en Dynatrace (Instrumentation Wizard)."
+    required: true
+  package-name:
+    description: "CFBundleIdentifier."
+    required: true
+  version-code:
+    description: "CFBundleVersion."
+    required: true
+  version-name:
+    description: "CFBundleShortVersionString (X.Y.Z)."
+    required: true
+  dsyms-path:
+    description: "Carpeta con los .dSYM."
+    required: true
+  app-name:
+    description: "Nombre visible de la app (bundleName de DTXDssClient). Vacío = package-name."
+    required: false
+    default: ""
+  dss-client-url:
+    description: "URL https del DTXDssClient (binario o zip) en el repositorio interno de artefactos."
+    required: true
+  dss-client-sha256:
+    description: "sha256 esperado del archivo descargado de dss-client-url."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        DT_URL: ${{ inputs.environment-url }}
+        DT_APP: ${{ inputs.application-id }}
+        PKG: ${{ inputs.package-name }}
+        VC: ${{ inputs.version-code }}
+        VN: ${{ inputs.version-name }}
+        SYMBOLS: ${{ inputs.dsyms-path }}
+        DSS_URL: ${{ inputs.dss-client-url }}
+        DSS_SHA: ${{ inputs.dss-client-sha256 }}
+        HAS_TOKEN: ${{ inputs.api-token != '' }}
+      run: |
+        set -euo pipefail
+        [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::DTXDssClient solo corre en macOS"; exit 1; }
+        [[ "$DT_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/e/[A-Za-z0-9-]+)?$ ]] || { echo "::error::environment-url inválida (https://<id>.live.dynatrace.com, sin / final)"; exit 1; }
+        [[ "$HAS_TOKEN" == "true" ]] || { echo "::error::Falta DYNATRACE_API_TOKEN (scope DssFileManagement)"; exit 1; }
+        [[ "$DT_APP" =~ ^[A-Za-z0-9-]{8,64}$ ]] || { echo "::error::application-id inválido"; exit 1; }
+        [[ "$PKG" =~ ^[A-Za-z0-9._-]{3,150}$ ]] || { echo "::error::package-name inválido"; exit 1; }
+        [[ "$VC" =~ ^[0-9]{1,10}$ ]] || { echo "::error::version-code debe ser entero"; exit 1; }
+        [[ "$VN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version-name debe ser X.Y.Z"; exit 1; }
+        compgen -G "$SYMBOLS/*.dSYM" >/dev/null || { echo "::error::No hay .dSYM en $SYMBOLS"; exit 1; }
+        [[ "$DSS_URL" =~ ^https://[A-Za-z0-9./_:%-]+$ ]] || { echo "::error::Falta dss-client-url (variable DYNATRACE_DSSCLIENT_URL)"; exit 1; }
+        [[ "$DSS_SHA" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Falta dss-client-sha256 (variable DYNATRACE_DSSCLIENT_SHA256)"; exit 1; }
+
+    - name: Upload dSYMs
+      shell: bash
+      env:
+        DT_URL: ${{ inputs.environment-url }}
+        DT_TOKEN: ${{ inputs.api-token }}
+        DT_APP: ${{ inputs.application-id }}
+        PKG: ${{ inputs.package-name }}
+        VC: ${{ inputs.version-code }}
+        VN: ${{ inputs.version-name }}
+        SYMBOLS: ${{ inputs.dsyms-path }}
+        APP_NAME: ${{ inputs.app-name }}
+        DSS_URL: ${{ inputs.dss-client-url }}
+        DSS_SHA: ${{ inputs.dss-client-sha256 }}
+      run: |
+        set -euo pipefail
+        D="$RUNNER_TEMP/dssclient"; mkdir -p "$D"
+        curl -sSfL --proto '=https' -o "$D/download" "$DSS_URL"
+        echo "$DSS_SHA  $D/download" | shasum -a 256 -c - >/dev/null || { echo "::error::sha256 de DTXDssClient no coincide con DYNATRACE_DSSCLIENT_SHA256"; exit 1; }
+        if unzip -tq "$D/download" >/dev/null 2>&1; then unzip -q "$D/download" -d "$D/x"; BIN=$(find "$D/x" -type f -name DTXDssClient | head -1)
+        else BIN="$D/download"; fi
+        [[ -n "$BIN" && -f "$BIN" ]] || { echo "::error::El archivo descargado no contiene DTXDssClient"; exit 1; }
+        chmod +x "$BIN"
+        NAME="${APP_NAME:-$PKG}"
+        [[ "$NAME" =~ ^[A-Za-z0-9\ ._-]{1,80}$ ]] || { echo "::error::app-name inválido"; exit 1; }
+        "$BIN" -upload appid="$DT_APP" apitoken="$DT_TOKEN" os=ios bundleId="$PKG" bundleName="$NAME" \
+          versionStr="$VN" version="$VC" symbolsfile="$SYMBOLS" server="$DT_URL"
+        echo "### Dynatrace · símbolos ios $VN ($VC) subidos" >> "$GITHUB_STEP_SUMMARY"

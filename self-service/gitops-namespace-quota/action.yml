@@ -1,0 +1,47 @@
+name: gitops-namespace-quota
+description: >-
+  Cambia la cuota del namespace de un servicio en un ambiente: abre un PR en tools/namespace-quotas/values-<env>.yaml del repo GitOps.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con contents y pull-requests write en el repo GitOps."
+    required: true
+  gitops-repository:
+    description: "Repositorio GitOps owner/nombre."
+    required: true
+  gitops-ref:
+    description: "Rama principal del repo GitOps."
+    required: false
+    default: "main"
+  service-name:
+    description: "Servicio (= repositorio)."
+    required: true
+  environment:
+    description: "dev | qa | prod."
+    required: false
+    default: "dev"
+  cpu:
+    description: "Suma de requests de CPU en cores enteros (1-64)."
+    required: false
+    default: ""
+  memory:
+    description: "Suma de requests de memoria (1Gi-256Gi)."
+    required: false
+    default: ""
+  pods:
+    description: "Pods como máximo (1-200)."
+    required: false
+    default: "20"
+  requester:
+    description: "Solicitante (auditoría)."
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: "URL del PR."
+
+runs:
+  using: node24
+  main: dist/index.mjs

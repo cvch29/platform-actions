@@ -15,18 +15,6 @@ inputs:
   version:
     description: "Versión que se inyecta en el binario (Go)."
     required: true
-  registry-url:
-    description: "Repositorio de dependencias de Nexus para el stack (maven | npm | goproxy)."
-    required: false
-    default: ""
-  registry-username:
-    description: "Usuario de Nexus (Maven)."
-    required: false
-    default: ""
-  registry-password:
-    description: "Password / token de Nexus (Maven y npm)."
-    required: false
-    default: ""
   sonar-host-url:
     description: "URL https de SonarQube (mode verify)."
     required: false
@@ -55,10 +43,6 @@ runs:
     - name: Setup Java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
-      with:
-        nexus-url: ${{ inputs.registry-url }}
-        nexus-username: ${{ inputs.registry-username }}
-        nexus-password: ${{ inputs.registry-password }}
     - name: Build
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
@@ -82,9 +66,6 @@ runs:
     - name: Setup Node.js
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
-      with:
-        npm-registry: ${{ inputs.registry-url }}
-        npm-token: ${{ inputs.registry-password }}
     - name: Build
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
@@ -110,8 +91,6 @@ runs:
     - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
-      with:
-        goproxy: ${{ inputs.registry-url }}
     - name: Vet and test
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/build-test@main

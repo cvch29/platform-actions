@@ -1,0 +1,39 @@
+name: ivanti-change-approval
+description: >-
+  Espera la aprobación de un cambio de Ivanti Neurons for ITSM: consulta el estado cada minuto y falla si se rechaza o vence el tiempo.
+author: DevSecOps
+
+inputs:
+  base-url:
+    description: "URL del tenant de Ivanti (https://<tenant>.ivanticloud.com), variable IVANTI_BASE_URL."
+    required: true
+  api-key:
+    description: "REST API key del tenant (secret IVANTI_API_KEY), con permiso para crear y editar cambios."
+    required: true
+  business-object:
+    description: "Objeto de negocio de cambios en la API OData."
+    required: false
+    default: "changes"
+  change-id:
+    description: "RecId del cambio (output change-id de ivanti-change-open)."
+    required: true
+  approved-statuses:
+    description: "Estados que cuentan como aprobado, separados por coma."
+    required: false
+    default: "Scheduled,Approved,Implementation In Progress"
+  rejected-statuses:
+    description: "Estados que cuentan como rechazado, separados por coma."
+    required: false
+    default: "Rejected,Cancelled"
+  timeout-minutes:
+    description: "Espera máxima (1-1440)."
+    required: false
+    default: "120"
+
+outputs:
+  status:
+    description: "Último estado del cambio."
+
+runs:
+  using: node24
+  main: dist/index.mjs

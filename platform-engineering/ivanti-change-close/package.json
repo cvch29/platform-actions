@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/ivanti-change-close",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ivanti Neurons for ITSM: cierra el cambio con el resultado del despliegue.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

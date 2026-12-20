@@ -1,0 +1,67 @@
+name: ivanti-change-close
+description: >-
+  Cierra un cambio de Ivanti Neurons for ITSM con el resultado del despliegue (success | failure | cancelled) y las notas; campos de cierre configurables con close-fields-json.
+author: DevSecOps
+
+inputs:
+  base-url:
+    description: "URL del tenant de Ivanti (https://<tenant>.ivanticloud.com), variable IVANTI_BASE_URL."
+    required: true
+  api-key:
+    description: "REST API key del tenant (secret IVANTI_API_KEY), con permiso para crear y editar cambios."
+    required: true
+  business-object:
+    description: "Objeto de negocio de cambios en la API OData."
+    required: false
+    default: "changes"
+  change-id:
+    description: "RecId del cambio (output change-id de ivanti-change-open)."
+    required: true
+  service-name:
+    description: "Servicio que se despliega."
+    required: false
+    default: ""
+  version:
+    description: "Versión que se despliega (vX.Y.Z)."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente destino."
+    required: false
+    default: "prod"
+  description:
+    description: "Detalle adicional del cambio (p. ej. notas del Release y tickets de Jira)."
+    required: false
+    default: ""
+  result:
+    description: "success | failure | cancelled."
+    required: false
+    default: "success"
+  success-status:
+    description: "Estado con resultado exitoso."
+    required: false
+    default: "Implemented"
+  failure-status:
+    description: "Estado con resultado fallido (p. ej. 'Failed' o 'Backed Out' según el tenant)."
+    required: false
+    default: "Failed"
+  cancelled-status:
+    description: "Estado si el despliegue no llegó a ejecutarse."
+    required: false
+    default: "Cancelled"
+  notes:
+    description: "Notas del resultado."
+    required: false
+    default: ""
+  close-fields-json:
+    description: "Objeto JSON con los campos de cierre ({{status}}, {{result}}, {{notes}} y los de ivanti-change-open). Vacío = Status + ImplementationNotes."
+    required: false
+    default: ""
+
+outputs:
+  status:
+    description: "Estado con el que se cerró el cambio."
+
+runs:
+  using: node24
+  main: dist/index.mjs

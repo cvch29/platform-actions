@@ -15,12 +15,19 @@ export function checkUrl(provider: Provider, url: string): string {
 }
 
 export function checkRepo(name: string, value: string): string {
-  if (!REPO_RX.test(value)) throw new Error(`${name} inválido: ${value || '(vacío)'}`);
+  if (!REPO_RX.test(value.replaceAll(TYPE_TOKEN, 'type'))) throw new Error(`${name} inválido: ${value || '(vacío)'}`);
   return value;
 }
 
+const TYPE_TOKEN = '{type}';
+const TYPE_NAMES: Record<Kind, string> = { maven: 'maven', npm: 'npm', pip: 'pypi', go: 'go', spm: 'swift' };
+
+export function repoFor(repository: string, kind: Kind): string {
+  return repository.replaceAll(TYPE_TOKEN, TYPE_NAMES[kind]);
+}
+
 const UNSUPPORTED = (provider: Provider, kind: Kind) =>
-  new Error(`${provider} no soporta ${kind}: quítalo de ecosystems o usa otro proveedor`);
+  new Error(`${provider} no soporta ${kind}: quítalo de technology o usa otro proveedor`);
 
 const URLS: Record<Provider, (base: string, repo: string) => Partial<Record<Kind, string>>> = {
   nexus: (b, r) => ({

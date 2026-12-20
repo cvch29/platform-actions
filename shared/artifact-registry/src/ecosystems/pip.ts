@@ -17,7 +17,7 @@ export const pip: Ecosystem = {
     return undefined;
   },
   configure(ctx) {
-    const url = ctx.url('pip', ctx.repo('pip-repository'));
+    const url = ctx.url('pip', ctx.repository);
     ctx.write(join(ctx.home, '.config', 'pip', 'pip.conf'), `[global]\nindex-url = ${url}\n`);
     ctx.netrc(url);
     ctx.exportVariable('PIP_INDEX_URL', url);

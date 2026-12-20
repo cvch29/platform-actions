@@ -1,0 +1,90 @@
+name: dast-fortify-sc
+description: >-
+  DAST con OpenText/Fortify ScanCentral DAST vía SSC sobre el ambiente QA en la etapa del rc: inicia el escaneo con los
+  settings del servicio, espera a que termine y falla si no completa. Resultados y política en SSC. fcli se instala con la
+  action oficial fortify/github-action/setup.
+author: DevSecOps
+
+inputs:
+  target-url:
+    description: "URL https del servicio en QA (solo para el resumen; el target va en los settings)."
+    required: true
+  ssc-url:
+    description: "URL de SSC (https://ssc.example.com)."
+    required: true
+  ssc-token:
+    description: "CIToken de SSC con acceso a ScanCentral DAST (secret)."
+    required: true
+  settings:
+    description: "CI/CD token (o id) de los scan settings del servicio en ScanCentral DAST."
+    required: true
+  policy:
+    description: "Política de escaneo (nombre o id). Vacío = la de los settings."
+    required: false
+    default: ""
+  timeout:
+    description: "Espera máxima del escaneo (ej. 90m, 3h)."
+    required: false
+    default: "2h"
+  fcli-version:
+    description: "Versión de fcli que instala fortify/github-action/setup."
+    required: false
+    default: "3.31.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        URL: ${{ inputs.target-url }}
+        F_URL: ${{ inputs.ssc-url }}
+        HAS_TOKEN: ${{ inputs.ssc-token != '' }}
+        SETTINGS: ${{ inputs.settings }}
+        POLICY: ${{ inputs.policy }}
+        TIMEOUT: ${{ inputs.timeout }}
+        FCLI: ${{ inputs.fcli-version }}
+      run: |
+        set -euo pipefail
+        [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path"; exit 1; }
+        [[ "$F_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*/?$ ]] || { echo "::error::ssc-url debe ser https"; exit 1; }
+        [[ "$HAS_TOKEN" == "true" ]] || { echo "::error::Falta ssc-token (secret FORTIFY_SSC_TOKEN)"; exit 1; }
+        [[ "$SETTINGS" =~ ^[A-Za-z0-9-]{1,64}$ ]] || { echo "::error::settings inválido (CI/CD token o id)"; exit 1; }
+        [[ -z "$POLICY" || "$POLICY" =~ ^[A-Za-z0-9\ ._-]{1,80}$ ]] || { echo "::error::policy inválida"; exit 1; }
+        [[ "$TIMEOUT" =~ ^[0-9]{1,4}[smh]$ ]] || { echo "::error::timeout inválido (ej. 90m, 2h)"; exit 1; }
+        [[ "$FCLI" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::fcli-version debe ser X.Y.Z"; exit 1; }
+
+    - name: Setup fcli
+      uses: fortify/github-action/setup@0540f6aefd95d12a5fbed40f406d825fad64330e # v3.1.1
+      with:
+        fcli: ${{ inputs.fcli-version }}
+
+    - name: Fortify ScanCentral DAST
+      shell: bash
+      env:
+        F_URL: ${{ inputs.ssc-url }}
+        SSC_TOKEN: ${{ inputs.ssc-token }}
+        SETTINGS: ${{ inputs.settings }}
+        POLICY: ${{ inputs.policy }}
+        TIMEOUT: ${{ inputs.timeout }}
+        TARGET: ${{ inputs.target-url }}
+      run: |
+        set -euo pipefail
+        fcli ssc session login --url "$F_URL" -t "$SSC_TOKEN" >/dev/null
+        NAME="${GITHUB_REPOSITORY#*/}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        ARGS=(-n "$NAME" -s "$SETTINGS")
+        [[ -z "$POLICY" ]] || ARGS+=(-p "$POLICY")
+        ID=$(fcli sc-dast scan start "${ARGS[@]}" -o 'expr={id}')
+        [[ "$ID" =~ ^[0-9]+$ ]] || { echo "::error::ScanCentral DAST no devolvió un id de escaneo: $ID"; exit 1; }
+        echo "Escaneo ScanCentral DAST $ID ($NAME) sobre $TARGET"
+        fcli sc-dast scan wait-for "$ID" -s Complete -i 1m -t "$TIMEOUT" \
+          --on-failure-state fail --on-unknown-state fail --on-timeout fail --progress simple
+        {
+          echo "### DAST · Fortify ScanCentral DAST"
+          echo "- Escaneo \`$NAME\` (id $ID) completado sobre \`$TARGET\`. Hallazgos y política de seguridad: SSC ($F_URL)."
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Fortify cleanup
+      if: always()
+      shell: bash
+      run: rm -rf "$HOME/.fortify"

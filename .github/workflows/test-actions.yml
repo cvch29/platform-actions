@@ -1,0 +1,186 @@
+name: test-actions
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-actions-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  platform-config:
+    name: platform-config y secretos sin app-config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: platform-config
+        id: vars
+        uses: ./shared/platform-config
+        with:
+          type: backend-ms
+          environment: desarrollo
+          platform-client-id: unused
+          private-key: unused
+      - name: platform-secrets-hv
+        id: hv
+        uses: ./shared/platform-secrets-hv
+        with:
+          type: backend-ms
+          environment: desarrollo
+          platform-client-id: unused
+          private-key: unused
+          vault-url: https://vault.invalid
+          vault-role-id: unused
+          vault-secret-id: unused
+      - name: platform-secrets-kv
+        id: kv
+        uses: ./shared/platform-secrets-kv
+        with:
+          type: backend-ms
+          environment: desarrollo
+          platform-client-id: unused
+          private-key: unused
+          azure-client-id: unused
+          azure-tenant-id: unused
+          azure-subscription-id: unused
+      - name: Assert
+        env:
+          VARS: ${{ steps.vars.outputs.loaded }}
+          HV: ${{ steps.hv.outputs.loaded }}
+          KV: ${{ steps.kv.outputs.loaded }}
+        run: |
+          set -euo pipefail
+          [[ "$VARS" == "false" && "$HV" == "false" && "$KV" == "false" ]] || { echo "::error::Sin app-config no se debe cargar nada ($VARS/$HV/$KV)"; exit 1; }
+
+  artifact-registry:
+    name: artifact-registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fixture
+        run: |
+          set -euo pipefail
+          mkdir -p fixture
+          cat > fixture/pom.xml <<'EOF'
+          <project>
+            <repositories>
+              <repository><id>x</id><url>https://repo.example.com/maven</url></repository>
+            </repositories>
+          </project>
+          EOF
+          printf 'registry=https://registry.npmjs.org/\n' > fixture/.npmrc
+          printf '{"name":"fixture","version":"1.0.0"}\n' > fixture/package.json
+      - name: provider none
+        id: none
+        uses: ./shared/artifact-registry
+        with:
+          provider: none
+      - name: nexus · maven npm
+        id: nexus
+        uses: ./shared/artifact-registry
+        env:
+          ARTIFACT_USERNAME: ci-user
+          ARTIFACT_PASSWORD: ci-password
+        with:
+          provider: nexus
+          url: https://nexus.example.com
+          repository: "{type}-group"
+          technology: maven npm
+          working-directory: fixture
+      - name: Sin credenciales falla
+        id: nocreds
+        continue-on-error: true
+        uses: ./shared/artifact-registry
+        with:
+          provider: nexus
+          url: https://nexus.example.com
+          repository: libs
+          technology: npm
+          working-directory: fixture
+      - name: Assert
+        env:
+          NONE: ${{ steps.none.outputs.configured }}
+          CONFIGURED: ${{ steps.nexus.outputs.configured }}
+          ECOSYSTEMS: ${{ steps.nexus.outputs.ecosystems }}
+          MAVEN_URL: ${{ steps.nexus.outputs.maven-url }}
+          NPM_URL: ${{ steps.nexus.outputs.npm-registry }}
+          ENFORCED: ${{ steps.nexus.outputs.enforced }}
+          NOCREDS: ${{ steps.nocreds.outcome }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$NONE" == "false" ]] || fail "provider none no debe configurar nada"
+          [[ "$CONFIGURED" == "true" && "$ECOSYSTEMS" == "maven npm" ]] || fail "ecosistemas: $ECOSYSTEMS"
+          [[ "$MAVEN_URL" == "https://nexus.example.com/repository/maven-group/" ]] || fail "maven-url: $MAVEN_URL"
+          [[ "$NPM_URL" == "https://nexus.example.com/repository/npm-group/" ]] || fail "npm-registry: $NPM_URL"
+          grep -q '<mirrorOf>\*</mirrorOf>' "$HOME/.m2/settings.xml" || fail "settings.xml sin mirror"
+          grep -q 'registry=https://nexus.example.com/repository/npm-group/' "$HOME/.npmrc" || fail ".npmrc sin registry"
+          (( ENFORCED >= 2 )) || fail "enforce debió corregir pom.xml y .npmrc (enforced=$ENFORCED)"
+          ! grep -q '<repositories>' fixture/pom.xml || fail "pom.xml conserva repositories"
+          [[ "$NOCREDS" == "failure" ]] || fail "sin ARTIFACT_USERNAME / ARTIFACT_PASSWORD debe fallar"
+
+  input-validation:
+    name: Validación de inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: dast-zap · URL con path
+        id: zap
+        continue-on-error: true
+        uses: ./security/dast-zap
+        with:
+          target-url: https://qa.example.com/api
+      - name: dast-fortify-sc · sin token
+        id: sc
+        continue-on-error: true
+        uses: ./security/dast-fortify-sc
+        with:
+          target-url: https://qa.example.com
+          ssc-url: https://ssc.example.com
+          ssc-token: ""
+          settings: abc-123
+      - name: dast-fortify-fod · release inválido
+        id: fod
+        continue-on-error: true
+        uses: ./security/dast-fortify-fod
+        with:
+          target-url: https://qa.example.com
+          fod-url: https://api.ams.fortify.com
+          client-id: 12345678-abcd
+          client-secret: unused
+          release: "bad;release"
+      - name: ivanti-change-approval · change-id inválido
+        id: ivanti
+        continue-on-error: true
+        uses: ./platform-engineering/ivanti-change-approval
+        with:
+          base-url: https://tenant.example.com
+          api-key: unused
+          change-id: not-a-recid
+      - name: Assert
+        env:
+          ZAP: ${{ steps.zap.outcome }}
+          SC: ${{ steps.sc.outcome }}
+          FOD: ${{ steps.fod.outcome }}
+          IVANTI: ${{ steps.ivanti.outcome }}
+        run: |
+          set -euo pipefail
+          for r in "zap=$ZAP" "fortify-sc=$SC" "fortify-fod=$FOD" "ivanti=$IVANTI"; do
+            [[ "${r#*=}" == "failure" ]] || { echo "::error::${r%%=*} debió rechazar los inputs inválidos (${r#*=})"; exit 1; }
+          done

@@ -70,7 +70,7 @@ export const gradle: Ecosystem = {
   id: 'gradle',
   detect: (p) => ['', 'android/'].some((dir) => GRADLE_FILES.some((f) => p.has(dir + f))),
   configure(ctx) {
-    const url = ctx.url('maven', ctx.repo('maven-repository'));
+    const url = ctx.url('maven', ctx.repository);
     ctx.write(join(ctx.home, '.gradle', 'init.d', 'platform-artifact-registry.gradle'), gradleInit(url, ctx.enforce));
     const props = join(ctx.home, '.gradle', 'gradle.properties');
     ctx.write(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkRepo, checkUrl, mergeNetrc, repoUrl, secretsToMask } from '../src/providers.js';
+import { checkRepo, checkUrl, mergeNetrc, repoFor, repoUrl, secretsToMask } from '../src/providers.js';
 
 describe('providers', () => {
   it('arma las URLs por proveedor y ecosistema', () => {
@@ -44,5 +44,14 @@ describe('providers', () => {
     const m = secretsToMask('ci', 's3cret');
     expect(m).toContain('s3cret');
     expect(m).toContain(Buffer.from('ci:s3cret').toString('base64'));
+  });
+
+  it('repository con {type} se resuelve por tecnología', () => {
+    expect(checkRepo('repository', '{type}-group')).toBe('{type}-group');
+    expect(repoFor('{type}-group', 'maven')).toBe('maven-group');
+    expect(repoFor('{type}-group', 'pip')).toBe('pypi-group');
+    expect(repoFor('{type}-group', 'spm')).toBe('swift-group');
+    expect(repoFor('libs', 'npm')).toBe('libs');
+    expect(() => checkRepo('repository', '{tipo}-group')).toThrow('repository inválido');
   });
 });

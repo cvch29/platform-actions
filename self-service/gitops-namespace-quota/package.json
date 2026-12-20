@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/gitops-namespace-quota",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cuota de namespace de un servicio en el repo GitOps.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

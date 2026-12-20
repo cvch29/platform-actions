@@ -22,6 +22,10 @@ inputs:
     description: "Método de exportación. Valores permitidos: app-store-connect | release-testing."
     required: false
     default: "app-store-connect"
+  configuration:
+    description: "Configuración de Xcode a archivar (Release, o Chaos para el build de testing con mobile-chaos-sdk)."
+    required: false
+    default: "Release"
   version-name:
     description: "CFBundleShortVersionString (X.Y.Z)."
     required: true
@@ -47,7 +51,7 @@ outputs:
     description: "Ruta a la IPA firmada."
     value: ${{ steps.build.outputs.ipa }}
   dsyms-path:
-    description: "Carpeta con los dSYM del archive de este build (build/dsyms-<export-method>), para symbolication."
+    description: "Carpeta con los dSYM del archive de este build (build/<configuration>-<export-method>/dsyms), para symbolication."
     value: ${{ steps.build.outputs.dsyms }}
 
 runs:
@@ -88,6 +92,7 @@ runs:
         BUNDLE_ID: ${{ inputs.bundle-id }}
         TEAM_ID: ${{ inputs.team-id }}
         METHOD: ${{ inputs.export-method }}
+        CONF: ${{ inputs.configuration }}
         VNAME: ${{ inputs.version-name }}
         BUILD: ${{ inputs.build-number }}
         PROFILE_NAME: ${{ steps.sign.outputs.profile-name }}
@@ -98,17 +103,20 @@ runs:
         [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::bundle-id inválido"; exit 1; }
         [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::team-id inválido"; exit 1; }
         [[ "$METHOD" =~ ^(app-store-connect|release-testing)$ ]] || { echo "::error::export-method inválido"; exit 1; }
+        [[ "$CONF" =~ ^[A-Za-z][A-Za-z0-9_-]{0,30}$ ]] || { echo "::error::configuration inválida"; exit 1; }
+        OUT="build/$CONF-$METHOD"
+        rm -rf "$OUT"; mkdir -p "$OUT"
         [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version-name debe ser X.Y.Z (App Store)"; exit 1; }
         [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "::error::build-number debe ser entero"; exit 1; }
         WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
         if [[ -n "$WS" ]]; then TARGET=(-workspace "$WS"); else TARGET=(-project "$(ls -d *.xcodeproj | head -1)"); fi
         SPM=()
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM=(-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources); fi
-        xcodebuild archive "${TARGET[@]}" ${SPM[@]+"${SPM[@]}"} -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
-          -archivePath build/App.xcarchive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" \
+        xcodebuild archive "${TARGET[@]}" ${SPM[@]+"${SPM[@]}"} -scheme "$SCHEME" -configuration "$CONF" -destination 'generic/platform=iOS' \
+          -archivePath "$OUT/App.xcarchive" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" \
           PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" CODE_SIGN_IDENTITY="Apple Distribution" \
           MARKETING_VERSION="$VNAME" CURRENT_PROJECT_VERSION="$BUILD" | tail -20
-        cat > build/ExportOptions.plist <<EOF
+        cat > "$OUT/ExportOptions.plist" <<EOF
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0"><dict>
@@ -119,12 +127,12 @@ runs:
           <key>uploadSymbols</key><true/>
         </dict></plist>
         EOF
-        xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/ipa | tail -10
-        IPA=$(ls build/ipa/*.ipa | head -1)
-        DSYMS="build/dsyms-$METHOD"
-        rm -rf "$DSYMS"; mkdir -p "$DSYMS"
-        if compgen -G "build/App.xcarchive/dSYMs/*.dSYM" >/dev/null; then cp -R build/App.xcarchive/dSYMs/*.dSYM "$DSYMS/"
-        else echo "::warning::El archive no trae dSYM (DEBUG_INFORMATION_FORMAT debe ser dwarf-with-dsym en Release)"; fi
+        xcodebuild -exportArchive -archivePath "$OUT/App.xcarchive" -exportOptionsPlist "$OUT/ExportOptions.plist" -exportPath "$OUT/ipa" | tail -10
+        IPA=$(ls "$OUT"/ipa/*.ipa | head -1)
+        DSYMS="$OUT/dsyms"
+        mkdir -p "$DSYMS"
+        if compgen -G "$OUT/App.xcarchive/dSYMs/*.dSYM" >/dev/null; then cp -R "$OUT"/App.xcarchive/dSYMs/*.dSYM "$DSYMS/"
+        else echo "::warning::El archive no trae dSYM (DEBUG_INFORMATION_FORMAT debe ser dwarf-with-dsym en $CONF)"; fi
         { echo "ipa=$WD/$IPA"; echo "dsyms=$WD/$DSYMS"; } >> "$GITHUB_OUTPUT"
         shasum -a 256 "$IPA" >> "$GITHUB_STEP_SUMMARY"
 

@@ -1,0 +1,75 @@
+name: dast-fortify-fod
+description: >-
+  DAST con Fortify on Demand (DAST Automated) sobre el ambiente QA en la etapa del rc: inicia el escaneo del release ya
+  configurado en FoD. Es asíncrono: resultados y política en FoD. fcli se instala con la action oficial
+  fortify/github-action/setup.
+author: DevSecOps
+
+inputs:
+  target-url:
+    description: "URL https del servicio en QA (solo para el resumen; el target va en el release de FoD)."
+    required: true
+  fod-url:
+    description: "URL de la API de FoD (https://api.ams.fortify.com)."
+    required: true
+  client-id:
+    description: "Client id de la API de FoD."
+    required: true
+  client-secret:
+    description: "Client secret de la API de FoD (secret)."
+    required: true
+  release:
+    description: "Release de FoD (id o <aplicación>:<release>) con el DAST Automated ya configurado."
+    required: true
+  fcli-version:
+    description: "Versión de fcli que instala fortify/github-action/setup."
+    required: false
+    default: "3.31.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        URL: ${{ inputs.target-url }}
+        F_URL: ${{ inputs.fod-url }}
+        FOD_ID: ${{ inputs.client-id }}
+        HAS_SECRET: ${{ inputs.client-secret != '' }}
+        FOD_REL: ${{ inputs.release }}
+        FCLI: ${{ inputs.fcli-version }}
+      run: |
+        set -euo pipefail
+        [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path"; exit 1; }
+        [[ "$F_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*/?$ ]] || { echo "::error::fod-url debe ser https"; exit 1; }
+        [[ "$FOD_ID" =~ ^[A-Za-z0-9-]{8,64}$ ]] || { echo "::error::client-id inválido"; exit 1; }
+        [[ "$HAS_SECRET" == "true" ]] || { echo "::error::Falta client-secret (secret FORTIFY_FOD_CLIENT_SECRET)"; exit 1; }
+        [[ "$FOD_REL" =~ ^([0-9]+|[A-Za-z0-9\ ._-]+(:[A-Za-z0-9\ ._-]+){1,2})$ ]] || { echo "::error::release inválido (id o <aplicación>:<release>)"; exit 1; }
+        [[ "$FCLI" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::fcli-version debe ser X.Y.Z"; exit 1; }
+
+    - name: Setup fcli
+      uses: fortify/github-action/setup@0540f6aefd95d12a5fbed40f406d825fad64330e # v3.1.1
+      with:
+        fcli: ${{ inputs.fcli-version }}
+
+    - name: Fortify on Demand DAST
+      shell: bash
+      env:
+        F_URL: ${{ inputs.fod-url }}
+        FOD_ID: ${{ inputs.client-id }}
+        FOD_SECRET: ${{ inputs.client-secret }}
+        FOD_REL: ${{ inputs.release }}
+        TARGET: ${{ inputs.target-url }}
+      run: |
+        set -euo pipefail
+        fcli fod session login --url "$F_URL" --client-id "$FOD_ID" --client-secret "$FOD_SECRET" >/dev/null
+        fcli fod dast-scan start --rel "$FOD_REL" --in-progress Queue
+        {
+          echo "### DAST · Fortify on Demand"
+          echo "- Escaneo DAST Automated iniciado para el release \`$FOD_REL\` (\`$TARGET\`). Es asíncrono: resultados y política en FoD."
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Fortify cleanup
+      if: always()
+      shell: bash
+      run: rm -rf "$HOME/.fortify"

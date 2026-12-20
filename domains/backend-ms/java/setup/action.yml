@@ -1,5 +1,5 @@
 name: backend-ms-java-setup
-description: Configura JDK (Temurin) y Maven con caché de dependencias y mirror opcional hacia Nexus.
+description: Configura JDK (Temurin) y Maven con caché de dependencias. El registro corporativo lo configura shared/artifact-registry.
 author: DevSecOps
 
 inputs:
@@ -7,18 +7,6 @@ inputs:
     description: "Versión LTS de Java. Valores permitidos: 17 | 21 | 25."
     required: false
     default: "17"
-  nexus-url:
-    description: "URL https del grupo Maven en Nexus (ej. https://nexus.mi-dominio.com/repository/maven-public/). Vacío = Maven Central."
-    required: false
-    default: ""
-  nexus-username:
-    description: "Usuario de Nexus (pasar desde secrets). Requerido si nexus-url no está vacío."
-    required: false
-    default: ""
-  nexus-password:
-    description: "Password/token de Nexus (pasar desde secrets). Requerido si nexus-url no está vacío."
-    required: false
-    default: ""
 
 runs:
   using: composite
@@ -27,16 +15,9 @@ runs:
       shell: bash
       env:
         JAVA_VERSION: ${{ inputs.java-version }}
-        NEXUS_URL: ${{ inputs.nexus-url }}
-        NEXUS_USERNAME: ${{ inputs.nexus-username }}
-        NEXUS_PASSWORD: ${{ inputs.nexus-password }}
       run: |
         set -euo pipefail
         [[ "$JAVA_VERSION" =~ ^(17|21|25)$ ]] || { echo "::error::java-version debe ser 17, 21 o 25"; exit 1; }
-        if [[ -n "$NEXUS_URL" ]]; then
-          [[ "$NEXUS_URL" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "::error::nexus-url debe ser una URL https válida"; exit 1; }
-          [[ -n "$NEXUS_USERNAME" && -n "$NEXUS_PASSWORD" ]] || { echo "::error::nexus-username y nexus-password son requeridos con nexus-url"; exit 1; }
-        fi
 
     - name: Install JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -45,27 +26,3 @@ runs:
         overwrite-settings: false
         java-version: ${{ inputs.java-version }}
         cache: maven
-
-    - name: Setup Nexus mirror
-      if: inputs.nexus-url != ''
-      shell: bash
-      env:
-        NEXUS_URL: ${{ inputs.nexus-url }}
-        NEXUS_USERNAME: ${{ inputs.nexus-username }}
-        NEXUS_PASSWORD: ${{ inputs.nexus-password }}
-      run: |
-        set -euo pipefail
-        echo "::add-mask::$NEXUS_PASSWORD"
-        mkdir -p "$HOME/.m2"
-        umask 077
-        cat > "$HOME/.m2/settings.xml" <<EOF
-        <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
-          <servers>
-            <server><id>nexus</id><username>${NEXUS_USERNAME}</username><password>${NEXUS_PASSWORD}</password></server>
-          </servers>
-          <mirrors>
-            <mirror><id>nexus</id><mirrorOf>*</mirrorOf><url>${NEXUS_URL}</url></mirror>
-          </mirrors>
-        </settings>
-        EOF
-        echo "settings.xml configurado con mirror Nexus"

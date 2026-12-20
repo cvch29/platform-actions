@@ -88,7 +88,7 @@ async function main(): Promise<void> {
     secrets.has(s)
       ? ok(`secret \`${s}\``, 'disponible')
       : bad(`secret \`${s}\``, 'falta (repo u org con el repo habilitado)');
-  for (const s of ['PORT_CLIENT_ID', 'PORT_CLIENT_SECRET', 'NEXUS_USERNAME', 'NEXUS_PASSWORD'])
+  for (const s of ['PORT_CLIENT_ID', 'PORT_CLIENT_SECRET', 'ARTIFACT_USERNAME', 'ARTIFACT_PASSWORD'])
     secrets.has(s) ? ok(`secret \`${s}\``, 'disponible') : warn(`secret \`${s}\``, 'no disponible (opcional)');
 
   const vars = new Map<string, string>();

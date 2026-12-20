@@ -18,9 +18,7 @@ export interface Context {
   password: string;
   home: string;
   enforce: boolean;
-  input(name: string): string;
-  flag(name: string): boolean;
-  repo(input: string, value?: string): string;
+  repository: string;
   url(kind: Kind, repo: string): string;
   write(path: string, content: string): void;
   read(path: string): string;

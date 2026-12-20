@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/ivanti-change-open",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ivanti Neurons for ITSM: abre el cambio de despliegue con las evidencias del pipeline.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

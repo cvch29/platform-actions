@@ -87,7 +87,7 @@ describe('enforce', () => {
 
 describe('configuración', () => {
   it('genera settings.xml con mirror y escapa credenciales', () => {
-    const xml = mavenSettings({ url: 'https://x/m/', mirror: true, username: 'ci', password: 'a<b&c' });
+    const xml = mavenSettings({ url: 'https://x/m/', username: 'ci', password: 'a<b&c' });
     expect(xml).toContain('<mirrorOf>*</mirrorOf>');
     expect(xml).toContain('a&lt;b&amp;c');
   });
@@ -100,9 +100,9 @@ describe('configuración', () => {
   });
 
   it('genera .npmrc según el proveedor', () => {
-    expect(npmrc('jfrog', 'https://jf/api/npm/npm/', '', 'ci', 'p')).toContain('//jf/api/npm/npm/:_auth=');
-    const az = npmrc('azure-artifacts', 'https://pkgs.dev.azure.com/o/_packaging/f/npm/registry/', '@corp', 'ci', 'p');
-    expect(az).toContain('@corp:registry=');
+    expect(npmrc('jfrog', 'https://jf/api/npm/npm/', 'ci', 'p')).toContain('//jf/api/npm/npm/:_auth=');
+    const az = npmrc('azure-artifacts', 'https://pkgs.dev.azure.com/o/_packaging/f/npm/registry/', 'ci', 'p');
+    expect(az).toContain('registry=https://pkgs.dev.azure.com/o/_packaging/f/npm/registry/');
     expect(az).toContain(':_password=');
   });
 
@@ -118,16 +118,13 @@ describe('configuración', () => {
     const env: Record<string, string> = {};
     const files: Record<string, string> = {};
     const hosts: string[] = [];
-    const inputs: Record<string, string> = { repository: 'virtual' };
     const ctx = {
       provider: 'jfrog' as const,
       username: 'ci',
       password: 'p',
       home: '/h',
       enforce: true,
-      input: (n: string) => inputs[n] ?? '',
-      flag: () => true,
-      repo: (n: string, v?: string) => v ?? (inputs[n] || inputs.repository!),
+      repository: 'virtual',
       url: (k: 'maven' | 'npm' | 'pip' | 'go' | 'spm', r: string) => `https://jf/${k}/${r}`,
       write: (p: string, c: string) => void (files[p] = c),
       read: (p: string) => files[p] ?? '',

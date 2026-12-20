@@ -30,8 +30,8 @@ platform-actions/
     ├── backend-api/                contrato y publicación: openapi-lint · breaking-changes · apim-publish
     ├── library/build/              librerías maven · gradle · npm: verify (pruebas + Sonar) · publish (GitHub Packages)
     └── mobile/
-        ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release
-        ├── ios/                    setup (usa xcode-select) · xcode-select · build-test · build-release
+        ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release · crashlytics-symbols · dynatrace-symbols
+        ├── ios/                    setup (usa xcode-select) · xcode-select · build-test · build-release (configuration Release o Chaos) · crashlytics-symbols · dynatrace-symbols
         ├── react-native/           setup · build-test (el binario lo hacen android/ios tras expo prebuild)
         └── distribute/             firebase · kobiton · google-play · app-store
 ```
@@ -40,7 +40,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 
 | Paso | Java | Node.js | Go | Python (Functions) | Android | iOS | React Native |
 |---|---|---|---|---|---|---|---|
-| `setup` | Temurin + Maven + Nexus | Node + npm + Nexus | Go + GOPROXY Nexus | Python + pip Nexus | JDK + SDK + Gradle | Xcode + XcodeGen + Pods | Node + `expo prebuild` |
+| `setup` | Temurin + Maven | Node + npm | Go | Python + pip | JDK + SDK + Gradle | Xcode + XcodeGen + Pods | Node + `expo prebuild` |
 | `build-test` (`run-tests: false` = solo compilar) | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
 | artefacto (`dist`: `upload: false` cuando la imagen se construye en el mismo job) | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
 
@@ -61,8 +61,10 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `notify-teams` | Tarjeta adaptativa en un canal de Microsoft Teams (webhook de Workflows): estado, hechos, enlaces (incluye el del run) y menciones; sin webhook no hace nada |
 | | `azure-keyvault-secrets` | Lee secretos de un Azure Key Vault (requiere `azure-login`); valores enmascarados en el output `json` |
 | | `load-vars` · `load-secrets` · `load-secrets-kv` | Variables y secretos de las apps desde YAML versionado en `platform-workflows` (`env-vars/`, `secrets-hv/`, `secrets-kv/`): variables no secretas por ambiente · secretos de HashiCorp Vault (AppRole) · secretos de Azure Key Vault (OIDC de `azure-login`, Key Vault por ambiente con `keyvault.names`). Exportan al resto del job; `output.type: file` escribe archivos (keystore, plist) |
-| | `platform-config` | Composite que carga la configuración de una app (tipo `mobile-android`, `backend-ms`, `backend-fun`… + `apps/<app>.yml`) con `load-vars` y `load-secrets` (Vault) o `load-secrets-kv` (Key Vault, con su `azure-login`). La usan los builds de mobile, microservicios y Functions |
-| | `artifact-registry` | Registro de artefactos corporativo para todo el job: Nexus, JFrog Artifactory o Azure Artifacts. Maven (`~/.m2/settings.xml` con mirror, perfil activo con repositories y pluginRepositories y `altRelease/SnapshotDeploymentRepository` para `mvn deploy`, sin tocar el `pom.xml`), Gradle (init script), npm (`~/.npmrc`, global o por scope), pip, Go y Swift Package Manager (`registries.json` + `~/.netrc`, solo JFrog; los builds de Xcode agregan `-packageDependencySCMToRegistryTransformation` cuando está configurado). Un módulo por ecosistema en `src/ecosystems/`. Detecta los ecosistemas por los archivos del repo. Con `enforce` (por defecto) el repo no decide de dónde salen los artefactos: borra `settings.xml` del repo y los `-s` de `.mvn/maven.config`, quita `repositories`, `pluginRepositories`, `distributionManagement` y `alt*DeploymentRepository` de los `pom.xml`, el registry y las credenciales de `.npmrc` / `.yarnrc` / `.yarnrc.yml`, `pip.conf` y los `--index-url` de los requirements, `registries.json` / `mirrors.json` de SwiftPM, y en Gradle redirige al registro todo repositorio Maven declarado; cada cambio queda como warning en el archivo |
+| | `platform-config` | Composite que carga las variables de una app (`env-vars/<tipo>.yml` + `env-vars/apps/<app>.yml`) con `load-vars`. La usan los builds de mobile, microservicios y Functions |
+| | `platform-secrets-hv` | Composite que carga los secretos de una app desde HashiCorp Vault (`secrets-hv/<tipo>.yml` + `apps/<app>.yml`) con `load-secrets`. Solo recibe los inputs de Vault |
+| | `platform-secrets-kv` | Composite que carga los secretos de una app desde Azure Key Vault (`secrets-kv/<tipo>.yml` + `apps/<app>.yml`) con `azure-login` y `load-secrets-kv`. Solo recibe los inputs de Azure |
+| | `artifact-registry` | Registro de artefactos corporativo para todo el job: Nexus, JFrog Artifactory o Azure Artifacts. Inputs: `provider`, `url`, `repository` y `technology` (`maven` \| `gradle` \| `npm` \| `pip` \| `go` \| `spm`, varias o `auto`); credenciales por entorno (`ARTIFACT_USERNAME` / `ARTIFACT_PASSWORD`). Maven (`~/.m2/settings.xml` con mirror y perfil activo con repositories y pluginRepositories, sin tocar el `pom.xml`), Gradle (init script), npm (`~/.npmrc`), pip, Go y Swift Package Manager (`registries.json` + `~/.netrc`, solo JFrog; los builds de Xcode agregan `-packageDependencySCMToRegistryTransformation` cuando está configurado). Un módulo por ecosistema en `src/ecosystems/`. Con `technology: auto` detecta los ecosistemas por los archivos del repo. Con `enforce` (por defecto) el repo no decide de dónde salen los artefactos: borra `settings.xml` del repo y los `-s` de `.mvn/maven.config`, quita `repositories`, `pluginRepositories`, `distributionManagement` y `alt*DeploymentRepository` de los `pom.xml`, el registry y las credenciales de `.npmrc` / `.yarnrc` / `.yarnrc.yml`, `pip.conf` y los `--index-url` de los requirements, `registries.json` / `mirrors.json` de SwiftPM, y en Gradle redirige al registro todo repositorio Maven declarado; cada cambio queda como warning en el archivo |
 | | `jira-sync` | Tickets de Jira de un cambio (claves explícitas, texto o commits entre dos refs; `from-ref: latest-release` = desde lo que está en prod): comentario, fixVersion (la crea; `release-version` la marca liberada) y transición. Jira Cloud (email + API token, API v3) o Data Center (PAT, API v2); los errores avisan sin cortar el pipeline |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD/GitFlow, CHANGELOG, plantilla, tamaño |
 | | `commit-lint` | Conventional Commits con commitlint empaquetado (`@commitlint/config-conventional`; JavaScript, sin instalar nada), sin merge commits, commits firmados; resumen por commit |
@@ -76,7 +78,9 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `codeql-config/<dominio>/<tecnología>/{pr,analysis}.yml` | Archivos de análisis CodeQL por dominio (`backend-ms`, `backend-fun`, `mobile`, `library`) y tecnología: `pr` (`security-extended`, en `pull_request`) y `analysis` (`security-and-quality`, en `push` / manual / nocturno), con `paths-ignore` por tecnología (`build`, `.gradle`, `node_modules`, `Pods`, `target`, `vendor`…). `codeql-scan` (input `config`) y `codeql-stack` (input `domain`) eligen el perfil por evento |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
 | | `checkov-scan` | Checkov sobre código Terraform o sobre un plan (`plan-directory`); excepciones con motivo en `.checkov.yaml` |
-| | `dast-scan` | `engine`: `zap` (baseline / API con OpenAPI) · `fortify-sc-dast` (ScanCentral DAST vía SSC con fcli: inicia con los scan settings del servicio y espera a que complete) · `fortify-fod` (FoD DAST Automated, asíncrono). fcli con la action oficial `fortify/github-action/setup` |
+| | `dast-zap` | OWASP ZAP sobre QA: `baseline` o API scan con el OpenAPI del servicio; falla con hallazgos bloqueantes |
+| | `dast-fortify-sc` | Fortify ScanCentral DAST vía SSC con fcli: inicia con los scan settings del servicio y espera a que complete. fcli con la action oficial `fortify/github-action/setup` |
+| | `dast-fortify-fod` | Fortify on Demand DAST Automated (asíncrono) para el release ya configurado en FoD |
 | | `mobile-sast` | mobsfscan → SARIF (Android/iOS/RN) |
 | | `image-verify` | Antes de promover / desplegar: firma Cosign keyless de un workflow de `platform-workflows` (main o tag) + attestation SPDX (mismo control que Kyverno, adelantado) |
 | | `artifact-attest` | Provenance SLSA (`actions/attest-build-provenance`) de archivos (AAB, IPA, JAR…) o de una imagen por digest; verificable con `gh attestation verify`. El job necesita `id-token: write` y `attestations: write` |
@@ -87,8 +91,10 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno) |
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
 | | `kobiton-appium` | Corre WebdriverIO en dispositivos reales sobre `kobiton-app` (o sube `app-path` con `distribute/kobiton`) |
-| | `contract-tests` | Pact: `publish`, `can-i-deploy` y `record-deployment` contra el Pact Broker con la imagen oficial `pact-cli` |
+| | `contract-publish` | Pact: publica en el Pact Broker los pactos del PR (versión = commit probado) con la imagen oficial `pact-cli` |
+| | `contract-deploy` | Pact: `can-i-deploy` (antes de prod) o `record-deployment` (después); la versión vX.Y.Z se resuelve al commit del PR que la originó |
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
+| | `mobile-experiment` | Resuelve el experimento con el Policy Engine de `platform-chaos-engineering` y lo corre en Kobiton con la suite `chaos`: blackbox con comandos de dispositivo, whitebox con política firmada para el Chaos SDK (`kobiton-app-chaos` + `sdk-key`). Exige verdict `Pass`; `Skipped` si no aplica a la plataforma o falta el build de testing |
 | **platform-engineering** | `container-build` · `image-promote` | Imagen solo runtime con el binario ya construido en el runner / rc → final con el mismo digest |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
 | | `helm-deploy` | Despliegue con `helm upgrade` desde el pipeline para servicios con `deployer: helm` en su `app.yaml` (sin Argo CD): mismos values que el ApplicationSet, namespace etiquetado, toma la propiedad de recursos de Argo CD y vuelve a la revisión anterior si falla |
@@ -101,10 +107,13 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `terraform-cost-comment` | Un comentario en el PR con el costo mensual de todos los planes (Infracost) |
 | | `terraform-validate` | fmt + validate + `terraform test` de cada módulo o stack de una carpeta, sin credenciales |
 | | `terraform-policy` · `terraform-cost` | Sobre el `tfplan` de `terraform` (command `plan`): políticas Rego con Conftest (binario verificado por SHA256; deny falla, warn anota; `*_test.rego` se verifican antes) · costo mensual y diferencia con Infracost (`max-monthly-increase` opcional) |
-| | `ivanti-change` | Gestión de cambios en Ivanti Neurons for ITSM (OData + REST API key): `open` (evidencias del pipeline; campos configurables por tenant con `fields-json`), `wait-approval` (CAB; rechazo o plazo vencido = no se despliega), `close` (resultado y estado) |
+| | `ivanti-change-open` | Ivanti Neurons for ITSM (OData + REST API key): abre el cambio con las evidencias del pipeline; campos configurables por tenant con `fields-json` |
+| | `ivanti-change-approval` | Espera la aprobación del cambio (CAB): rechazo o plazo vencido = no se despliega |
+| | `ivanti-change-close` | Cierra el cambio con el resultado del deploy (éxito / fallo / cancelado) y su estado |
 | | `dynatrace-deployment` | Evento `CUSTOM_DEPLOYMENT` (Events API v2) sobre las entidades del servicio; con `verify-minutes` revisa los problemas que Davis abrió desde el despliegue (`fail-on-problems` para cortar) |
 | | `gitops-diff` | En un PR de `platform-gitops-aks`: render Helm (chart desde un checkout de `platform-charts`) de cada `envs/<env>/<servicio>` afectado en base y head (chart en `chartRevision` + values del servicio en `sourceRevision` + values GitOps) y diff en un comentario fijo (Secrets redactados) |
-| | `deploy-freeze` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): `check` corta el pipeline (un JSON inválido también); `enable` / `except` / `disable` lo administran |
+| | `deploy-freeze-check` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): corta el pipeline con una ventana vigente sin excepción para el repo (un JSON inválido también) |
+| | `deploy-freeze-window` | Administra las ventanas de `DEPLOY_FREEZE`: `enable` / `except` / `disable` |
 | | `dora-metrics` | Frecuencia, lead time, tasa de fallos y recuperación por repo, desde los runs de `workflow-prod.yml` y `workflow-rollback.yml` |
 | **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<tribu>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Tribu/squad (custom properties/topics del repo) y los equipos por rol de la tribu (`<tribu>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-gitops-aks/envs` |
@@ -119,7 +128,9 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `aks-restart-workload` · `aks-diagnostics` | Reinicio de Rollout/Deployment (`kind: auto` detecta cuál) esperando Healthy · diagnóstico de solo lectura |
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | | `credentials-expiry` | Vencimientos de certificados (PEM/DER/P12), perfiles `.mobileprovision`, tokens de SonarQube y Dynatrace y fechas declaradas (`nombre=YYYY-MM-DD`); output `report` para Teams |
-| | `gitops-app` | Cambios en `platform-gitops-aks`: alta de servicio y cuota de namespace (PR) y ambientes efímeros por PR (commit) |
+| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yaml` y `values.yaml` por ambiente y namespace en el AppProject) |
+| | `gitops-namespace-quota` | Cuota del namespace de un servicio en un ambiente (PR) |
+| | `gitops-preview` | Ambientes efímeros por PR (commit): `create`, `destroy` o `cleanup` (PR cerrados o vencidos) |
 | | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |
 | | `github-security-alerts` · `github-access-review` | Alertas de GHAS por squad con SLA · revisión de accesos para auditoría (CSV) |
 | | `github-user-offboard` | Baja de una persona: inventario y retiro de sus equipos, accesos directos y, opcional, la organización |
@@ -127,12 +138,12 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
 | **domains/backend-ms/db-migration** | — | Flyway (`validate` / `info` / `migrate`) o Liquibase (`validate` / `status` / `update`) con las imágenes oficiales fijadas por digest; credenciales solo por variables de entorno del contenedor |
 | **domains/library/build** | — | `mode: verify` (build + pruebas + Sonar con el scanner del stack) · `mode: publish` (fija la versión y publica en GitHub Packages; idempotente en maven y npm) |
-| **domains/mobile/crashlytics-symbols** | — | Símbolos a Firebase Crashlytics: android `mapping.txt` con firebase-tools (`crashlytics:mappingfile:upload --resource-file` con el mapping file id compilado en la app) + `.so` nativas (`crashlytics:symbols:upload`), WIF de GCP · ios dSYM con `upload-symbols` del SDK (CocoaPods o SPM) |
+| **domains/mobile/android/crashlytics-symbols** · **domains/mobile/ios/crashlytics-symbols** | — | Símbolos a Firebase Crashlytics: android `mapping.txt` con firebase-tools (`crashlytics:mappingfile:upload --resource-file` con el mapping file id compilado en la app) + `.so` nativas (`crashlytics:symbols:upload`), WIF de GCP · ios dSYM con `upload-symbols` del SDK (CocoaPods o SPM). Cada plataforma recibe solo sus inputs |
 | **domains/mobile/rollout-advance** | — | Rollout escalonado de Google Play según Android Vitals (crash y ANR): avanza, espera o detiene. `report` solo recomienda. iOS no aplica: el phased release avanza solo |
 | **domains/mobile/firebase-test-lab** | — | Pruebas en Firebase Test Lab con gcloud (WIF): android `robo` (sin escribir pruebas) o `instrumentation`, ios `xctest`; resultado por dispositivo en el resumen, falla si alguna prueba falla |
 | **domains/mobile/app-size** | — | Tamaño de APK / AAB / IPA en el resumen y presupuesto opcional (`max-mb`, `max-growth-percent` sobre `baseline-bytes`) |
 | **domains/mobile/store-compliance** | — | Antes de las tiendas: android `bundletool validate` + `targetSdkVersion` mínimo + permisos sensibles que exigen declaración en Play Console · ios `PrivacyInfo.xcprivacy` (app y frameworks) + vigencia del perfil embebido. Por defecto solo anota |
-| **domains/mobile/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado) |
+| **domains/mobile/android/dynatrace-symbols** · **domains/mobile/ios/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado). Cada plataforma recibe solo sus inputs |
 | **domains/mobile/distribute** | `firebase` · `kobiton` · `google-play` · `app-store` | App Distribution (WIF) · App Repository de Kobiton (`uploadUrl` → S3 → `POST /apps`; outputs `app`, `version-id`, `app-id`) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
 
 ## Convenciones

@@ -77,8 +77,20 @@ importers:
       '@actions/github':
         specifier: 'catalog:'
         version: 9.1.1
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
-  platform-engineering/deploy-freeze:
+  platform-engineering/deploy-freeze-check:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  platform-engineering/deploy-freeze-window:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'
@@ -135,7 +147,25 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
-  platform-engineering/ivanti-change:
+  platform-engineering/ivanti-change-approval:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  platform-engineering/ivanti-change-close:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  platform-engineering/ivanti-change-open:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'
@@ -375,7 +405,7 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
-  self-service/gitops-app:
+  self-service/gitops-namespace-quota:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'
@@ -383,9 +413,24 @@ importers:
       '@platform-actions/lib':
         specifier: workspace:*
         version: link:../../lib
-      yaml:
+
+  self-service/gitops-preview:
+    dependencies:
+      '@actions/core':
         specifier: 'catalog:'
-        version: 2.9.1
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  self-service/gitops-service-register:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
 
   self-service/ownership-resolve:
     dependencies:

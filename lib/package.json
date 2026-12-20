@@ -14,6 +14,7 @@
   "dependencies": {
     "@actions/core": "catalog:",
     "@actions/exec": "catalog:",
-    "@actions/github": "catalog:"
+    "@actions/github": "catalog:",
+    "yaml": "catalog:"
   }
 }

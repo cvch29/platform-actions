@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/deploy-freeze-window",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Administra las ventanas de congelamiento de producción en la variable de organización DEPLOY_FREEZE.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

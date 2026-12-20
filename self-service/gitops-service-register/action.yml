@@ -1,0 +1,41 @@
+name: gitops-service-register
+description: >-
+  Alta de un servicio en el repo GitOps: abre un PR con envs/<env>/<servicio>/app.yaml y values.yaml por ambiente y agrega el namespace al AppProject.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con contents y pull-requests write en el repo GitOps."
+    required: true
+  gitops-repository:
+    description: "Repositorio GitOps owner/nombre."
+    required: true
+  gitops-ref:
+    description: "Rama principal del repo GitOps."
+    required: false
+    default: "main"
+  service-name:
+    description: "Servicio (= repositorio)."
+    required: true
+  namespace:
+    description: "Namespace en AKS."
+    required: true
+  team:
+    description: "Slug del equipo dueño."
+    required: true
+  environments:
+    description: "Ambientes separados por coma."
+    required: false
+    default: "dev,qa,prod"
+  requester:
+    description: "Solicitante (auditoría)."
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: "URL del PR."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/deploy-freeze-check",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Corta el pipeline de producción si hay una ventana de congelamiento vigente sin excepción para el repositorio.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

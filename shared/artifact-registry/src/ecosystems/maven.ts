@@ -7,42 +7,22 @@ const xml = (s: string) =>
 
 export interface MavenOptions {
   url: string;
-  releasesUrl?: string;
-  snapshotsUrl?: string;
-  mirror: boolean;
   username: string;
   password: string;
 }
 
 export function mavenSettings(o: MavenOptions): string {
-  const server = (id: string) =>
-    `    <server>\n      <id>${id}</id>\n      <username>${xml(o.username)}</username>\n      <password>${xml(o.password)}</password>\n    </server>`;
   const repo = (tag: string) =>
     `        <${tag}>\n          <id>platform</id>\n          <url>${xml(o.url)}</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>true</enabled></snapshots>\n        </${tag}>`;
-  const props: string[] = [];
-  if (o.releasesUrl)
-    props.push(
-      `        <altReleaseDeploymentRepository>platform-releases::${xml(o.releasesUrl)}</altReleaseDeploymentRepository>`,
-    );
-  if (o.snapshotsUrl)
-    props.push(
-      `        <altSnapshotDeploymentRepository>platform-snapshots::${xml(o.snapshotsUrl)}</altSnapshotDeploymentRepository>`,
-    );
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">',
     '  <servers>',
-    server('platform'),
-    ...(o.releasesUrl ? [server('platform-releases')] : []),
-    ...(o.snapshotsUrl ? [server('platform-snapshots')] : []),
+    `    <server>\n      <id>platform</id>\n      <username>${xml(o.username)}</username>\n      <password>${xml(o.password)}</password>\n    </server>`,
     '  </servers>',
-    ...(o.mirror
-      ? [
-          '  <mirrors>',
-          `    <mirror>\n      <id>platform</id>\n      <mirrorOf>*</mirrorOf>\n      <url>${xml(o.url)}</url>\n    </mirror>`,
-          '  </mirrors>',
-        ]
-      : []),
+    '  <mirrors>',
+    `    <mirror>\n      <id>platform</id>\n      <mirrorOf>*</mirrorOf>\n      <url>${xml(o.url)}</url>\n    </mirror>`,
+    '  </mirrors>',
     '  <profiles>',
     '    <profile>',
     '      <id>platform</id>',
@@ -52,7 +32,6 @@ export function mavenSettings(o: MavenOptions): string {
     '      <pluginRepositories>',
     repo('pluginRepository'),
     '      </pluginRepositories>',
-    ...(props.length ? ['      <properties>', ...props, '      </properties>'] : []),
     '    </profile>',
     '  </profiles>',
     '  <activeProfiles>',
@@ -116,26 +95,11 @@ export const maven: Ecosystem = {
     return undefined;
   },
   configure(ctx) {
-    const url = ctx.url('maven', ctx.repo('maven-repository'));
-    const rel = ctx.input('maven-releases-repository');
-    const snap = ctx.input('maven-snapshots-repository') || rel;
-    const releasesUrl = rel ? ctx.url('maven', ctx.repo('maven-releases-repository')) : undefined;
-    const snapshotsUrl = snap ? ctx.url('maven', ctx.repo('maven-snapshots-repository', snap)) : undefined;
+    const url = ctx.url('maven', ctx.repository);
     ctx.write(
       join(ctx.home, '.m2', 'settings.xml'),
-      mavenSettings({
-        url,
-        releasesUrl,
-        snapshotsUrl,
-        mirror: ctx.enforce || ctx.flag('maven-mirror'),
-        username: ctx.username,
-        password: ctx.password,
-      }),
+      mavenSettings({ url, username: ctx.username, password: ctx.password }),
     );
-    return {
-      url,
-      where: `~/.m2/settings.xml${releasesUrl ? ' (deploy configurado)' : ''}`,
-      output: ['maven-url', url],
-    };
+    return { url, where: '~/.m2/settings.xml', output: ['maven-url', url] };
   },
 };

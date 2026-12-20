@@ -37,18 +37,6 @@ inputs:
     description: "npm: versión LTS de Node.js (22 | 24)."
     required: false
     default: "24"
-  registry-url:
-    description: "Grupo de dependencias en Nexus (maven | npm). Vacío = registries públicos. gradle: lo define el proyecto."
-    required: false
-    default: ""
-  registry-username:
-    description: "Usuario de Nexus (maven)."
-    required: false
-    default: ""
-  registry-password:
-    description: "Password / token de Nexus (maven y npm)."
-    required: false
-    default: ""
   sonar-host-url:
     description: "verify: URL https de SonarQube."
     required: false
@@ -106,9 +94,6 @@ runs:
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
       with:
         java-version: ${{ inputs.java-version }}
-        nexus-url: ${{ inputs.registry-url }}
-        nexus-username: ${{ inputs.registry-username }}
-        nexus-password: ${{ inputs.registry-password }}
     - name: Setup Java (Gradle)
       if: inputs.stack == 'gradle'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -123,8 +108,6 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
         working-directory: ${{ inputs.working-directory }}
-        npm-registry: ${{ inputs.registry-url }}
-        npm-token: ${{ inputs.registry-password }}
 
     - name: Build and test
       if: inputs.mode == 'verify' && inputs.stack == 'maven'

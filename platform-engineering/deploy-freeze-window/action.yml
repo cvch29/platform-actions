@@ -1,0 +1,47 @@
+name: deploy-freeze-window
+description: >-
+  Administra las ventanas de congelamiento de producción en la variable de organización DEPLOY_FREEZE (JSON): enable
+  crea o actualiza una ventana, except exceptúa un repositorio y disable la elimina. Las ventanas vencidas se depuran.
+author: DevSecOps
+
+inputs:
+  operation:
+    description: "enable | except | disable."
+    required: true
+  token:
+    description: "Token de GitHub App con organization_actions_variables: write."
+    required: true
+  organization:
+    description: "Organización."
+    required: true
+  id:
+    description: "Identificador de la ventana (kebab-case), ej. cierre-anual."
+    required: true
+  from:
+    description: "enable: inicio ISO 8601 con zona horaria (2026-12-24T18:00:00-05:00)."
+    required: false
+    default: ""
+  to:
+    description: "enable: fin ISO 8601 con zona horaria."
+    required: false
+    default: ""
+  reason:
+    description: "enable: motivo (10-200 caracteres)."
+    required: false
+    default: ""
+  by:
+    description: "enable: solicitante (auditoría)."
+    required: false
+    default: ""
+  repository:
+    description: "except: repositorio exceptuado (sin owner)."
+    required: false
+    default: ""
+
+outputs:
+  freezes:
+    description: "Ventanas resultantes (JSON)."
+
+runs:
+  using: node24
+  main: dist/index.mjs
