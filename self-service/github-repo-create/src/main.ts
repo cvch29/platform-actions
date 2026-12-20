@@ -161,7 +161,6 @@ async function main(): Promise<void> {
     `*                   ${sq}`,
     `/.github/           ${pl}`,
     `/renovate.json      ${pl}`,
-    `/.trivyignore       ${pl}`,
     `/.gitleaks.toml     ${pl}`,
     `/.gitleaksignore    ${pl}`,
     `/Dockerfile         ${pl} ${sq}`,

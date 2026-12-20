@@ -11,7 +11,7 @@ inputs:
   app-pattern:
     description: "Regex de rutas que afectan a la aplicación (build, imagen, despliegue)."
     required: false
-    default: '^(src/|pom\.xml$|Dockerfile$|\.dockerignore$|helm/|\.trivyignore$|CHANGELOG\.md$)'
+    default: '^(src/|pom\.xml$|Dockerfile$|\.dockerignore$|helm/|CHANGELOG\.md$)'
   workflows-pattern:
     description: "Regex de rutas de CI/CD y gobierno del repositorio."
     required: false

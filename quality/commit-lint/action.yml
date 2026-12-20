@@ -2,17 +2,14 @@ name: commit-lint
 description: >-
   Buenas prácticas de commits del PR: Conventional Commits (commitlint con @commitlint/config-conventional empaquetado
   en la action, sin instalar nada en el runner), sin merge commits (exige rebase) y, opcionalmente, commits firmados y
-  verificados. Los commits se leen por la API; solo requiere checkout para leer el archivo de configuración.
+  verificados. Las reglas son de plataforma (commitlint.yml de la action, iguales para todos los repos); un
+  .commitlintrc del repo se ignora con un aviso. Los commits se leen por la API.
 author: DevSecOps
 
 inputs:
   github-token:
     description: "Token con contents read y pull-requests read."
     required: true
-  config-file:
-    description: "Configuración de commitlint (YAML o JSON) del repo del servicio; extends solo @commitlint/config-conventional."
-    required: false
-    default: ".commitlintrc.yml"
   require-signed-commits:
     description: "Exigir que todos los commits estén firmados y verificados por GitHub (true | false)."
     required: false

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 
 import * as core from '@actions/core';
 import { context } from '@actions/github';
@@ -8,28 +8,25 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
 import { bool, str } from '@platform-actions/lib/inputs';
 
-import { conventionalParser, resolveRules } from './config.js';
+import { conventionalParser, PLATFORM_CONFIG, REPO_CONFIG, resolveRules } from './config.js';
 
 async function main(): Promise<void> {
-  const configFile = str('config-file', {
-    required: true,
-    pattern: /^(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/,
-    message: 'config-file inválido',
-  });
   const signed = bool('require-signed-commits');
   const merges = bool('allow-merge-commits');
   const pr = context.payload.pull_request?.number;
   if (!pr) fail('commit-lint se ejecuta en eventos pull_request');
 
-  const text = await readFile(configFile, 'utf8').catch(() =>
-    fail(`No existe ${configFile} (requiere checkout del repo)`),
-  );
   let config: ReturnType<typeof resolveRules>;
   try {
-    config = resolveRules(text);
+    config = resolveRules(await readFile(PLATFORM_CONFIG, 'utf8'));
   } catch (e) {
-    fail(`${configFile}: ${message(e)}`);
+    fail(`Configuración de plataforma de commitlint: ${message(e)}`);
   }
+  const local = (await readdir('.').catch(() => [] as string[])).filter((f) => REPO_CONFIG.test(f));
+  if (local.length)
+    core.warning(
+      `${local.join(', ')} del repo no se usa: las reglas de commits son de plataforma (platform-actions/quality/commit-lint/commitlint.yml). Puedes borrarlo.`,
+    );
   const parser = await conventionalParser();
 
   const gh = client(str('github-token', { required: true }));

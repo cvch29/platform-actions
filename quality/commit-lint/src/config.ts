@@ -6,6 +6,10 @@ import { parse } from 'yaml';
 
 export const CONVENTIONAL = '@commitlint/config-conventional';
 
+export const PLATFORM_CONFIG = new URL('../commitlint.yml', import.meta.url);
+
+export const REPO_CONFIG = /^(\.commitlintrc(\.(ya?ml|json|[cm]?js|ts))?|commitlint\.config\.([cm]?js|ts))$/;
+
 export interface RepoConfig {
   extends?: string | string[];
   rules?: Record<string, unknown>;

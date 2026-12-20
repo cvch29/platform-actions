@@ -1,5 +1,8 @@
 name: sca-scan
-description: SCA de dependencias y licencias con Trivy (filesystem). Publica SARIF en Code Scanning y bloquea por severidad.
+description: >-
+  SCA de dependencias y licencias con Trivy (filesystem). Publica SARIF en Code Scanning y bloquea por severidad. Las
+  excepciones (CVE aceptados) son de plataforma: exceptions/<repo>.trivyignore de esta action, aprobadas por PR a
+  platform-actions; un .trivyignore del repo se ignora con un aviso.
 author: DevSecOps
 
 inputs:
@@ -31,6 +34,29 @@ runs:
         [[ "$UNFIXED" =~ ^(true|false)$ ]] || { echo "::error::ignore-unfixed debe ser true|false"; exit 1; }
         [[ -e "$REF" ]] || { echo "::error::scan-ref no existe"; exit 1; }
 
+    - name: Platform exceptions
+      shell: bash
+      env:
+        REPO: ${{ github.event.repository.name }}
+        DIR: ${{ github.action_path }}/exceptions
+      run: |
+        set -euo pipefail
+        [[ "$REPO" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Nombre de repo no soportado: $REPO"; exit 1; }
+        SRC="$DIR/$REPO.trivyignore"
+        if [[ -f "$SRC" ]]; then
+          cp "$SRC" .platform-trivyignore
+          N=$(grep -cvE '^[[:space:]]*(#|$)' .platform-trivyignore || true)
+          echo "Excepciones de plataforma: security/sca-scan/exceptions/$REPO.trivyignore ($N)"
+          TODAY=$(date -u +%Y-%m-%d)
+          while read -r ID EXP; do
+            if [[ "$EXP" == exp:* && "${EXP#exp:}" < "$TODAY" ]]; then echo "::warning::Excepción vencida: $ID (${EXP#exp:}); Trivy vuelve a reportarla"; fi
+          done < <(grep -vE '^[[:space:]]*(#|$)' .platform-trivyignore || true)
+        else
+          : > .platform-trivyignore
+          echo "Sin excepciones de plataforma para $REPO"
+        fi
+        [[ ! -f .trivyignore ]] || echo "::warning::.trivyignore del repo no se usa: las excepciones se aprueban en platform-actions/security/sca-scan/exceptions/$REPO.trivyignore. Puedes borrarlo."
+
     - name: Trivy FS
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
@@ -39,6 +65,7 @@ runs:
         scanners: vuln,license
         format: sarif
         output: trivy-sca.sarif
+        trivyignores: .platform-trivyignore
         exit-code: "0"
 
     - name: Upload SARIF
@@ -56,6 +83,11 @@ runs:
         format: table
         severity: ${{ inputs.severity }}
         ignore-unfixed: ${{ inputs.ignore-unfixed }}
-        trivyignores: .trivyignore
+        trivyignores: .platform-trivyignore
         exit-code: "1"
         skip-setup-trivy: true
+
+    - name: Clean exceptions
+      if: always()
+      shell: bash
+      run: rm -f .platform-trivyignore
