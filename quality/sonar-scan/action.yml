@@ -82,6 +82,10 @@ inputs:
     description: "Versión del plugin org.sonarqube (sonarqube-gradle-plugin) que se inyecta (scanner gradle)."
     required: false
     default: "7.5.0.8588"
+  allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false). El token viaja sin cifrar; solo mientras SonarQube no tenga TLS."
+    required: false
+    default: "false"
   skip-signature-verification:
     description: "Scanner cli: omitir la verificación de firma del binario descargado (true | false; true si hay proxy/espejo)."
     required: false
@@ -165,6 +169,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         HOST: ${{ inputs.sonar-host-url }}
+        ALLOW_HTTP: ${{ inputs.allow-http }}
         KEY: ${{ inputs.project-key }}
         NAME: ${{ inputs.project-name || github.event.repository.name }}
         APP_VERSION: ${{ inputs.app-version }}
@@ -189,7 +194,12 @@ runs:
         RETENTION: ${{ inputs.report-retention-days }}
       run: |
         set -euo pipefail
-        [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https"; exit 1; }
+        [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
+        if [[ "$HOST" =~ ^http://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$ && "$ALLOW_HTTP" == "true" ]]; then
+          echo "::warning::SonarQube por http ($HOST): el token viaja sin cifrar. Excepción temporal (SONAR_ALLOW_HTTP); pasar a https"
+        else
+          [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https (http solo con SONAR_ALLOW_HTTP=true, temporal)"; exit 1; }
+        fi
         [[ "$KEY" =~ ^[A-Za-z0-9_.:-]{3,100}$ ]] || { echo "::error::project-key inválido"; exit 1; }
         [[ "$NAME" =~ ^[A-Za-z0-9_.:()-]{1,100}$ ]] || { echo "::error::project-name inválido (sin espacios: letras, números, . _ : ( ) -)"; exit 1; }
         [[ "$SCANNER" =~ ^(maven|gradle|cli)$ ]] || { echo "::error::scanner debe ser maven|gradle|cli"; exit 1; }

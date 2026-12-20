@@ -41,6 +41,10 @@ inputs:
     description: "verify: URL https de SonarQube."
     required: false
     default: ""
+  sonar-allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false)."
+    required: false
+    default: "false"
   sonar-token:
     description: "verify: token de SonarQube."
     required: false
@@ -132,6 +136,7 @@ runs:
         gradle: ./gradlew
         working-directory: ${{ inputs.working-directory }}
         sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
     - name: Sonar
@@ -141,6 +146,7 @@ runs:
         scanner: cli
         working-directory: ${{ inputs.working-directory }}
         sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
         extra-properties: |

@@ -15,6 +15,10 @@ inputs:
   sonar-host-url:
     description: "URL https de SonarQube."
     required: true
+  sonar-allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false)."
+    required: false
+    default: "false"
   sonar-token:
     description: "Token de SonarQube."
     required: true
@@ -45,6 +49,7 @@ runs:
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
         sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
         scanner: gradle
@@ -68,6 +73,7 @@ runs:
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
         sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
         extra-properties: |
@@ -86,6 +92,7 @@ runs:
       uses: cvch29/platform-actions/quality/sonar-scan@main
       with:
         sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
         extra-properties: |
