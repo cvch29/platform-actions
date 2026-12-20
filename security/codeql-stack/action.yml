@@ -43,7 +43,7 @@ runs:
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM="-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources "; fi
         case "$STACK" in
           java)                echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=mvn -B -ntp -DskipTests package" ;;
-          gradle)              echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=./gradlew --no-daemon -x test assemble" ;;
+          gradle)              echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=./gradlew --no-daemon clean assemble -x test --no-build-cache --no-configuration-cache -Pkotlin.incremental=false -Pkotlin.compiler.execution.strategy=in-process" ;;
           android)             echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=" ;;
           nodejs|react-native) echo "language=javascript-typescript"; echo "mode=none";     echo "cmd=" ;;
           golang)              echo "language=go";                   echo "mode=autobuild"; echo "cmd=" ;;
@@ -79,6 +79,6 @@ runs:
       with:
         language: ${{ steps.lang.outputs.language }}
         build-mode: ${{ steps.lang.outputs.mode }}
-        build-command: ${{ inputs.stack == 'android' && format('{0} --no-daemon assembleDebug', steps.android.outputs.gradle) || steps.lang.outputs.cmd }}
+        build-command: ${{ inputs.stack == 'android' && format('{0} --no-daemon clean assembleDebug --no-build-cache --no-configuration-cache -Pkotlin.incremental=false -Pkotlin.compiler.execution.strategy=in-process', steps.android.outputs.gradle) || steps.lang.outputs.cmd }}
         queries: ${{ inputs.queries }}
         config: ${{ inputs.domain && format('{0}/{1}', inputs.domain, inputs.tech || inputs.stack) || '' }}
