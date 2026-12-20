@@ -1,0 +1,38 @@
+name: github-repo-access
+description: >-
+  Otorga o revoca el acceso de otro equipo a un repositorio por la API de GitHub, sin Terraform. admin nunca por
+  autoservicio; los equipos dueños (<tribu>-dev/-dev-lt/-qa) y los globales de plataforma no se tocan. Idempotente.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con administration write sobre el repositorio y members read."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Repositorio (sin owner)."
+    required: true
+  team-slug:
+    description: "Equipo que recibe o pierde el acceso (ej. otra-tribu-dev)."
+    required: true
+  permission:
+    description: "Permiso al otorgar. Valores permitidos: pull | triage | push | maintain."
+    required: false
+    default: "pull"
+  operation:
+    description: "Operación. Valores permitidos: grant | revoke."
+    required: false
+    default: "grant"
+  protected-teams:
+    description: "Equipos cuyo acceso no se toca (dueños y plataforma), separados por coma."
+    required: true
+  dry-run:
+    description: "Solo muestra el cambio (true | false)."
+    required: false
+    default: "false"
+
+runs:
+  using: node24
+  main: dist/index.mjs

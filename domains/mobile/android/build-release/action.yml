@@ -79,9 +79,27 @@ runs:
         [[ "$MODULE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "::error::module inválido"; exit 1; }
         [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version-name inválido"; exit 1; }
         [[ "$VCODE" =~ ^[0-9]+$ ]] && (( VCODE >= 1 && VCODE <= 2100000000 )) || { echo "::error::version-code fuera de rango"; exit 1; }
+        missing=()
+        [[ -n "$KS_B64" ]] || missing+=(ANDROID_KEYSTORE_BASE64)
+        [[ -n "$KS_PASS" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
+        [[ -n "$KEY_ALIAS" ]] || missing+=(ANDROID_KEY_ALIAS)
+        [[ -n "$KEY_PASS" ]] || missing+=(ANDROID_KEY_PASSWORD)
+        (( ${#missing[@]} == 0 )) || { echo "::error::Secretos de firma vacíos o no disponibles para este repo: ${missing[*]}"; exit 1; }
         KS="$RUNNER_TEMP/upload.jks"
         umask 077
-        echo "$KS_B64" | base64 -d > "$KS"
+        printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS" 2>/dev/null \
+          || { rm -f "$KS"; echo "::error::ANDROID_KEYSTORE_BASE64 no es base64 válido (genéralo con: base64 -i upload.jks | tr -d '\\n')"; exit 1; }
+        if ! keytool -list -keystore "$KS" -storepass:env KS_PASS >/dev/null 2>&1; then
+          rm -f "$KS"
+          echo "::error::ANDROID_KEYSTORE_BASE64 no decodifica a un keystore legible con ANDROID_KEYSTORE_PASSWORD (¿base64 doble, archivo equivocado o password incorrecta?)"
+          exit 1
+        fi
+        if ! keytool -list -keystore "$KS" -storepass:env KS_PASS -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+          ALIASES=$(keytool -list -v -keystore "$KS" -storepass:env KS_PASS 2>/dev/null | sed -n 's/^Alias name: //p' | paste -sd, -)
+          rm -f "$KS"
+          echo "::error::El keystore no tiene el alias de ANDROID_KEY_ALIAS (alias disponibles: ${ALIASES:-ninguno})"
+          exit 1
+        fi
         "$GRADLE" --no-daemon ":$MODULE:bundleRelease" ":$MODULE:assembleRelease" \
           -PversionName="$VNAME" -PversionCode="$VCODE" \
           -Pandroid.injected.signing.store.file="$KS" \
@@ -92,7 +110,9 @@ runs:
         AAB=$(find "$MODULE/build/outputs/bundle/release" -name '*.aab' | head -1)
         APK=$(find "$MODULE/build/outputs/apk/release" -name '*.apk' | head -1)
         [[ -f "$AAB" && -f "$APK" ]] || { echo "::error::No se generaron AAB/APK"; exit 1; }
-        "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -3
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner -type f | sort -V | tail -1)
+        [[ -x "$APKSIGNER" ]] || { echo "::error::No se encontró apksigner en $ANDROID_HOME/build-tools"; exit 1; }
+        "$APKSIGNER" verify --print-certs "$APK" | head -3
         MAPPING="$MODULE/build/outputs/mapping/release/mapping.txt"
         if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; echo "::notice::Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
         RES=$(grep -rl --include='*.xml' 'com.google.firebase.crashlytics.mapping_file_id' "$MODULE/build/generated" "$MODULE/build/intermediates" 2>/dev/null | grep -i release | head -1 || true)

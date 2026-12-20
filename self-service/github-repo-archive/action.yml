@@ -1,0 +1,32 @@
+name: github-repo-archive
+description: >-
+  Baja (archivado) de un repositorio de componente por la API de GitHub, sin Terraform: exige confirmación con el
+  nombre, nunca platform-*, y que no siga desplegado en GitOps (envs/<env>/<repo>). Agrega el topic decommissioned y
+  archiva. Idempotente: un repo ya archivado no se toca.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con administration write sobre el repositorio y contents read sobre el repo GitOps."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Repositorio a archivar (sin owner)."
+    required: true
+  confirm:
+    description: "Debe ser exactamente el nombre del repositorio."
+    required: true
+  gitops-repository:
+    description: "Repositorio GitOps owner/nombre (vacío = no comprobar despliegues)."
+    required: false
+    default: ""
+  dry-run:
+    description: "Solo comprueba y muestra lo que haría (true | false)."
+    required: false
+    default: "false"
+
+runs:
+  using: node24
+  main: dist/index.mjs

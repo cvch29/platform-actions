@@ -1,9 +1,9 @@
 {
-  "name": "@platform-actions/tf-github-vars",
+  "name": "@platform-actions/github-repo-access",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Paso interno de las composites tf-github-*: construye el tfvars.json del módulo terraform/github (repository, team o repo-access) combinando los inputs, el state y, si el recurso existe en GitHub…",
+  "description": "Otorga o revoca el acceso de un equipo a un repositorio por la API de GitHub (sin Terraform).",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

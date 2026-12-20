@@ -273,6 +273,24 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  self-service/github-repo-access:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  self-service/github-repo-archive:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   self-service/github-repo-create:
     dependencies:
       '@actions/core':
@@ -389,15 +407,6 @@ importers:
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
-
-  self-service/tf-github-vars:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../lib
 
   shared/actor-validate:
     dependencies:

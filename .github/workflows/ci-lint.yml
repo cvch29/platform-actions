@@ -43,12 +43,10 @@ jobs:
               if node and meta['runs'].get('main') != 'dist/index.mjs':
                   errors.append(f'{path}: las actions JavaScript usan main: dist/index.mjs (src/main.ts + pnpm build)')
               src = ts(path.rsplit('/', 1)[0]) if node else ''
-              params = ts('self-service/tf-github-vars') if 'toJSON(inputs)' in text else ''
               for name, spec in (meta.get('inputs') or {}).items():
                   if 'description' not in spec or 'required' not in spec:
                       errors.append(f'{path}: input {name} sin description/required')
-                  used = re.search(r'inputs\.' + re.escape(name) + r'\b', text) or f"'{name}'" in src \
-                      or re.search(r"p(\.|\[')" + re.escape(name) + r"\b", params) or f"'{name}'" in params
+                  used = re.search(r'inputs\.' + re.escape(name) + r'\b', text) or f"'{name}'" in src
                   if not used:
                       errors.append(f'{path}: input {name} declarado y no usado')
               for name, spec in (meta.get('outputs') or {}).items():
