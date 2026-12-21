@@ -41,6 +41,14 @@ inputs:
   repo-token:
     description: "Token de GitHub App con contents read sobre el repo de pruebas."
     required: true
+  qa-email:
+    description: "Correo de la cuenta de prueba de la app (secret, opcional): llega a la suite como QA_EMAIL."
+    required: false
+    default: ""
+  qa-password:
+    description: "Contraseña de la cuenta de prueba de la app (secret, opcional): llega a la suite como QA_PASSWORD."
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -98,8 +106,11 @@ runs:
         PLATFORM: ${{ inputs.platform }}
         SUITE: ${{ inputs.suite }}
         DEVICES: ${{ inputs.devices }}
+        QA_EMAIL: ${{ inputs.qa-email }}
+        QA_PASSWORD: ${{ inputs.qa-password }}
       run: |
         set -euo pipefail
+        [[ -n "$QA_EMAIL" && -n "$QA_PASSWORD" ]] || echo "::notice::Sin cuenta de prueba (E2E_QA_EMAIL / E2E_QA_PASSWORD): las pruebas que necesitan sesión se omiten"
         npm ci --no-audit --no-fund
         npx wdio run "wdio.$PLATFORM.conf.ts" --suite "$SUITE"
 

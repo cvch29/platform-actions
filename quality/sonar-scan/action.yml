@@ -249,6 +249,11 @@ runs:
           SCOPE="-Dsonar.branch.name=$BRANCH"
         fi
         PROPS=""; HAS_JACOCO=""; HAS_LINT=""; HAS_REF=""
+        if [[ -n "$COV_REPORTS$LINT_REPORTS" ]]; then
+          [[ "$PWD" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "::error::Directorio de trabajo con caracteres no soportados: $PWD"; exit 1; }
+        fi
+        absolute() { [[ -z "$1" ]] || tr ',' '\n' <<<"$1" | sed "s#^#$PWD/#" | paste -sd, -; }
+        COV_REPORTS=$(absolute "$COV_REPORTS"); LINT_REPORTS=$(absolute "$LINT_REPORTS")
         EXCL=$(tr '\n' ',' <<<"$COV_EXCL" | tr -d '[:space:]' | sed -E 's/,+/,/g; s/^,//; s/,$//')
         while IFS= read -r line; do
           line="$(echo "$line" | xargs)"; [[ -z "$line" ]] && continue
