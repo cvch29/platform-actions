@@ -1,7 +1,8 @@
 name: build-task
 description: >-
   Permite o rechaza el task de build que envía una app según allowlist.yml, que mantiene DevSecOps: stack, ambiente,
-  tribu dueña (custom property tribu) y repositorio. Un task que no está en la lista no se ejecuta.
+  tribu dueña (custom property tribu) y repositorio. Un task que no está en la lista no se ejecuta. En produccion
+  exige además el mismo task con el que QA certificó el rc.
 author: DevSecOps
 
 inputs:
@@ -18,12 +19,18 @@ inputs:
     description: "Task enviado por la app. Vacío = el default del stack (pr o build), que también debe estar permitido."
     required: false
     default: ""
+  certified-tag:
+    description: "rc certificado por QA (vX.Y.Z-rc.N). Obligatorio en produccion; en los demás ambientes no se usa."
+    required: false
+    default: ""
+  certified-file:
+    description: "Asset del Release del rc con el buildTask usado (build-info-<nombre>.json). Obligatorio en produccion."
+    required: false
+    default: ""
 
 outputs:
   task:
     description: "Task permitido."
-  default:
-    description: "Task por defecto del stack para ese ambiente."
 
 runs:
   using: node24

@@ -115,3 +115,21 @@ export async function downloadAssets(
   }
   return out;
 }
+
+export async function releaseAsset(
+  gh: GitHub,
+  owner: string,
+  repo: string,
+  release: Release,
+  name: string,
+): Promise<string | null> {
+  const asset = release.assets.find((a) => a.name === name);
+  if (!asset) return null;
+  const res = await gh.rest.repos.getReleaseAsset({
+    owner,
+    repo,
+    asset_id: asset.id,
+    headers: { accept: 'application/octet-stream' },
+  });
+  return Buffer.from(res.data as unknown as ArrayBuffer).toString('utf8');
+}

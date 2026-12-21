@@ -4,10 +4,12 @@ import * as core from '@actions/core';
 
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, splitRepo } from '@platform-actions/lib/github';
-import { choice, str } from '@platform-actions/lib/inputs';
+import { choice, RX, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
+import { findRelease, releaseAsset } from '@platform-actions/lib/releases';
 
 import { defaultTask, ENVIRONMENTS, normalize, parseAllowlist, rejection } from './allowlist.js';
+import { certifiedTask } from './certified.js';
 
 async function main(): Promise<void> {
   const name = str('stack', { required: true, pattern: /^[a-z][a-z0-9-]*$/ });
@@ -29,8 +31,26 @@ async function main(): Promise<void> {
       `build-task ${shown} ${reason}. Pide el cambio a DevSecOps en platform-actions/shared/build-task/allowlist.yml`,
     );
 
+  if (environment === 'produccion') {
+    const tag = str('certified-tag', {
+      required: true,
+      pattern: RX.rcTag,
+      message: 'certified-tag debe ser vX.Y.Z-rc.N',
+    });
+    const file = str('certified-file', { required: true, pattern: /^build-info-[a-z]+\.json$/ });
+    const release = await findRelease(gh, owner, repo, tag);
+    const certified = certifiedTask(release && (await releaseAsset(gh, owner, repo, release, file)), file);
+    if (!certified)
+      core.warning(
+        `${tag} no registra su build-task en ${file}: se compara con el task por defecto ${JSON.stringify(fallback)}`,
+      );
+    if (task !== (certified ?? fallback))
+      fail(
+        `QA certificó ${tag} con ${JSON.stringify(certified ?? fallback)} y prod usaría ${shown}: envía el mismo task en release y prod`,
+      );
+  }
+
   core.setOutput('task', task);
-  core.setOutput('default', fallback);
   core.info(`build-task permitido: ${shown} · ${environment} · tribu ${tribu || 'sin definir'} · ${repo}`);
   await core.summary
     .addRaw(

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { defaultTask, ENVIRONMENTS, parseAllowlist, rejection, type Request } from '../src/allowlist.js';
+import { certifiedTask } from '../src/certified.js';
+import { lint } from '../src/lint.js';
 
 const STD = ':app:bundleRelease :app:assembleRelease';
 const BANCA = ':app:bundleBancaRelease :app:assembleBancaRelease';
@@ -36,6 +38,8 @@ describe('allowlist.yml', () => {
       }
     }
   });
+  it('no tiene problemas de formato, alcance ni reglas repetidas', () =>
+    expect(lint(parseAllowlist(readFileSync(new URL('../allowlist.yml', import.meta.url), 'utf8')))).toEqual([]));
   it('el task de PR no sirve para compilar ni al revés', () => {
     const { android } = parseAllowlist(readFileSync(new URL('../allowlist.yml', import.meta.url), 'utf8'));
     expect(rejection(android!.tasks, req({ task: android!.default.pr!, environment: 'produccion' }))).toMatch(
@@ -69,4 +73,58 @@ describe('rejection', () => {
     expect(rejection(more, req({ environment: 'produccion', tribu: 'creditos' }))).toBeNull();
     expect(rejection(more, req({ environment: 'produccion' }))).toMatch(/tribu canales/);
   });
+});
+
+describe('lint', () => {
+  const problems = (...rules: string[]) => lint(parseAllowlist(yml(rules.join('\n      - ')))).join('\n');
+  const both = 'environments: [calidad, produccion]';
+  it('acepta un flavor limitado a una tribu', () =>
+    expect(problems(`{task: "${BANCA}", ${both}, tribus: [canales]}`)).toBe(''));
+  it.each([
+    ['sin dos puntos inicial', [`{task: "lintDebug", environments: [pr]}`], /formato no válido para pr/],
+    [
+      'release con flavors distintos',
+      [`{task: ":app:bundleARelease :app:assembleBRelease", ${both}}`],
+      /formato no válido/,
+    ],
+    ['calidad sin produccion', [`{task: "${STD}", environments: [calidad]}`], /está en calidad y no en produccion/],
+    ['produccion sin calidad', [`{task: "${STD}", environments: [produccion]}`], /está en produccion y no en calidad/],
+    [
+      'calidad y produccion en tribus distintas',
+      [
+        `{task: "${STD}", environments: [calidad], tribus: [canales]}`,
+        `{task: "${STD}", environments: [produccion], tribus: [creditos]}`,
+      ],
+      /está en calidad y no en produccion/,
+    ],
+    ['regla duplicada', [`{task: "${STD}", ${both}}`, `{task: "${STD}", ${both}}`], /tasks\[1\].*repetido/],
+    [
+      'regla cubierta por otra general',
+      [`{task: "${STD}", ${both}, tribus: [canales]}`, `{task: "${STD}", ${both}}`],
+      /tasks\[0\].*repetido/,
+    ],
+  ])('avisa: %s', (_, rules, message) => expect(problems(...rules)).toMatch(message));
+  it('acepta calidad y produccion en reglas separadas de la misma tribu', () =>
+    expect(
+      problems(
+        `{task: "${STD}", environments: [calidad], tribus: [canales]}`,
+        `{task: "${STD}", environments: [produccion], tribus: [canales]}`,
+      ),
+    ).toBe(''));
+  it('avisa si el stack no compila con task', () =>
+    expect(
+      lint({ python: { default: { pr: 'pytest' }, tasks: [{ task: 'pytest', environments: ['desarrollo'] }] } }).join(),
+    ).toMatch(/python no usa task en desarrollo/));
+});
+
+describe('certifiedTask', () => {
+  const file = 'build-info-ms.json';
+  it('lee y normaliza el task del rc', () =>
+    expect(certifiedTask('{"buildTask":"clean  verify "}', file)).toBe('clean verify'));
+  it.each([[null], ['{"platform":"android"}']])('sin registro devuelve null: %s', (text) =>
+    expect(certifiedTask(text, file)).toBeNull(),
+  );
+  it.each([['no json'], ['{"buildTask":""}'], ['{"buildTask":5}']])('falla si está dañado: %s', (text) =>
+    expect(() => certifiedTask(text, file)).toThrow(/build-info-ms\.json/),
+  );
 });
