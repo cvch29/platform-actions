@@ -1,0 +1,30 @@
+name: build-task
+description: >-
+  Permite o rechaza el task de build que envía una app según allowlist.yml, que mantiene DevSecOps: stack, ambiente,
+  tribu dueña (custom property tribu) y repositorio. Un task que no está en la lista no se ejecuta.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token del workflow (github.token) para leer la custom property tribu del repo."
+    required: true
+  stack:
+    description: "Stack de allowlist.yml (android)."
+    required: true
+  environment:
+    description: "Ambiente del build: desarrollo | calidad | produccion."
+    required: true
+  task:
+    description: "Task enviado por la app. Vacío = el default del stack, que también debe estar permitido."
+    required: false
+    default: ""
+
+outputs:
+  task:
+    description: "Task permitido."
+  default:
+    description: "Task por defecto del stack."
+
+runs:
+  using: node24
+  main: dist/index.mjs

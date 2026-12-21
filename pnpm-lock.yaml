@@ -483,6 +483,18 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/build-task:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+
   shared/gitflow-backmerge:
     dependencies:
       '@actions/core':

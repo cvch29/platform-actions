@@ -30,7 +30,7 @@ platform-actions/
     ├── backend-api/                contrato y publicación: openapi-lint · breaking-changes · apim-publish
     ├── library/build/              librerías maven · gradle · npm: verify (pruebas + Sonar) · publish (GitHub Packages)
     └── mobile/
-        ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release (tasks permitidos en `allowed-tasks.txt`) · crashlytics-symbols · dynatrace-symbols
+        ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release · crashlytics-symbols · dynatrace-symbols
         ├── ios/                    setup (usa xcode-select) · xcode-select · build-test · build-release (configuration Release o Chaos) · crashlytics-symbols · dynatrace-symbols
         ├── react-native/           setup · build-test (el binario lo hacen android/ios tras expo prebuild)
         └── distribute/             firebase · kobiton · google-play · app-store
@@ -62,6 +62,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `pr-gate` | Gate final del pipeline de PR (`PR / PR gate`): aprueba o bloquea según el resultado de cada job y deja un resumen con contexto del PR, estado, duración y enlace por job, pasos que fallaron o avisaron, motivo de los jobs omitidos, Quality Gate de SonarQube con enlace al análisis y tablas de condiciones y métricas, más el enlace al artifact `sonar-report` (outputs `sonar-quality-gate` / `sonar-dashboard-url` / `sonar-summary` de quality; si faltan, arma el enlace con `sonar-host-url` y `sonar-project-key`) y qué revisar. Publica el mismo resumen como comentario del PR, que se actualiza en cada run (`comment`). Lee los jobs del run con `actions: read` (sin él, solo el resultado por job) y comenta con `pull-requests: write` |
 | | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la tribu dueña (`<tribu>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `repo-branching` | Estrategia de ramas del repo (`tbd \| gitflow`) desde la custom property `branching` o el topic `branching-*`; un valor enviado por el workflow tiene prioridad y avisa si no coincide |
+| | `build-task` | Permite o rechaza el task de build que envía la app según `allowlist.yml` (mantenida por DevSecOps): `stacks.<stack>.tasks[]` con `task` y `environments` obligatorios, `tribus` y `repos` opcionales (sin ellos vale para todos). La tribu sale de la custom property; coincidencia exacta |
 | | `dependency-cache` | Caché de npm, Go o pip en modo `read`, `write` (solo en `main` o `develop`) o `none`; en un tag siempre `none`. La usan los `setup` de cada stack |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
@@ -191,7 +192,7 @@ platform-actions/
 
 ```
 quality/               commit-lint
-shared/                actor-validate · repo-branching · pr-gate · release-tag · release-publish · release-cut · gitflow-backmerge · tbd-cherry-pick
+shared/                actor-validate · repo-branching · build-task · pr-gate · release-tag · release-publish · release-cut · gitflow-backmerge · tbd-cherry-pick
 platform-engineering/  release-readiness · gitops-history · js-actions-publish
 self-service/          authorize · ownership-resolve · service-resolve · github-repo-create · github-repo-protect
                        github-repo-environments · github-repo-diagnose · github-org-custom-properties

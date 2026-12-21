@@ -1,0 +1,89 @@
+import { parse } from 'yaml';
+
+import { fail } from '@platform-actions/lib/action';
+
+export const ENVIRONMENTS = ['desarrollo', 'calidad', 'produccion'] as const;
+export type Environment = (typeof ENVIRONMENTS)[number];
+
+export interface Rule {
+  task: string;
+  environments: string[];
+  tribus?: string[];
+  repos?: string[];
+}
+export interface Stack {
+  default: string;
+  tasks: Rule[];
+}
+export interface Request {
+  task: string;
+  environment: Environment;
+  tribu: string;
+  repo: string;
+}
+
+type Dict = Record<string, unknown>;
+
+const NAME = /^[A-Za-z0-9_.-]+$/;
+const TASK = /^[A-Za-z0-9:._=, -]+$/;
+
+function dict(value: unknown, where: string, keys?: string[]): Dict {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    fail(`allowlist.yml: ${where} debe ser un mapa`);
+  const unknown = keys && Object.keys(value).filter((k) => !keys.includes(k));
+  if (unknown?.length) fail(`allowlist.yml: ${where} tiene claves no válidas: ${unknown.join(', ')}`);
+  return value as Dict;
+}
+
+function names(value: unknown, where: string, allowed?: readonly string[]): string[] {
+  if (!Array.isArray(value) || !value.length) fail(`allowlist.yml: ${where} debe ser una lista con al menos un valor`);
+  for (const v of value)
+    if (typeof v !== 'string' || !NAME.test(v) || (allowed && !allowed.includes(v)))
+      fail(`allowlist.yml: ${where} tiene un valor no válido: ${String(v)}`);
+  return value as string[];
+}
+
+function command(value: unknown, where: string): string {
+  if (typeof value !== 'string' || !TASK.test(value)) fail(`allowlist.yml: ${where} no es un task válido`);
+  return normalize(value);
+}
+
+export const normalize = (task: string) => task.trim().replace(/ +/g, ' ');
+
+export function parseAllowlist(text: string): Record<string, Stack> {
+  const root = dict(parse(text), 'el archivo', ['apiVersion', 'stacks']);
+  if (root.apiVersion !== 'platform/v1') fail('allowlist.yml: apiVersion debe ser platform/v1');
+  const stacks: Record<string, Stack> = {};
+  for (const [name, raw] of Object.entries(dict(root.stacks, 'stacks'))) {
+    const s = dict(raw, name, ['default', 'tasks']);
+    if (!Array.isArray(s.tasks) || !s.tasks.length) fail(`allowlist.yml: ${name}.tasks debe tener al menos un task`);
+    stacks[name] = {
+      default: command(s.default, `${name}.default`),
+      tasks: s.tasks.map((item, i) => {
+        const where = `${name}.tasks[${i}]`;
+        const r = dict(item, where, ['task', 'environments', 'tribus', 'repos']);
+        return {
+          task: command(r.task, `${where}.task`),
+          environments: names(r.environments, `${where}.environments`, ENVIRONMENTS),
+          ...('tribus' in r && { tribus: names(r.tribus, `${where}.tribus`) }),
+          ...('repos' in r && { repos: names(r.repos, `${where}.repos`) }),
+        };
+      }),
+    };
+  }
+  return stacks;
+}
+
+export function rejection(rules: Rule[], req: Request): string | null {
+  const same = rules.filter((r) => r.task === req.task);
+  if (!same.length) return 'no está en la lista';
+  const reasons = same.map((r) => {
+    if (!r.environments.includes(req.environment))
+      return `no está permitido en ${req.environment} (solo ${r.environments.join(', ')})`;
+    if (r.tribus && !r.tribus.includes(req.tribu))
+      return `no está permitido para ${req.tribu ? `la tribu ${req.tribu}` : 'un repo sin custom property tribu'} (solo ${r.tribus.join(', ')})`;
+    if (r.repos && !r.repos.includes(req.repo)) return `no está permitido para el repo ${req.repo}`;
+    return null;
+  });
+  return reasons.includes(null) ? null : reasons.join('; ');
+}

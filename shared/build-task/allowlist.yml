@@ -1,0 +1,7 @@
+apiVersion: platform/v1
+stacks:
+  android:
+    default: ':app:bundleRelease :app:assembleRelease'
+    tasks:
+      - task: ':app:bundleRelease :app:assembleRelease'
+        environments: [desarrollo, calidad, produccion]

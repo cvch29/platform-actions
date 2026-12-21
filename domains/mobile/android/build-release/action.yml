@@ -13,7 +13,7 @@ inputs:
     required: false
     default: "."
   build-task:
-    description: "Tasks de Gradle que generan el AAB y el APK release: :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release. Solo se aceptan los de allowed-tasks.txt. Vacío = :app:bundleRelease :app:assembleRelease."
+    description: "Tasks de Gradle que generan el AAB y el APK release: :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release. El workflow lo valida antes con shared/build-task. Vacío = :app:bundleRelease :app:assembleRelease."
     required: false
     default: ""
   version-name:
@@ -94,9 +94,6 @@ runs:
         set -euo pipefail
         [[ "$BT" =~ ^[a-z][a-zA-Z0-9]{0,30}$ ]] || { echo "::error::build-type inválido"; exit 1; }
         TASK="${TASK:-:app:bundleRelease :app:assembleRelease}"
-        ALLOWED="$GITHUB_ACTION_PATH/allowed-tasks.txt"
-        [[ "$TASK" != *$'\n'* ]] && grep -Fxq -- "$TASK" "$ALLOWED" \
-          || { echo "::error::build-task no permitido. DevSecOps debe agregarlo a domains/mobile/android/build-release/allowed-tasks.txt de platform-actions"; exit 1; }
         RE='^:([a-z][a-z0-9_-]*):bundle([A-Z][A-Za-z0-9]*)?Release :([a-z][a-z0-9_-]*):assemble([A-Z][A-Za-z0-9]*)?Release$'
         [[ "$TASK" =~ $RE && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[3]}" && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[4]}" ]] \
           || { echo "::error::build-task debe ser :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release, con el mismo módulo y flavor"; exit 1; }
