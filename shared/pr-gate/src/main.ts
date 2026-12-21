@@ -52,6 +52,20 @@ async function main(): Promise<void> {
   const pr = context.payload.pull_request;
   const ok = passed(needs);
   const ref = context.ref.replace(/^refs\/(heads|tags)\//, '');
+  const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+  const analysis = sonar(needs, sonarHost, sonarKey, { pr: pr?.number, ref });
+  if (analysis?.detail)
+    try {
+      const { data } = await gh.rest.actions.listWorkflowRunArtifacts({
+        ...context.repo,
+        run_id: context.runId,
+        name: 'sonar-report',
+      });
+      const id = Math.max(0, ...data.artifacts.filter((a) => !a.expired).map((a) => a.id));
+      if (id) analysis.reportUrl = `${runUrl}/artifacts/${id}`;
+    } catch (e) {
+      core.info(`Sin enlace al reporte de Sonar: ${message(e)}`);
+    }
   const rs = rows(stages, needs, jobs, app, context.eventName);
   const md = render(
     rs,
@@ -67,8 +81,8 @@ async function main(): Promise<void> {
       author: (pr?.user as { login?: string } | undefined)?.login,
       runNumber: context.runNumber,
       attempt: context.runAttempt,
-      runUrl: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}/attempts/${context.runAttempt}`,
-      sonar: sonar(needs, sonarHost, sonarKey, { pr: pr?.number, ref }),
+      runUrl: `${runUrl}/attempts/${context.runAttempt}`,
+      sonar: analysis,
     },
     withJobs,
   );

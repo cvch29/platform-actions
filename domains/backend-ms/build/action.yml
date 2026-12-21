@@ -39,6 +39,9 @@ outputs:
   sonar-dashboard-url:
     description: "URL del análisis en SonarQube (vacío si no corrió Sonar)."
     value: ${{ steps.sonar-java.outputs.dashboard-url || steps.sonar-nodejs.outputs.dashboard-url || steps.sonar-golang.outputs.dashboard-url }}
+  sonar-summary:
+    description: "JSON con el detalle del análisis de SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-java.outputs.summary || steps.sonar-nodejs.outputs.summary || steps.sonar-golang.outputs.summary }}
 
 runs:
   using: composite

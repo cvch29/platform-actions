@@ -33,6 +33,15 @@ export interface Context {
 export interface Sonar {
   status: string;
   url: string;
+  detail?: SonarDetail;
+  reportUrl?: string;
+}
+
+export interface SonarDetail {
+  conditions: { name: string; value: string; threshold: string; ok: boolean }[];
+  metrics: { name: string; new: string; total: string }[];
+  issues: number;
+  hotspots: number;
 }
 
 export interface Stage {
@@ -71,6 +80,57 @@ const HINT: Record<string, string> = {
 
 const GATE: Record<string, string> = { OK: '✅', ERROR: '❌', WARN: '⚠️', NONE: '❔' };
 
+export function sonarDetail(text: string | undefined): SonarDetail | undefined {
+  if (!text) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const d = raw as Record<string, unknown>;
+  const list = (v: unknown): Record<string, unknown>[] =>
+    Array.isArray(v) ? v.filter((x) => typeof x === 'object' && x !== null).slice(0, 30) : [];
+  const cell = (v: unknown): string => esc(String(v ?? '—')).slice(0, 80);
+  const metrics = list(d.metrics).map((m) => ({ name: cell(m.name), new: cell(m.new), total: cell(m.total) }));
+  if (!metrics.length) return undefined;
+  return {
+    conditions: list(d.conditions).map((c) => ({
+      name: cell(c.name),
+      value: cell(c.value),
+      threshold: cell(c.threshold),
+      ok: c.ok === true,
+    })),
+    metrics,
+    issues: Number(d.issues) || 0,
+    hotspots: Number(d.hotspots) || 0,
+  };
+}
+
+function sonarSection(s: Sonar, d: SonarDetail): string[] {
+  const out = [
+    `### SonarQube · Quality Gate ${GATE[s.status] ?? '❔'} \`${esc(s.status) || 'sin resultado'}\``,
+    '',
+    `**${d.issues}** issues · **${d.hotspots}** hotspots por revisar · [Abrir en SonarQube](${s.url})${s.reportUrl ? ` · [Descargar reporte](${s.reportUrl})` : ''}`,
+    '',
+  ];
+  if (d.conditions.length)
+    out.push(
+      '| Condición | Valor | Umbral | Estado |',
+      '|---|---:|---:|:---:|',
+      ...d.conditions.map((c) => `| ${c.name} | ${c.value} | ${c.threshold} | ${c.ok ? '✅' : '❌'} |`),
+      '',
+    );
+  out.push(
+    '| Métrica | Código nuevo | Total |',
+    '|---|---:|---:|',
+    ...d.metrics.map((m) => `| ${m.name} | ${m.new} | ${m.total} |`),
+    '',
+  );
+  return out;
+}
+
 export function sonar(
   needs: Record<string, { result?: string; outputs?: Record<string, string> }>,
   host: string,
@@ -91,7 +151,8 @@ export function sonar(
     url = `${host.replace(/\/+$/, '')}/dashboard?${q.toString()}`;
   }
   if (!url) return undefined;
-  return { status: (out?.['sonar-quality-gate'] ?? '').toUpperCase(), url };
+  const detail = sonarDetail(out?.['sonar-summary']);
+  return { status: (out?.['sonar-quality-gate'] ?? '').toUpperCase(), url, ...(detail && { detail }) };
 }
 
 const EVENT: Record<string, string> = { schedule: 'nocturna', workflow_dispatch: 'manual' };
@@ -201,7 +262,7 @@ export function render(rs: Row[], ok: boolean, ctx: Context, withJobs: boolean):
       `${failed.length} etapa(s) fallaron: ${failed.map((r) => r.name).join(', ')}. Corrige y vuelve a hacer push o relanza los jobs fallidos.`,
     );
   else out.push('Una etapa no terminó correctamente.');
-  if (ctx.sonar)
+  if (ctx.sonar && !ctx.sonar.detail)
     out.push(
       '',
       `**SonarQube** · Quality Gate ${ctx.sonar.status ? `${GATE[ctx.sonar.status] ?? '❔'} \`${esc(ctx.sonar.status)}\`` : 'sin resultado'} · [Abrir análisis](${ctx.sonar.url})`,
@@ -223,6 +284,7 @@ export function render(rs: Row[], ok: boolean, ctx: Context, withJobs: boolean):
     }
     out.push('');
   }
+  if (ctx.sonar?.detail) out.push(...sonarSection(ctx.sonar, ctx.sonar.detail));
   if (!withJobs) out.push('_Sin detalle de jobs: el token no pudo leer el run (requiere actions read)._', '');
   out.push(`Run [#${ctx.runNumber}](${ctx.runUrl}) · intento ${ctx.attempt}`);
   return out.join('\n');

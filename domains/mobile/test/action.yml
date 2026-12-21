@@ -41,6 +41,9 @@ outputs:
   sonar-dashboard-url:
     description: "URL del análisis en SonarQube (vacío si no corrió Sonar)."
     value: ${{ steps.sonar-android.outputs.dashboard-url || steps.sonar-ios.outputs.dashboard-url || steps.sonar-react-native.outputs.dashboard-url }}
+  sonar-summary:
+    description: "JSON con el detalle del análisis de SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-android.outputs.summary || steps.sonar-ios.outputs.summary || steps.sonar-react-native.outputs.summary }}
 
 runs:
   using: composite

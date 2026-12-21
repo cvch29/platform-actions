@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { duration, parseStages, passed, render, rows, sonar, type Context, type Job } from '../src/render.js';
+import {
+  duration,
+  parseStages,
+  passed,
+  render,
+  rows,
+  sonar,
+  sonarDetail,
+  type Context,
+  type Job,
+} from '../src/render.js';
 
 const STAGES = parseStages('validation=Validate\npr-lint=PR lint\nquality=Quality\nsecurity=Security\n');
 
@@ -131,5 +141,43 @@ describe('pr-gate', () => {
         ref: 'main',
       }),
     ).toBeUndefined();
+  });
+
+  it('muestra condiciones y métricas de Sonar con el enlace al reporte', () => {
+    const summary = JSON.stringify({
+      conditions: [{ name: 'Cobertura', value: '93.1%', threshold: '≥ 50.0%', ok: true }],
+      metrics: [{ name: 'Cober|tura <b>', new: '93.1%', total: '70.3%' }],
+      issues: 0,
+      hotspots: 2,
+    });
+    const s = sonar(
+      {
+        quality: {
+          result: 'success',
+          outputs: {
+            'sonar-quality-gate': 'OK',
+            'sonar-dashboard-url': 'https://sonar.x/dashboard?id=k',
+            'sonar-summary': summary,
+          },
+        },
+      },
+      '',
+      '',
+      { pr: 1, ref: 'main' },
+    )!;
+    const md = render([], true, { ...CTX, sonar: { ...s, reportUrl: 'https://x/artifacts/9' } }, true);
+    expect(md).toContain('### SonarQube · Quality Gate ✅ `OK`');
+    expect(md).toContain(
+      '**0** issues · **2** hotspots por revisar · [Abrir en SonarQube](https://sonar.x/dashboard?id=k)',
+    );
+    expect(md).toContain('[Descargar reporte](https://x/artifacts/9)');
+    expect(md).toContain('| Cobertura | 93.1% | ≥ 50.0% | ✅ |');
+    expect(md).toContain('| Cober tura b | 93.1% | 70.3% |');
+    expect(md).not.toContain('Abrir análisis');
+  });
+
+  it('ignora un detalle de Sonar inválido y mantiene la línea resumida', () => {
+    for (const bad of [undefined, '', '{roto', 'null', '[]', '{"metrics":"x"}'])
+      expect(sonarDetail(bad)).toBeUndefined();
   });
 });

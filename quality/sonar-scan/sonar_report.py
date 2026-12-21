@@ -5,7 +5,8 @@
 2. Consulta el Quality Gate del análisis, las métricas, los issues abiertos y los security hotspots
    (del PR o de la rama).
 3. Escribe: reporte HTML autocontenido (<out-dir>/index.html), resumen en GITHUB_STEP_SUMMARY,
-   anotaciones en el diff del PR (hasta MAX_ANNOTATIONS) y outputs quality-gate / dashboard-url.
+   anotaciones en el diff del PR (hasta MAX_ANNOTATIONS) y outputs quality-gate / dashboard-url / summary
+   (JSON con condiciones y métricas, para el comentario del PR).
 
 Sale con 1 solo si el análisis no se pudo procesar (timeout o tarea fallida); el corte por Quality Gate
 lo hace el paso siguiente de la action. Variables: SONAR_HOST_URL, SONAR_TOKEN, KEY, MODE (pr|branch),
@@ -202,17 +203,25 @@ def main():
 
     s = [f"### SonarQube · Quality Gate {icon} `{status}` ({md(scope_txt)})", "", f"[Abrir en SonarQube]({dashboard})", ""]
     failed = [c for c in qg.get("conditions", []) if c.get("status") == "ERROR"]
-    if qg.get("conditions"):
+    conditions = []
+    for c in sorted(qg.get("conditions", []), key=lambda c: c.get("status") != "ERROR"):
+        mk = c.get("metricKey", "")
+        kind = next((k for n, o, _, k in METRICS if mk in (n, o)), "int" if "rating" not in mk else "rating")
+        limit = {"LT": "≥", "GT": "≤"}.get(c.get("comparator", ""), c.get("comparator", ""))
+        conditions.append({"name": METRIC_LABEL.get(mk, mk), "value": fmt(c.get("actualValue"), kind),
+                           "threshold": f"{limit} {fmt(c.get('errorThreshold'), kind)}", "ok": c.get("status") != "ERROR"})
+    metrics = [{"name": label, "new": fmt(measures.get(new), kind), "total": fmt(measures.get(overall), kind)}
+               for new, overall, label, kind in METRICS]
+    output("summary", json.dumps({"conditions": conditions, "metrics": metrics, "issues": issue_total,
+                                  "hotspots": hotspot_total}, ensure_ascii=False, separators=(",", ":")))
+    if conditions:
         s += ["| Condición | Valor | Umbral | Estado |", "|---|---:|---:|:---:|"]
-        for c in sorted(qg["conditions"], key=lambda c: c.get("status") != "ERROR"):
-            mk = c.get("metricKey", "")
-            kind = next((k for n, o, _, k in METRICS if mk in (n, o)), "int" if "rating" not in mk else "rating")
-            s.append(f"| {md(METRIC_LABEL.get(mk, mk))} | {fmt(c.get('actualValue'), kind)} | {c.get('comparator', '')} "
-                     f"{fmt(c.get('errorThreshold'), kind)} | {'❌' if c.get('status') == 'ERROR' else '✅'} |")
+        for c in conditions:
+            s.append(f"| {md(c['name'])} | {c['value']} | {c['threshold']} | {'✅' if c['ok'] else '❌'} |")
         s.append("")
     s += ["| Métrica | Código nuevo | Total |", "|---|---:|---:|"]
-    for new, overall, label, kind in METRICS:
-        s.append(f"| {label} | {fmt(measures.get(new), kind)} | {fmt(measures.get(overall), kind)} |")
+    for m in metrics:
+        s.append(f"| {m['name']} | {m['new']} | {m['total']} |")
     s += ["", f"**Issues abiertos:** {issue_total} · **Hotspots por revisar:** {hotspot_total}", ""]
     if rows:
         s += ["<details><summary>Issues (los 20 más severos)</summary>", "",
