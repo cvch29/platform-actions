@@ -12,6 +12,14 @@ inputs:
     description: "Scheme de Xcode con pruebas (ios)."
     required: false
     default: "App"
+  ios-sources:
+    description: "Carpetas de código para Sonar, separadas por coma (ios)."
+    required: false
+    default: "Sources"
+  ios-tests:
+    description: "Carpetas de pruebas para Sonar, separadas por coma (ios)."
+    required: false
+    default: "Tests"
   sonar-host-url:
     description: "URL https de SonarQube."
     required: true
@@ -69,6 +77,22 @@ runs:
           **/*Screen.kt,**/view/**,**/views/**,**/ui/**,**/components/**,**/component/**,
           **/dialog/**,**/dialogs/**,**/navigation/**,**/test/**,**/androidTest/**
 
+    - name: Validate iOS folders
+      if: inputs.stack == 'ios'
+      shell: bash
+      env:
+        SOURCES: ${{ inputs.ios-sources }}
+        TESTS: ${{ inputs.ios-tests }}
+      run: |
+        set -euo pipefail
+        for pair in "ios-sources=$SOURCES" "ios-tests=$TESTS"; do
+          name="${pair%%=*}"; value="${pair#*=}"
+          [[ "$value" =~ ^[A-Za-z0-9_-][A-Za-z0-9./_-]*(,[A-Za-z0-9_-][A-Za-z0-9./_-]*)*$ ]] || { echo "::error::$name inválido: '$value' (carpetas separadas por coma, sin espacios)"; exit 1; }
+          IFS=, read -r -a dirs <<<"$value"
+          for dir in "${dirs[@]}"; do
+            [[ -d "$dir" ]] || { echo "::error::$name: no existe la carpeta '$dir'; indícala en el workflow del repositorio"; exit 1; }
+          done
+        done
     - name: Setup iOS
       if: inputs.stack == 'ios'
       uses: cvch29/platform-actions/domains/mobile/ios/setup@main
@@ -87,9 +111,10 @@ runs:
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
         extra-properties: |
-          sonar.sources=Sources
-          sonar.tests=Tests
+          sonar.sources=${{ inputs.ios-sources }}
+          sonar.tests=${{ inputs.ios-tests }}
           sonar.coverageReportPaths=build/sonar-coverage.xml
+        coverage-exclusions: "**/UI/**,**/Screens/**"
 
     - name: Setup React Native
       if: inputs.stack == 'react-native'

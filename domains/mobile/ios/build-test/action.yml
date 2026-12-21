@@ -49,20 +49,33 @@ runs:
       run: |
         set -euo pipefail
         python3 - <<'PY'
-        import json, subprocess, xml.sax.saxutils as s
-        files = json.loads(subprocess.check_output(["xcrun", "xccov", "view", "--report", "--files-for-target", "--json", "build/TestResults.xcresult"]) or "[]")
-        out = ['<coverage version="1">']
-        for target in files:
-            for f in target.get("files", []):
-                path = f["path"]
-                lines = json.loads(subprocess.check_output(["xcrun", "xccov", "view", "--archive", "--file", path, "--json", "build/TestResults.xcresult"]))
-                out.append(f'<file path="{s.escape(path)}">')
-                for ln in lines.get(path, []):
-                    if ln.get("isExecutable"):
-                        out.append(f'<lineToCover lineNumber="{ln["line"]}" covered="{str(ln.get("executionCount", 0) > 0).lower()}"/>')
-                out.append('</file>')
-        out.append('</coverage>')
-        open("build/sonar-coverage.xml", "w").write("\n".join(out))
+        import json, os, subprocess, sys
+        from xml.sax.saxutils import quoteattr
+
+        def xccov(*args):
+            return json.loads(subprocess.check_output(["xcrun", "xccov", "view", *args, "--json", "build/TestResults.xcresult"]))
+
+        root = os.path.realpath(".") + os.sep
+        paths = {f["path"] for t in xccov("--report")["targets"] if not t["name"].endswith(".xctest") for f in t["files"]}
+        lines = xccov("--archive")
+        out, total, covered = ['<coverage version="1">'], 0, 0
+        for path in sorted(paths):
+            real = os.path.realpath(path)
+            if not real.startswith(root) or not os.path.isfile(real):
+                continue
+            out.append(f"<file path={quoteattr(os.path.relpath(real, root))}>")
+            for line in lines.get(path, []):
+                if line.get("isExecutable"):
+                    hit = line.get("executionCount", 0) > 0
+                    total, covered = total + 1, covered + hit
+                    out.append(f'<lineToCover lineNumber="{line["line"]}" covered="{str(hit).lower()}"/>')
+            out.append("</file>")
+        out.append("</coverage>")
+        if not total:
+            sys.exit("::error::El xcresult no tiene cobertura del código de la app")
+        with open("build/sonar-coverage.xml", "w") as f:
+            f.write("\n".join(out))
+        print(f"Cobertura: {covered}/{total} líneas ({100 * covered / total:.1f}%)")
         PY
 
     - name: Upload reports
