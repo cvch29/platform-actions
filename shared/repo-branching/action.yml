@@ -1,0 +1,24 @@
+name: repo-branching
+description: >-
+  Resuelve la estrategia de ramas del repositorio (tbd | gitflow) desde la custom property branching o, si no existe,
+  el topic branching-*. Falla si el repositorio no la declara.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token del workflow (github.token) para leer las custom properties y los topics del repo."
+    required: true
+  branching-strategy:
+    description: "Estrategia enviada por el workflow de la app (tbd | gitflow). Tiene prioridad y avisa si no coincide con el repo. Vacío = la del repo."
+    required: false
+    default: ""
+
+outputs:
+  strategy:
+    description: "tbd | gitflow."
+  source:
+    description: "De dónde salió: input | property | topic."
+
+runs:
+  using: node24
+  main: dist/index.mjs

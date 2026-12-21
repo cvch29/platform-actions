@@ -614,6 +614,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/repo-branching:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   shared/tbd-cherry-pick:
     dependencies:
       '@actions/core':

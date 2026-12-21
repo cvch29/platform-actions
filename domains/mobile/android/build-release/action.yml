@@ -12,10 +12,10 @@ inputs:
     description: "Directorio raíz del proyecto Gradle."
     required: false
     default: "."
-  module:
-    description: "Módulo de la app."
+  build-task:
+    description: "Tasks de Gradle que generan el AAB y el APK release: :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release. Solo se aceptan los de allowed-tasks.txt. Vacío = :app:bundleRelease :app:assembleRelease."
     required: false
-    default: "app"
+    default: ""
   version-name:
     description: "versionName (X.Y.Z o X.Y.Z-rc.N)."
     required: true
@@ -49,6 +49,12 @@ inputs:
     default: "android-release"
 
 outputs:
+  application-id:
+    description: "applicationId del APK generado."
+    value: ${{ steps.build.outputs.application-id }}
+  build-task:
+    description: "Tasks de Gradle del release (los estándar si build-task está vacío)."
+    value: ${{ steps.build.outputs.build-task }}
   aab-path:
     description: "Ruta al AAB firmado."
     value: ${{ steps.build.outputs.aab }}
@@ -74,7 +80,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         GRADLE: ${{ inputs.gradle }}
-        MODULE: ${{ inputs.module }}
+        TASK: ${{ inputs.build-task }}
         VNAME: ${{ inputs.version-name }}
         VCODE: ${{ inputs.version-code }}
         KS_FILE: ${{ inputs.keystore-file }}
@@ -87,10 +93,17 @@ runs:
       run: |
         set -euo pipefail
         [[ "$BT" =~ ^[a-z][a-zA-Z0-9]{0,30}$ ]] || { echo "::error::build-type inválido"; exit 1; }
-        TASK="${BT^}"
-        if [[ "$BT" == "release" ]]; then TASKS=(":$MODULE:bundleRelease" ":$MODULE:assembleRelease"); else TASKS=(":$MODULE:assemble$TASK"); fi
+        TASK="${TASK:-:app:bundleRelease :app:assembleRelease}"
+        ALLOWED="$GITHUB_ACTION_PATH/allowed-tasks.txt"
+        [[ "$TASK" != *$'\n'* ]] && grep -Fxq -- "$TASK" "$ALLOWED" \
+          || { echo "::error::build-task no permitido. DevSecOps debe agregarlo a domains/mobile/android/build-release/allowed-tasks.txt de platform-actions"; exit 1; }
+        RE='^:([a-z][a-z0-9_-]*):bundle([A-Z][A-Za-z0-9]*)?Release :([a-z][a-z0-9_-]*):assemble([A-Z][A-Za-z0-9]*)?Release$'
+        [[ "$TASK" =~ $RE && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[3]}" && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[4]}" ]] \
+          || { echo "::error::build-task debe ser :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release, con el mismo módulo y flavor"; exit 1; }
+        MODULE="${BASH_REMATCH[1]}"; FLAVOR="${BASH_REMATCH[2]}"
+        if [[ -n "$FLAVOR" ]]; then VARIANT="${FLAVOR,}${BT^}"; APK_DIR="${FLAVOR,}/$BT"; else VARIANT="$BT"; APK_DIR="$BT"; fi
+        if [[ "$BT" == "release" ]]; then read -ra TASKS <<< "$TASK"; else TASKS=(":$MODULE:assemble$FLAVOR${BT^}"); fi
         [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
-        [[ "$MODULE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "::error::module inválido"; exit 1; }
         [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version-name inválido"; exit 1; }
         [[ "$VCODE" =~ ^[0-9]+$ ]] && (( VCODE >= 1 && VCODE <= 2100000000 )) || { echo "::error::version-code fuera de rango"; exit 1; }
         missing=()
@@ -127,9 +140,9 @@ runs:
           -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
           -Pandroid.injected.signing.key.password="$KEY_PASS"
         [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
-        APK=$(find "$MODULE/build/outputs/apk/$BT" -name '*.apk' | head -1)
+        APK=$(find "$MODULE/build/outputs/apk/$APK_DIR" -name '*.apk' | head -1)
         if [[ "$BT" == "release" ]]; then
-          AAB=$(find "$MODULE/build/outputs/bundle/release" -name '*.aab' | head -1)
+          AAB=$(find "$MODULE/build/outputs/bundle/$VARIANT" -name '*.aab' | head -1)
           [[ -f "$AAB" && -f "$APK" ]] || { echo "::error::No se generaron AAB/APK"; exit 1; }
         else
           AAB=""
@@ -138,15 +151,20 @@ runs:
         APKSIGNER=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner -type f | sort -V | tail -1)
         [[ -x "$APKSIGNER" ]] || { echo "::error::No se encontró apksigner en $ANDROID_HOME/build-tools"; exit 1; }
         "$APKSIGNER" verify --print-certs "$APK" | head -3
-        MAPPING="$MODULE/build/outputs/mapping/$BT/mapping.txt"
+        AAPT2="$(dirname "$APKSIGNER")/aapt2"
+        APP_ID=$("$AAPT2" dump packagename "$APK")
+        [[ "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || { echo "::error::No se pudo leer el applicationId del APK"; exit 1; }
+        MAPPING="$MODULE/build/outputs/mapping/$VARIANT/mapping.txt"
         if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; echo "::notice::Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
-        RES=$(grep -rl --include='*.xml' 'com.google.firebase.crashlytics.mapping_file_id' "$MODULE/build/generated" "$MODULE/build/intermediates" 2>/dev/null | grep -i "$BT" | head -1 || true)
-        NATIVE=$(find "$MODULE/build/intermediates/merged_native_libs/$BT" -type d -name lib 2>/dev/null | head -1 || true)
+        RES=$(grep -rl --include='*.xml' 'com.google.firebase.crashlytics.mapping_file_id' "$MODULE/build/generated" "$MODULE/build/intermediates" 2>/dev/null | grep -i "$VARIANT" | head -1 || true)
+        NATIVE=$(find "$MODULE/build/intermediates/merged_native_libs/$VARIANT" -type d -name lib 2>/dev/null | head -1 || true)
         [[ -n "$NATIVE" ]] && find "$NATIVE" -name '*.so' | grep -q . || NATIVE=""
         {
+          echo "application-id=$APP_ID"; echo "build-task=$TASK"
           echo "aab=${AAB:+$WD/$AAB}"; echo "apk=$WD/$APK"; echo "mapping=$MAPPING"
           echo "crashlytics-resource=${RES:+$WD/$RES}"; echo "native-libs=${NATIVE:+$WD/$NATIVE}"
         } >> "$GITHUB_OUTPUT"
+        echo "Gradle: \`${TASKS[*]}\` · applicationId \`$APP_ID\`" >> "$GITHUB_STEP_SUMMARY"
         sha256sum ${AAB:+"$AAB"} "$APK" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload artifact

@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/repo-branching",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Resuelve la estrategia de ramas del repositorio (tbd | gitflow) desde la custom property branching, o el topic branching-*.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}
