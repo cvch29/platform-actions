@@ -1,0 +1,68 @@
+name: dependency-cache
+description: >-
+  Caché de dependencias de npm, Go o pip con la regla de la plataforma: write solo guarda si corre en main o develop
+  (build de dev), read solo restaura y none no usa caché. En un tag siempre es none. Ejecutar después de instalar la
+  toolchain. Java y Gradle usan la opción equivalente de su propio setup.
+author: DevSecOps
+
+inputs:
+  tool:
+    description: "Gestor de dependencias. Valores permitidos: npm | go | pip."
+    required: true
+  mode:
+    description: "read (solo lee) | write (lee y escribe, solo en main o develop) | none (sin caché)."
+    required: false
+    default: "read"
+  lock-files:
+    description: "Archivos que definen las dependencias, uno por línea. Su hash forma la clave."
+    required: true
+
+outputs:
+  mode:
+    description: "Modo aplicado: read | write | none."
+    value: ${{ steps.cache.outputs.mode }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve cache
+      id: cache
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        MODE: ${{ inputs.mode }}
+        REF: ${{ github.ref }}
+      run: |
+        set -euo pipefail
+        [[ "$TOOL" =~ ^(npm|go|pip)$ ]] || { echo "::error::tool debe ser npm | go | pip"; exit 1; }
+        [[ "$MODE" =~ ^(read|write|none)$ ]] || { echo "::error::mode debe ser read | write | none"; exit 1; }
+        if [[ "$REF" == refs/tags/* ]]; then MODE="none"; fi
+        if [[ "$MODE" == "write" && ! "$REF" =~ ^refs/heads/(main|develop)$ ]]; then MODE="read"; fi
+        PATHS=""
+        if [[ "$MODE" != "none" ]]; then
+          case "$TOOL" in
+            npm) PATHS=$(npm config get cache) ;;
+            go)  PATHS=$(go env GOMODCACHE GOCACHE) ;;
+            pip) PATHS=$(python3 -m pip cache dir) ;;
+          esac
+          [[ -n "$PATHS" ]] || { echo "::error::No se pudo resolver la carpeta de caché de $TOOL"; exit 1; }
+        fi
+        D="EOF_$(openssl rand -hex 8)"
+        { echo "mode=$MODE"; echo "paths<<$D"; echo "$PATHS"; echo "$D"; } >> "$GITHUB_OUTPUT"
+        echo "Caché de $TOOL: $MODE"
+
+    - name: Restore and save
+      if: steps.cache.outputs.mode == 'write'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.cache.outputs.paths }}
+        key: deps-${{ inputs.tool }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(inputs.lock-files) }}
+        restore-keys: deps-${{ inputs.tool }}-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Restore
+      if: steps.cache.outputs.mode == 'read'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.cache.outputs.paths }}
+        key: deps-${{ inputs.tool }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(inputs.lock-files) }}
+        restore-keys: deps-${{ inputs.tool }}-${{ runner.os }}-${{ runner.arch }}-

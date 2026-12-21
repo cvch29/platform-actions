@@ -31,6 +31,10 @@ inputs:
     description: "Clave del proyecto en SonarQube (mode verify)."
     required: false
     default: ""
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main o develop; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
 
 outputs:
   sonar-quality-gate:
@@ -58,6 +62,8 @@ runs:
     - name: Setup Java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
+      with:
+        cache: ${{ inputs.cache }}
     - name: Build
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
@@ -83,6 +89,8 @@ runs:
     - name: Setup Node.js
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
+      with:
+        cache: ${{ inputs.cache }}
     - name: Build
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
@@ -110,6 +118,8 @@ runs:
     - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
+      with:
+        cache: ${{ inputs.cache }}
     - name: Vet and test
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/build-test@main

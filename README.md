@@ -44,6 +44,16 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | `build-test` (`run-tests: false` = solo compilar) | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
 | artefacto (`dist`: `upload: false` cuando la imagen se construye en el mismo job) | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
 
+**Caché de dependencias** (input `cache` de cada `setup`; misma regla en todos los stacks):
+
+| Ejecución | Modo |
+|---|---|
+| `workflow-dev` (push o manual) en `main` (TBD) o `develop` (GitFlow) | `write`: lee y escribe |
+| PR, `workflow-pr` nocturno o manual, `release/**`, `hotfix/**` | `read`: solo lee |
+| `workflow-prod` y cualquier ejecución sobre un tag | `none`: compila desde cero |
+
+`read` es el valor por defecto. Android usa `setup-gradle`; Maven y las librerías Gradle, `setup-java`; npm, Go y pip, `shared/dependency-cache`. GitHub solo deja leer cachés de la propia rama, de la rama por defecto y de la rama base del PR.
+
 ## Catálogo
 
 | Dominio | Action | Qué hace |
@@ -51,6 +61,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **shared** | `github-api` | Deja `lib/github-api.sh` disponible para los scripts inline de un workflow (exporta `GITHUB_API_SH`). **No se usa GitHub CLI (`gh`)**: REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F` y `release` (view, finals, download, create). Las actions no lo usan: la lógica de API va en actions JavaScript |
 | | `pr-gate` | Gate final del pipeline de PR (`PR / PR gate`): aprueba o bloquea según el resultado de cada job y deja un resumen con contexto del PR, estado, duración y enlace por job, pasos que fallaron o avisaron, motivo de los jobs omitidos, Quality Gate de SonarQube con enlace al análisis y tablas de condiciones y métricas, más el enlace al artifact `sonar-report` (outputs `sonar-quality-gate` / `sonar-dashboard-url` / `sonar-summary` de quality; si faltan, arma el enlace con `sonar-host-url` y `sonar-project-key`) y qué revisar. Publica el mismo resumen como comentario del PR, que se actualiza en cada run (`comment`). Lee los jobs del run con `actions: read` (sin él, solo el resultado por job) y comenta con `pull-requests: write` |
 | | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la tribu dueña (`<tribu>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
+| | `dependency-cache` | Caché de npm, Go o pip en modo `read`, `write` (solo en `main` o `develop`) o `none`; en un tag siempre `none`. La usan los `setup` de cada stack |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` + build number |
 | | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |

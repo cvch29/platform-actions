@@ -15,6 +15,10 @@ inputs:
     description: "Directorio raíz del proyecto Gradle (settings.gradle.kts)."
     required: false
     default: "."
+  cache:
+    description: "Caché de Gradle: read (solo lee) | write (lee y escribe, solo en main o develop; build de dev) | none (sin caché, build de prod). En un tag siempre es none."
+    required: false
+    default: "read"
 
 outputs:
   gradle:
@@ -33,8 +37,10 @@ runs:
         JV: ${{ inputs.java-version }}
         GV: ${{ inputs.gradle-version }}
         WD: ${{ inputs.working-directory }}
+        CACHE: ${{ inputs.cache }}
       run: |
         set -euo pipefail
+        [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$JV" =~ ^(17|21)$ ]] || { echo "::error::java-version debe ser 17 o 21"; exit 1; }
         [[ "$GV" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::gradle-version inválida"; exit 1; }
         [[ -f "$WD/settings.gradle.kts" || -f "$WD/settings.gradle" ]] || { echo "::error::No es un proyecto Gradle: $WD"; exit 1; }
@@ -63,4 +69,5 @@ runs:
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
         gradle-version: ${{ steps.gradle-cmd.outputs.wrapper == 'true' && 'wrapper' || inputs.gradle-version }}
-        cache-read-only: ${{ github.ref_name != 'main' && github.ref_name != 'develop' }}
+        cache-disabled: ${{ inputs.cache == 'none' || startsWith(github.ref, 'refs/tags/') }}
+        cache-read-only: ${{ inputs.cache != 'write' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}

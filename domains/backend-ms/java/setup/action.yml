@@ -7,6 +7,10 @@ inputs:
     description: "Versión LTS de Java. Valores permitidos: 17 | 21 | 25."
     required: false
     default: "17"
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main o develop; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
 
 runs:
   using: composite
@@ -15,8 +19,10 @@ runs:
       shell: bash
       env:
         JAVA_VERSION: ${{ inputs.java-version }}
+        CACHE: ${{ inputs.cache }}
       run: |
         set -euo pipefail
+        [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$JAVA_VERSION" =~ ^(17|21|25)$ ]] || { echo "::error::java-version debe ser 17, 21 o 25"; exit 1; }
 
     - name: Install JDK
@@ -25,4 +31,6 @@ runs:
         distribution: temurin
         overwrite-settings: false
         java-version: ${{ inputs.java-version }}
-        cache: maven
+        cache: ${{ inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && 'maven' || '' }}
+        cache-jdk: "false"
+        cache-read-only: ${{ inputs.cache != 'write' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}

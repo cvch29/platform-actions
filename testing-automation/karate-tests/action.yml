@@ -91,7 +91,9 @@ runs:
         distribution: temurin
         overwrite-settings: false
         java-version: "17"
-        cache: maven
+        cache: ${{ inputs.environment != 'prod' && !startsWith(github.ref, 'refs/tags/') && 'maven' || '' }}
+        cache-jdk: "false"
+        cache-read-only: ${{ inputs.environment != 'dev' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
         cache-dependency-path: .testing/pom.xml
 
     - name: Port-forward

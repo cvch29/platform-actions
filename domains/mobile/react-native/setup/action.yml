@@ -17,6 +17,10 @@ inputs:
     description: "Generar proyecto nativo. Valores permitidos: none | android | ios."
     required: false
     default: "none"
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main o develop; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
 
 runs:
   using: composite
@@ -37,8 +41,13 @@ runs:
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ inputs.node-version }}
-        cache: npm
-        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+        package-manager-cache: false
+    - name: Cache
+      uses: cvch29/platform-actions/shared/dependency-cache@main
+      with:
+        tool: npm
+        mode: ${{ inputs.cache }}
+        lock-files: ${{ inputs.working-directory }}/package-lock.json
 
     - name: Install dependencies
       shell: bash

@@ -53,6 +53,10 @@ inputs:
     description: "verify: clave del proyecto en SonarQube."
     required: false
     default: ""
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main o develop; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
 
 outputs:
   package:
@@ -82,6 +86,7 @@ runs:
       env:
         STACK: ${{ inputs.stack }}
         MODE: ${{ inputs.mode }}
+        CACHE: ${{ inputs.cache }}
         V: ${{ inputs.version }}
         DIST: ${{ inputs.npm-dist-tag }}
         TOKEN: ${{ inputs.github-token }}
@@ -89,6 +94,7 @@ runs:
       run: |
         set -euo pipefail
         [[ "$STACK" =~ ^(maven|gradle|npm)$ ]] || { echo "::error::stack debe ser maven|gradle|npm"; exit 1; }
+        [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$MODE" =~ ^(verify|publish)$ ]] || { echo "::error::mode debe ser verify|publish"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
         case "$STACK" in
@@ -106,6 +112,7 @@ runs:
       if: inputs.stack == 'maven'
       uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
       with:
+        cache: ${{ inputs.cache }}
         java-version: ${{ inputs.java-version }}
     - name: Setup Java (Gradle)
       if: inputs.stack == 'gradle'
@@ -114,11 +121,14 @@ runs:
         distribution: temurin
         overwrite-settings: false
         java-version: ${{ inputs.java-version }}
-        cache: gradle
+        cache: ${{ inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && 'gradle' || '' }}
+        cache-jdk: "false"
+        cache-read-only: ${{ inputs.cache != 'write' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
     - name: Setup Node.js
       if: inputs.stack == 'npm'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
       with:
+        cache: ${{ inputs.cache }}
         node-version: ${{ inputs.node-version }}
         working-directory: ${{ inputs.working-directory }}
 

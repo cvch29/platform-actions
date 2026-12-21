@@ -63,6 +63,8 @@ runs:
         overwrite-settings: false
         java-version: "17"
         cache: gradle
+        cache-jdk: "false"
+        cache-read-only: true
     - name: Setup Go
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
