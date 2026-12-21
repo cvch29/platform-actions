@@ -1,7 +1,90 @@
 apiVersion: platform/v1
 stacks:
   android:
-    default: ':app:bundleRelease :app:assembleRelease'
+    default:
+      pr: ':app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug'
+      build: ':app:bundleRelease :app:assembleRelease'
     tasks:
+      - task: ':app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug'
+        environments: [pr]
       - task: ':app:bundleRelease :app:assembleRelease'
         environments: [desarrollo, calidad, produccion]
+
+  ios:
+    default:
+      pr: 'test -scheme App'
+      build: 'archive -scheme App'
+    tasks:
+      - task: 'test -scheme App'
+        environments: [pr]
+      - task: 'archive -scheme App'
+        environments: [desarrollo, calidad, produccion]
+      - task: 'test -scheme SaveIO'
+        environments: [pr]
+        repos: [app-saveio-ios]
+      - task: 'archive -scheme SaveIO'
+        environments: [desarrollo, calidad, produccion]
+        repos: [app-saveio-ios]
+
+  react-native:
+    default:
+      pr: 'typecheck lint test:ci'
+    tasks:
+      - task: 'typecheck lint test:ci'
+        environments: [pr]
+
+  java:
+    default:
+      pr: 'clean verify'
+      build: 'clean verify'
+    tasks:
+      - task: 'clean verify'
+        environments: [pr, desarrollo, calidad, produccion]
+
+  nodejs:
+    default:
+      pr: 'lint test:ci build'
+      build: 'build'
+    tasks:
+      - task: 'lint test:ci build'
+        environments: [pr]
+      - task: 'build'
+        environments: [desarrollo, calidad, produccion]
+
+  golang:
+    default:
+      pr: 'test ./...'
+      build: 'build ./cmd/server'
+    tasks:
+      - task: 'test ./...'
+        environments: [pr]
+      - task: 'build ./cmd/server'
+        environments: [desarrollo, calidad, produccion]
+
+  python:
+    default:
+      pr: 'pytest'
+    tasks:
+      - task: 'pytest'
+        environments: [pr]
+
+  maven:
+    default:
+      pr: 'clean verify'
+    tasks:
+      - task: 'clean verify'
+        environments: [pr]
+
+  gradle:
+    default:
+      pr: 'build'
+    tasks:
+      - task: 'build'
+        environments: [pr]
+
+  npm:
+    default:
+      pr: 'lint test:ci build'
+    tasks:
+      - task: 'lint test:ci build'
+        environments: [pr]

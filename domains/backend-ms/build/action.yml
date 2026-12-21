@@ -12,6 +12,10 @@ inputs:
   mode:
     description: "verify (pruebas + cobertura + Sonar) | package (solo build y runtime)."
     required: true
+  build-task:
+    description: "Task ya validado con shared/build-task: goals de Maven (java), scripts npm (nodejs), test … en verify o build … en package (golang). Vacío = el estándar."
+    required: false
+    default: ""
   version:
     description: "Versión que se inyecta en el binario (Go)."
     required: true
@@ -68,6 +72,7 @@ runs:
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
       with:
+        build-task: ${{ inputs.build-task || 'clean verify' }}
         run-tests: ${{ inputs.mode == 'verify' }}
     - name: Sonar
       id: sonar-java
@@ -95,6 +100,7 @@ runs:
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
+        build-task: ${{ inputs.build-task || (inputs.mode == 'verify' && 'lint test:ci build' || 'build') }}
         run-tests: ${{ inputs.mode == 'verify' }}
     - name: Sonar
       id: sonar-nodejs
@@ -124,6 +130,7 @@ runs:
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/build-test@main
       with:
+        build-task: ${{ inputs.mode == 'verify' && inputs.build-task || 'test ./...' }}
         run-tests: ${{ inputs.mode == 'verify' }}
     - name: Sonar
       id: sonar-golang
@@ -145,6 +152,7 @@ runs:
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/dist@main
       with:
+        build-task: ${{ inputs.mode == 'package' && inputs.build-task || 'build ./cmd/server' }}
         version: ${{ inputs.version }}
         upload: "false"
 

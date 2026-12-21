@@ -9,6 +9,10 @@ inputs:
     description: "Directorio con go.mod."
     required: false
     default: "."
+  build-task:
+    description: "Comando go de pruebas: test <paquetes y flags> (ej. test -tags=banca ./...), ya validado con shared/build-task."
+    required: false
+    default: "test ./..."
   coverage-min:
     description: "Cobertura mínima de sentencias en % (0-100)."
     required: false
@@ -52,9 +56,12 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         MIN: ${{ inputs.coverage-min }}
+        TASK: ${{ inputs.build-task }}
       run: |
         set -euo pipefail
-        go test -race -covermode=atomic -coverprofile=coverage.out ./...
+        [[ "$TASK" =~ ^test(\ [a-zA-Z0-9:._=,/-]+)+$ ]] || { echo "::error::build-task debe ser: test <paquetes y flags>"; exit 1; }
+        read -ra ARGS <<< "${TASK#test }"
+        go test -race -covermode=atomic -coverprofile=coverage.out "${ARGS[@]}"
         grep -v '/cmd/' coverage.out > coverage.gate.out
         TOTAL=$(go tool cover -func=coverage.gate.out | awk '/^total:/ {gsub("%","",$3); print $3}')
         echo "Cobertura: ${TOTAL}% (mínimo ${MIN}%)" | tee -a "$GITHUB_STEP_SUMMARY"

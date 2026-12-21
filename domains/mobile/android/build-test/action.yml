@@ -12,25 +12,35 @@ inputs:
     description: "Directorio raíz del proyecto Gradle."
     required: false
     default: "."
-  module:
-    description: "Módulo de la app (ej. app)."
+  build-task:
+    description: "Tasks de Gradle de verificación (lint, pruebas, cobertura y build debug), ya validados con shared/build-task."
     required: false
-    default: "app"
+    default: ":app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug"
+
+outputs:
+  variant:
+    description: "Variante probada (debug o <flavor>Debug), para Sonar."
+    value: ${{ steps.test.outputs.variant }}
 
 runs:
   using: composite
   steps:
     - name: Lint and test
+      id: test
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         GRADLE: ${{ inputs.gradle }}
-        MODULE: ${{ inputs.module }}
+        TASK: ${{ inputs.build-task }}
       run: |
         set -euo pipefail
         [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
-        [[ "$MODULE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "::error::module inválido"; exit 1; }
-        "$GRADLE" --no-daemon ":$MODULE:lintDebug" ":$MODULE:testDebugUnitTest" ":$MODULE:jacocoTestReport" ":$MODULE:assembleDebug"
+        [[ "$TASK" =~ ^(:[a-zA-Z0-9_-]+)+(\ (:[a-zA-Z0-9_-]+)+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle (:<módulo>:<task>)"; exit 1; }
+        VARIANT=debug
+        if [[ "$TASK" =~ :test([A-Z][A-Za-z0-9]*)DebugUnitTest ]]; then VARIANT="${BASH_REMATCH[1],}Debug"; fi
+        echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+        read -ra TASKS <<< "$TASK"
+        "$GRADLE" --no-daemon "${TASKS[@]}"
 
     - name: Upload reports
       if: always()
@@ -38,7 +48,7 @@ runs:
       with:
         name: android-reports-${{ github.run_id }}-${{ github.run_attempt }}
         path: |
-          ${{ inputs.working-directory }}/${{ inputs.module }}/build/reports/
-          ${{ inputs.working-directory }}/${{ inputs.module }}/build/test-results/
+          ${{ inputs.working-directory }}/*/build/reports/
+          ${{ inputs.working-directory }}/*/build/test-results/
         retention-days: 7
         if-no-files-found: warn

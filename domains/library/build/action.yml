@@ -13,6 +13,10 @@ inputs:
   mode:
     description: "verify (pruebas + Sonar) | publish (versión + publicación en GitHub Packages)."
     required: true
+  build-task:
+    description: "verify: task ya validado con shared/build-task: goals de Maven, tasks de Gradle o scripts npm. Vacío = el estándar."
+    required: false
+    default: ""
   version:
     description: "publish: versión SemVer a publicar (X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N)."
     required: false
@@ -136,16 +140,24 @@ runs:
       if: inputs.mode == 'verify' && inputs.stack == 'maven'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
       with:
+        build-task: ${{ inputs.build-task || 'clean verify' }}
         working-directory: ${{ inputs.working-directory }}
     - name: Build and test
       if: inputs.mode == 'verify' && inputs.stack == 'gradle'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew --no-daemon build
+      env:
+        TASK: ${{ inputs.build-task || 'build' }}
+      run: |
+        set -euo pipefail
+        [[ "$TASK" =~ ^[a-zA-Z0-9:._=,/-]+(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle"; exit 1; }
+        read -ra ARGS <<< "$TASK"
+        ./gradlew --no-daemon "${ARGS[@]}"
     - name: Build and test
       if: inputs.mode == 'verify' && inputs.stack == 'npm'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
+        build-task: ${{ inputs.build-task || 'lint test:ci build' }}
         working-directory: ${{ inputs.working-directory }}
     - name: Sonar
       id: sonar-jvm
@@ -203,6 +215,7 @@ runs:
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
         working-directory: ${{ inputs.working-directory }}
+        build-task: build
         run-tests: "false"
 
     - name: Publish to GitHub Packages

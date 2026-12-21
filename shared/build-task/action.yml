@@ -9,13 +9,13 @@ inputs:
     description: "Token del workflow (github.token) para leer la custom property tribu del repo."
     required: true
   stack:
-    description: "Stack de allowlist.yml (android)."
+    description: "Stack de allowlist.yml: android | ios | react-native | java | nodejs | golang | python | maven | gradle | npm (los tres últimos, librerías)."
     required: true
   environment:
-    description: "Ambiente del build: desarrollo | calidad | produccion."
+    description: "pr (verificación en PR, nocturno o manual) | desarrollo | calidad | produccion (build)."
     required: true
   task:
-    description: "Task enviado por la app. Vacío = el default del stack, que también debe estar permitido."
+    description: "Task enviado por la app. Vacío = el default del stack (pr o build), que también debe estar permitido."
     required: false
     default: ""
 
@@ -23,7 +23,7 @@ outputs:
   task:
     description: "Task permitido."
   default:
-    description: "Task por defecto del stack."
+    description: "Task por defecto del stack para ese ambiente."
 
 runs:
   using: node24

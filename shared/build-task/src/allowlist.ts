@@ -2,7 +2,7 @@ import { parse } from 'yaml';
 
 import { fail } from '@platform-actions/lib/action';
 
-export const ENVIRONMENTS = ['desarrollo', 'calidad', 'produccion'] as const;
+export const ENVIRONMENTS = ['pr', 'desarrollo', 'calidad', 'produccion'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
 export interface Rule {
@@ -11,8 +11,12 @@ export interface Rule {
   tribus?: string[];
   repos?: string[];
 }
+export interface Defaults {
+  pr?: string;
+  build?: string;
+}
 export interface Stack {
-  default: string;
+  default: Defaults;
   tasks: Rule[];
 }
 export interface Request {
@@ -25,7 +29,7 @@ export interface Request {
 type Dict = Record<string, unknown>;
 
 const NAME = /^[A-Za-z0-9_.-]+$/;
-const TASK = /^[A-Za-z0-9:._=, -]+$/;
+const TASK = /^[A-Za-z0-9:._=,/ -]+$/;
 
 function dict(value: unknown, where: string, keys?: string[]): Dict {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -57,8 +61,12 @@ export function parseAllowlist(text: string): Record<string, Stack> {
   for (const [name, raw] of Object.entries(dict(root.stacks, 'stacks'))) {
     const s = dict(raw, name, ['default', 'tasks']);
     if (!Array.isArray(s.tasks) || !s.tasks.length) fail(`allowlist.yml: ${name}.tasks debe tener al menos un task`);
+    const d = dict(s.default, `${name}.default`, ['pr', 'build']);
     stacks[name] = {
-      default: command(s.default, `${name}.default`),
+      default: {
+        ...('pr' in d && { pr: command(d.pr, `${name}.default.pr`) }),
+        ...('build' in d && { build: command(d.build, `${name}.default.build`) }),
+      },
       tasks: s.tasks.map((item, i) => {
         const where = `${name}.tasks[${i}]`;
         const r = dict(item, where, ['task', 'environments', 'tribus', 'repos']);
@@ -73,6 +81,9 @@ export function parseAllowlist(text: string): Record<string, Stack> {
   }
   return stacks;
 }
+
+export const defaultTask = (stack: Stack, environment: Environment) =>
+  (environment === 'pr' ? stack.default.pr : stack.default.build) ?? '';
 
 export function rejection(rules: Rule[], req: Request): string | null {
   const same = rules.filter((r) => r.task === req.task);

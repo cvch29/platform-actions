@@ -7,10 +7,10 @@ inputs:
     description: "Directorio que contiene el pom.xml."
     required: false
     default: "."
-  maven-goals:
-    description: "Goals de Maven. Valores permitidos: verify | package | install."
+  build-task:
+    description: "Goals y perfiles de Maven (ej. clean verify -Pbanca), ya validados con shared/build-task."
     required: false
-    default: "verify"
+    default: "clean verify"
   upload-reports:
     description: "Subir reportes de Surefire y JaCoCo como artifact (true | false)."
     required: false
@@ -34,13 +34,13 @@ runs:
     - name: Validate inputs
       shell: bash
       env:
-        GOALS: ${{ inputs.maven-goals }}
+        TASK: ${{ inputs.build-task }}
         WD: ${{ inputs.working-directory }}
         UPLOAD: ${{ inputs.upload-reports }}
         RUN_TESTS: ${{ inputs.run-tests }}
       run: |
         set -euo pipefail
-        [[ "$GOALS" =~ ^(verify|package|install)$ ]] || { echo "::error::maven-goals inválido"; exit 1; }
+        [[ "$TASK" =~ ^[a-zA-Z0-9:._=,/-]+(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser una lista de goals y perfiles de Maven"; exit 1; }
         [[ "$UPLOAD" =~ ^(true|false)$ ]] || { echo "::error::upload-reports debe ser true|false"; exit 1; }
         [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
         [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; }
@@ -49,12 +49,14 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        GOALS: ${{ inputs.maven-goals }}
+        TASK: ${{ inputs.build-task }}
         RUN_TESTS: ${{ inputs.run-tests }}
       run: |
         set -euo pipefail
         SKIP=(); [[ "$RUN_TESTS" == "true" ]] || SKIP=(-DskipTests -Djacoco.skip=true)
-        mvn -B -ntp -Dstyle.color=always "${SKIP[@]}" clean "$GOALS"
+        read -ra ARGS <<< "$TASK"
+        mvn -B -ntp -Dstyle.color=always "${SKIP[@]}" "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/maven.log"
+        if grep -q 'could not be activated because it does not exist' "$RUNNER_TEMP/maven.log"; then echo "::error::build-task usa un perfil que no existe en el pom.xml: $TASK"; exit 1; fi
 
     - name: Project metadata
       id: meta

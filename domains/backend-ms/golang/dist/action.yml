@@ -9,10 +9,10 @@ inputs:
     description: "Directorio con go.mod."
     required: false
     default: "."
-  main-package:
-    description: "Paquete main a compilar (ej. ./cmd/server)."
+  build-task:
+    description: "Comando go de build: build <flags y paquete main> (ej. build -tags=banca ./cmd/server), ya validado con shared/build-task."
     required: false
-    default: "./cmd/server"
+    default: "build ./cmd/server"
   version:
     description: "Versión a embeber (main.version)."
     required: false
@@ -38,17 +38,18 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        PKG: ${{ inputs.main-package }}
+        TASK: ${{ inputs.build-task }}
         VERSION: ${{ inputs.version }}
         CGO_ENABLED: "0"
         GOOS: linux
         GOARCH: amd64
       run: |
         set -euo pipefail
-        [[ "$PKG" =~ ^\./[A-Za-z0-9/_-]+$ ]] || { echo "::error::main-package inválido"; exit 1; }
+        [[ "$TASK" =~ ^build(\ -[a-zA-Z0-9._=,-]+)*\ \./[A-Za-z0-9/_-]+$ ]] || { echo "::error::build-task debe ser: build <flags> ./<paquete main>"; exit 1; }
+        read -ra ARGS <<< "${TASK#build }"
         [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::version inválida"; exit 1; }
         rm -rf .dist && mkdir -p .dist
-        go build -trimpath -buildvcs=true -ldflags "-s -w -X main.version=$VERSION" -o .dist/app "$PKG"
+        go build -trimpath -buildvcs=true -ldflags "-s -w -X main.version=$VERSION" -o .dist/app "${ARGS[@]}"
         sha256sum .dist/app | tee .dist/app.sha256
 
     - name: Upload artifact

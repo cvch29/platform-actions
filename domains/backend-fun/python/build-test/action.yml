@@ -9,6 +9,10 @@ inputs:
     description: "Directorio de la Function App."
     required: false
     default: "."
+  build-task:
+    description: "Comando de pruebas: pytest y sus argumentos (ej. pytest tests/unit), ya validado con shared/build-task."
+    required: false
+    default: "pytest"
   coverage-min:
     description: "Cobertura mínima en % (0-100)."
     required: false
@@ -52,8 +56,12 @@ runs:
       env:
         MIN: ${{ inputs.coverage-min }}
         PKG: ${{ inputs.source-package }}
+        TASK: ${{ inputs.build-task }}
       run: |
-        .venv/bin/python -m pytest --cov="$PKG" --cov-report=xml:coverage.xml --cov-report=term --cov-fail-under="$MIN" --junitxml=test-results.xml
+        set -euo pipefail
+        [[ "$TASK" =~ ^pytest(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser: pytest <argumentos>"; exit 1; }
+        read -ra ARGS <<< "$TASK"
+        .venv/bin/python -m "${ARGS[@]}" --cov="$PKG" --cov-report=xml:coverage.xml --cov-report=term --cov-fail-under="$MIN" --junitxml=test-results.xml
 
     - name: pip-audit
       shell: bash

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseAllowlist, rejection, type Request } from '../src/allowlist.js';
+import { defaultTask, ENVIRONMENTS, parseAllowlist, rejection, type Request } from '../src/allowlist.js';
 
 const STD = ':app:bundleRelease :app:assembleRelease';
 const BANCA = ':app:bundleBancaRelease :app:assembleBancaRelease';
@@ -10,7 +10,7 @@ const yml = (rule: string) => `
 apiVersion: platform/v1
 stacks:
   android:
-    default: "${STD}"
+    default: {pr: "lint", build: "${STD}"}
     tasks:
       - ${rule}
 `;
@@ -28,15 +28,27 @@ const rules = parseAllowlist(
 describe('allowlist.yml', () => {
   it('es válida y permite el task por defecto en todos los ambientes', () => {
     const stacks = parseAllowlist(readFileSync(new URL('../allowlist.yml', import.meta.url), 'utf8'));
-    for (const stack of Object.values(stacks))
-      for (const environment of ['desarrollo', 'calidad', 'produccion'] as const)
-        expect(rejection(stack.tasks, req({ task: stack.default, environment, tribu: '', repo: 'x' }))).toBeNull();
+    for (const stack of Object.values(stacks)) {
+      expect(stack.default.pr).toBeTruthy();
+      for (const environment of ENVIRONMENTS) {
+        const task = defaultTask(stack, environment);
+        if (task) expect(rejection(stack.tasks, req({ task, environment, tribu: '', repo: 'x' }))).toBeNull();
+      }
+    }
+  });
+  it('el task de PR no sirve para compilar ni al revés', () => {
+    const { android } = parseAllowlist(readFileSync(new URL('../allowlist.yml', import.meta.url), 'utf8'));
+    expect(rejection(android!.tasks, req({ task: android!.default.pr!, environment: 'produccion' }))).toMatch(
+      /solo pr/,
+    );
+    expect(rejection(android!.tasks, req({ task: android!.default.build!, environment: 'pr' }))).toMatch(/en pr/);
   });
   it.each([
     ['clave mal escrita', `{task: "${STD}", environments: [calidad], tribu: [canales]}`],
     ['sin environments', `{task: "${STD}"}`],
     ['ambiente desconocido', `{task: "${STD}", environments: [prod]}`],
     ['lista de tribus vacía', `{task: "${STD}", environments: [calidad], tribus: []}`],
+    ['default sin separar', `{task: "${STD}", environments: [calidad], default: x}`],
     ['caracteres de shell', `{task: "package; id", environments: [calidad]}`],
   ])('rechaza la lista: %s', (_, rule) => {
     expect(() => parseAllowlist(yml(rule))).toThrow(/allowlist\.yml/);

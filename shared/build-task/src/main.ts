@@ -7,7 +7,7 @@ import { client, splitRepo } from '@platform-actions/lib/github';
 import { choice, str } from '@platform-actions/lib/inputs';
 import { repoProperties } from '@platform-actions/lib/ownership';
 
-import { ENVIRONMENTS, normalize, parseAllowlist, rejection } from './allowlist.js';
+import { defaultTask, ENVIRONMENTS, normalize, parseAllowlist, rejection } from './allowlist.js';
 
 async function main(): Promise<void> {
   const name = str('stack', { required: true, pattern: /^[a-z][a-z0-9-]*$/ });
@@ -19,7 +19,9 @@ async function main(): Promise<void> {
   const { owner, repo } = splitRepo(workflowRepo());
   const gh = client(str('github-token', { required: true }));
   const tribu = (await repoProperties(gh, owner, repo)).tribu ?? '';
-  const task = input || stack.default;
+  const fallback = defaultTask(stack, environment);
+  const task = input || fallback;
+  if (!task) fail(`allowlist.yml no define un task por defecto de ${name} para ${environment}`);
   const reason = rejection(stack.tasks, { task, environment, tribu, repo });
   const shown = JSON.stringify(task);
   if (reason)
@@ -28,7 +30,7 @@ async function main(): Promise<void> {
     );
 
   core.setOutput('task', task);
-  core.setOutput('default', stack.default);
+  core.setOutput('default', fallback);
   core.info(`build-task permitido: ${shown} · ${environment} · tribu ${tribu || 'sin definir'} · ${repo}`);
   await core.summary
     .addRaw(

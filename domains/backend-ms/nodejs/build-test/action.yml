@@ -1,7 +1,7 @@
 name: backend-ms-nodejs-build-test
 description: >-
-  npm ci (con verificación de firmas del registry), type-check/lint, pruebas unitarias con cobertura (lcov)
-  y build. El umbral de cobertura lo define jest.config (coverageThreshold). Con run-tests false omite lint y pruebas.
+  npm ci (con verificación de firmas del registry) y los scripts npm de build-task: por defecto lint, pruebas
+  unitarias con cobertura (lcov) y build. El umbral de cobertura lo define jest.config (coverageThreshold).
 author: DevSecOps
 
 inputs:
@@ -9,20 +9,12 @@ inputs:
     description: "Directorio con package.json."
     required: false
     default: "."
-  lint-script:
-    description: "Script npm de lint/type-check (vacío = omitir)."
+  build-task:
+    description: "Scripts npm separados por espacio y en orden (ej. lint test:ci build), ya validados con shared/build-task."
     required: false
-    default: "lint"
-  test-script:
-    description: "Script npm de pruebas con cobertura."
-    required: false
-    default: "test:ci"
-  build-script:
-    description: "Script npm de build."
-    required: false
-    default: "build"
+    default: "lint test:ci build"
   run-tests:
-    description: "Ejecutar pruebas y cobertura (true) o solo compilar/empaquetar (false: dev/release, ya verificado en el PR)."
+    description: "true si build-task incluye pruebas: publica el reporte de cobertura."
     required: false
     default: "true"
 
@@ -32,14 +24,12 @@ runs:
     - name: Validate inputs
       shell: bash
       env:
-        L: ${{ inputs.lint-script }}
-        T: ${{ inputs.test-script }}
-        B: ${{ inputs.build-script }}
+        TASK: ${{ inputs.build-task }}
         RUN_TESTS: ${{ inputs.run-tests }}
       run: |
         set -euo pipefail
         [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
-        for s in "$L" "$T" "$B"; do [[ -z "$s" || "$s" =~ ^[a-z0-9:_-]+$ ]] || { echo "::error::nombre de script inválido: $s"; exit 1; }; done
+        [[ "$TASK" =~ ^[a-z0-9:_-]+(\ [a-z0-9:_-]+)*$ ]] || { echo "::error::build-task debe ser una lista de scripts npm"; exit 1; }
 
     - name: Install dependencies
       shell: bash
@@ -49,28 +39,15 @@ runs:
         npm ci --ignore-scripts --no-audit --no-fund
         npm audit signatures
 
-    - name: Lint
-      if: inputs.lint-script != '' && inputs.run-tests == 'true'
+    - name: Run scripts
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        L: ${{ inputs.lint-script }}
-      run: npm run "$L"
-
-    - name: Test and coverage
-      if: inputs.run-tests == 'true'
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      env:
-        T: ${{ inputs.test-script }}
-      run: npm run "$T"
-
-    - name: Build
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      env:
-        B: ${{ inputs.build-script }}
-      run: npm run "$B"
+        TASK: ${{ inputs.build-task }}
+      run: |
+        set -euo pipefail
+        read -ra SCRIPTS <<< "$TASK"
+        for s in "${SCRIPTS[@]}"; do echo "::group::npm run $s"; npm run "$s"; echo "::endgroup::"; done
 
     - name: Upload reports
       if: always() && inputs.run-tests == 'true'

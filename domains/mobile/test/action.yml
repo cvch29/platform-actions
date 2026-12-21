@@ -8,6 +8,10 @@ inputs:
   stack:
     description: "Stack móvil. Valores permitidos: android | ios | react-native."
     required: true
+  build-task:
+    description: "Task de verificación ya validado con shared/build-task: tasks de Gradle (android) o scripts npm (react-native). Vacío = el estándar."
+    required: false
+    default: ""
   ios-scheme:
     description: "Scheme de Xcode con pruebas (ios)."
     required: false
@@ -59,10 +63,12 @@ runs:
       if: inputs.stack == 'android'
       uses: cvch29/platform-actions/domains/mobile/android/setup@main
     - name: Lint and test
+      id: test-android
       if: inputs.stack == 'android'
       uses: cvch29/platform-actions/domains/mobile/android/build-test@main
       with:
         gradle: ${{ steps.android.outputs.gradle }}
+        build-task: ${{ inputs.build-task || ':app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug' }}
     - name: Sonar
       id: sonar-android
       if: inputs.stack == 'android'
@@ -75,7 +81,7 @@ runs:
         scanner: gradle
         gradle: ${{ steps.android.outputs.gradle }}
         extra-properties: |
-          sonar.androidVariant=debug
+          sonar.androidVariant=${{ steps.test-android.outputs.variant }}
         coverage-exclusions: >-
           **/*Screen.kt,**/view/**,**/views/**,**/ui/**,**/components/**,**/component/**,
           **/dialog/**,**/dialogs/**,**/navigation/**,**/test/**,**/androidTest/**
@@ -125,6 +131,8 @@ runs:
     - name: Lint and test
       if: inputs.stack == 'react-native'
       uses: cvch29/platform-actions/domains/mobile/react-native/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'typecheck lint test:ci' }}
     - name: Sonar
       id: sonar-react-native
       if: inputs.stack == 'react-native'

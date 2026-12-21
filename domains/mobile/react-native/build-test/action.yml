@@ -9,6 +9,10 @@ inputs:
     description: "Directorio de la app."
     required: false
     default: "."
+  build-task:
+    description: "Scripts npm de verificación separados por espacio, ya validados con shared/build-task."
+    required: false
+    default: "typecheck lint test:ci"
 
 runs:
   using: composite
@@ -16,11 +20,13 @@ runs:
     - name: Lint and test
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        TASK: ${{ inputs.build-task }}
       run: |
         set -euo pipefail
-        npm run typecheck
-        npm run lint
-        npm run test:ci
+        [[ "$TASK" =~ ^[a-z0-9:_-]+(\ [a-z0-9:_-]+)*$ ]] || { echo "::error::build-task debe ser una lista de scripts npm"; exit 1; }
+        read -ra SCRIPTS <<< "$TASK"
+        for s in "${SCRIPTS[@]}"; do npm run "$s"; done
         npx --yes expo-doctor
 
     - name: Upload reports
