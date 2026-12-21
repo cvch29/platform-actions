@@ -80,8 +80,7 @@ runs:
         project-key: ${{ inputs.sonar-project-key }}
         scanner: gradle
         gradle: ${{ steps.android.outputs.gradle }}
-        extra-properties: |
-          sonar.androidVariant=${{ steps.test-android.outputs.variant }}
+        android-variant: ${{ steps.test-android.outputs.variant }}
         coverage-exclusions: >-
           **/*Screen.kt,**/view/**,**/views/**,**/ui/**,**/components/**,**/component/**,
           **/dialog/**,**/dialogs/**,**/navigation/**,**/test/**,**/androidTest/**

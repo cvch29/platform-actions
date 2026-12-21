@@ -87,6 +87,10 @@ inputs:
     description: "Versión del plugin org.sonarqube (sonarqube-gradle-plugin) que se inyecta (scanner gradle)."
     required: false
     default: "7.5.0.8588"
+  android-variant:
+    description: "Variante Android a analizar (ej. debug, bancaDebug), scanner gradle. Se aplica en los módulos que la tienen; los demás usan debug. Vacío = la que elige el plugin."
+    required: false
+    default: ""
   allow-http:
     description: "Temporal: aceptar sonar-host-url con http (true | false). El token viaja sin cifrar; solo mientras SonarQube no tenga TLS."
     required: false
@@ -320,16 +324,38 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         PLUGIN: ${{ inputs.gradle-plugin-version }}
+        VARIANT: ${{ inputs.android-variant }}
       run: |
         set -euo pipefail
+        [[ -z "$VARIANT" || "$VARIANT" =~ ^[a-z][A-Za-z0-9]{0,60}$ ]] || { echo "::error::android-variant inválida"; exit 1; }
+        INIT="$RUNNER_TEMP/sonar-init.gradle"; : > "$INIT"
+        if [[ -n "$VARIANT" ]]; then
+          cat > "$INIT" <<EOF
+        def sonarVariantFound = false
+        allprojects { p ->
+            ["com.android.application", "com.android.library"].each { id ->
+                p.pluginManager.withPlugin(id) {
+                    def components = p.extensions.getByName("androidComponents")
+                    components.onVariants(components.selector().withName("$VARIANT")) {
+                        p.extensions.getByName("sonar").androidVariant = "$VARIANT"
+                        sonarVariantFound = true
+                    }
+                }
+            }
+        }
+        gradle.projectsEvaluated {
+            if (!sonarVariantFound) throw new GradleException("Ningún módulo Android tiene la variante $VARIANT")
+        }
+        EOF
+          echo "Variante Android para Sonar: $VARIANT"
+        fi
         FILES=()
         for f in build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradle/libs.versions.toml; do [[ ! -f "$f" ]] || FILES+=("$f"); done
         if (( ${#FILES[@]} > 0 )) && grep -qE 'org\.sonarqube|sonarqube-gradle-plugin' "${FILES[@]}"; then
           echo "El build ya aplica org.sonarqube: se usa la versión del repositorio"
-          echo "init-args=" >> "$GITHUB_OUTPUT"; exit 0
+          echo "init-args=$([[ ! -s "$INIT" ]] || echo "--init-script $INIT")" >> "$GITHUB_OUTPUT"; exit 0
         fi
-        INIT="$RUNNER_TEMP/sonar-init.gradle"
-        cat > "$INIT" <<EOF
+        cat >> "$INIT" <<EOF
         rootProject {
             buildscript {
                 repositories { gradlePluginPortal() }
