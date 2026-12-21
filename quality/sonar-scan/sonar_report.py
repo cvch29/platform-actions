@@ -4,7 +4,8 @@
 1. Lee report-task.txt del scanner y espera a que SonarQube procese el análisis (Compute Engine).
 2. Consulta el Quality Gate del análisis, las métricas, los issues abiertos y los security hotspots
    (del PR o de la rama).
-3. Escribe: reporte HTML autocontenido (<out-dir>/index.html), resumen en GITHUB_STEP_SUMMARY,
+3. Trae el código de los archivos con issues, hotspots o líneas sin cubrir, y la explicación de cada regla.
+4. Escribe: reporte HTML autocontenido (<out-dir>/index.html), resumen en GITHUB_STEP_SUMMARY,
    anotaciones en el diff del PR (hasta MAX_ANNOTATIONS) y outputs quality-gate / dashboard-url / summary
    (JSON con condiciones y métricas, para el comentario del PR).
 
@@ -13,14 +14,19 @@ lo hace el paso siguiente de la action. Variables: SONAR_HOST_URL, SONAR_TOKEN, 
 PR_NUMBER, BRANCH, TASK_FILE, OUT_DIR, TIMEOUT, BASE_DIR (prefijo de rutas para anotaciones).
 """
 import base64
-import html
 import json
 import os
 import sys
+import textwrap
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from sonar_html import coverage_of, ranges_text, render  # noqa: E402
 
 E = os.environ
 HOST = E["SONAR_HOST_URL"].rstrip("/")
@@ -29,6 +35,9 @@ MODE = E["MODE"]
 SCOPE = {"pullRequest": E.get("PR_NUMBER", "")} if MODE == "pr" else {"branch": E.get("BRANCH", "")}
 AUTH = "Basic " + base64.b64encode((E["SONAR_TOKEN"] + ":").encode()).decode()
 MAX_ANNOTATIONS = int(E.get("MAX_ANNOTATIONS", "10"))
+MAX_LOG_ROWS = 50
+MAX_FILES = 200
+MAX_HOTSPOTS = 50
 
 SEV_ORDER = {"BLOCKER": 0, "CRITICAL": 1, "HIGH": 1, "MAJOR": 2, "MEDIUM": 2, "MINOR": 3, "LOW": 3, "INFO": 4}
 TYPE_ES = {"BUG": "Bug", "VULNERABILITY": "Vulnerabilidad", "CODE_SMELL": "Code smell",
@@ -142,6 +151,120 @@ def md(s):
     return str(s).replace("|", "\\|").replace("\n", " ").replace("<", "&lt;")
 
 
+def repo_path(path):
+    base = E.get("BASE_DIR", ".").strip("./")
+    return f"{base}/{path}" if base else path
+
+
+def parallel(fn, items):
+    items = list(items)
+    with ThreadPoolExecutor(8) as pool:
+        return dict(zip(items, pool.map(fn, items)))
+
+
+def file_measures():
+    keys = ["coverage", "uncovered_lines", "uncovered_conditions", "duplicated_lines", "duplicated_lines_density"]
+    out, page = [], 1
+    while page <= 20:
+        r = api("api/measures/component_tree", component=KEY, strategy="leaves", qualifiers="FIL", ps=500, p=page,
+                metricKeys=",".join(keys + ["new_" + k for k in keys]), **SCOPE)
+        batch = r.get("components", [])
+        out += [{"component": c["key"], "file": c.get("path") or path_of(c["key"]),
+                 "m": {m["metric"]: float(measure_value(m) or 0) for m in c.get("measures", [])}} for c in batch]
+        if page * 500 >= r.get("paging", {}).get("total", 0) or not batch:
+            break
+        page += 1
+    return out
+
+
+def source_lines(component):
+    try:
+        return api("api/sources/lines", key=component, **SCOPE).get("sources")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return e
+
+
+def detail(rows, hotspots):
+    files = safe(file_measures, [])
+    pending = [f for f in files if f["m"].get("uncovered_lines") or f["m"].get("uncovered_conditions")
+               or f["m"].get("new_uncovered_lines") or f["m"].get("new_uncovered_conditions")]
+    pending.sort(key=lambda f: [-f["m"].get(k, 0) for k in ("new_uncovered_lines", "new_uncovered_conditions", "uncovered_lines",
+                                                              "uncovered_conditions")])
+    shown = pending[:MAX_FILES]
+    wanted = [f["component"] for f in shown] + [r["component"] for r in rows if r["line"]][:MAX_FILES] \
+        + [x.get("component", "") for x in hotspots[:MAX_HOTSPOTS] if x.get("line")]
+    fetched = parallel(source_lines, dict.fromkeys(wanted))
+    errors = [e for e in fetched.values() if isinstance(e, Exception)]
+    sources = {k: v for k, v in fetched.items() if isinstance(v, list)}
+    note = ""
+    if errors:
+        denied = any(getattr(e, "code", 0) in (401, 403) for e in errors)
+        note = "SonarQube no entregó el código de algunos archivos" + (
+            ": el usuario del token necesita el permiso See Source Code en el proyecto." if denied else f" ({errors[0]}).")
+        print(f"::warning::{cmd_escape(note)}")
+
+    coverage = []
+    for f in shown:
+        m = f["m"]
+        lines = coverage_of(sources[f["component"]]) if f["component"] in sources else None
+        new = bool(m.get("new_uncovered_lines") or m.get("new_uncovered_conditions"))
+        counts = f"{int(m.get('uncovered_lines', 0))} líneas y {int(m.get('uncovered_conditions', 0))} ramas sin cubrir"
+        if new:
+            counts += f" · en código nuevo: {int(m.get('new_uncovered_lines', 0))} líneas y {int(m.get('new_uncovered_conditions', 0))} ramas"
+        pct = [f"nuevo {fmt(m['new_coverage'], 'pct')}"] if "new_coverage" in m else []
+        pct += [f"total {fmt(m['coverage'], 'pct')}"] if "coverage" in m else []
+        coverage.append({"component": f["component"], "file": f["file"], "path": repo_path(f["file"]), "lines": lines, "new": new,
+                         "counts": counts, "coverage": " · ".join(pct),
+                         "url": scope_url("component_measures", metric="new_uncovered_lines" if new else "uncovered_lines",
+                                          selected=f["component"])})
+    dups = sorted((f for f in files if f["m"].get("duplicated_lines") or f["m"].get("new_duplicated_lines")),
+                  key=lambda f: (-f["m"].get("new_duplicated_lines", 0), -f["m"].get("duplicated_lines", 0)))
+    duplications = [{"file": f["file"], "new": fmt(f["m"].get("new_duplicated_lines"), "int"), "total": fmt(f["m"].get("duplicated_lines"), "int"),
+                     "density": fmt(f["m"].get("duplicated_lines_density"), "pct")} for f in dups[:MAX_FILES]]
+
+    def rule(key):
+        try:
+            return api("api/rules/show", key=key).get("rule", {})
+        except (urllib.error.URLError, OSError, ValueError):
+            return {}
+
+    def hotspot(key):
+        try:
+            return api("api/hotspots/show", hotspot=key).get("rule", {})
+        except (urllib.error.URLError, OSError, ValueError):
+            return {}
+
+    rules = parallel(rule, dict.fromkeys(r["rule"] for r in rows if r["rule"]))
+    spot_rules = parallel(hotspot, [x["key"] for x in hotspots[:MAX_HOTSPOTS] if x.get("key")])
+    spots = [{"component": x.get("component", ""), "file": path_of(x.get("component", "")), "path": repo_path(path_of(x.get("component", ""))),
+              "line": x.get("line") or "", "msg": x.get("message", ""), "prob": x.get("vulnerabilityProbability", ""),
+              "category": x.get("securityCategory", ""), "rule": spot_rules.get(x.get("key"), {}),
+              "url": scope_url("security_hotspots", hotspots=x.get("key", ""))} for x in hotspots[:MAX_HOTSPOTS]]
+    return {"sources": sources, "rules": rules, "coverage": coverage, "coverage_total": len(pending), "coverage_note": note,
+            "duplications": duplications, "hotspots": spots}
+
+
+def log_table(title, headers, rows, limits):
+    def cell(value, limit):
+        text = " ".join("".join(ch if ch.isprintable() else " " for ch in str(value)).replace("##[", "# [").split())
+        return textwrap.wrap(text, limit) or [""]
+
+    cells = [[cell(v, n) for v, n in zip(row, limits)] for row in [headers, *rows]]
+    widths = [max(len(line) for row in cells for line in row[i]) for i in range(len(headers))]
+
+    def rule(left, mid, right):
+        return left + mid.join("─" * (w + 2) for w in widths) + right
+
+    out = ["", title, rule("┌", "┬", "┐")]
+    for n, row in enumerate(cells):
+        if n:
+            out.append(rule("├", "┼", "┤"))
+        for k in range(max(len(c) for c in row)):
+            out.append("│" + "│".join(f" {(c[k] if k < len(c) else ''):<{w}} " for c, w in zip(row, widths)) + "│")
+    out.append(rule("└", "┴", "┘"))
+    print("\n".join(out))
+
+
 def main():
     task_file = E["TASK_FILE"]
     if not os.path.isfile(task_file):
@@ -185,6 +308,11 @@ def main():
         sev, typ = severity(i)
         rows.append({"sev": sev, "type": TYPE_ES.get(typ, typ), "rule": i.get("rule", ""), "file": path_of(i.get("component", "")),
                      "line": i.get("line") or i.get("textRange", {}).get("startLine") or "", "msg": i.get("message", ""),
+                     "component": i.get("component", ""), "path": repo_path(path_of(i.get("component", ""))),
+                     "end": i.get("textRange", {}).get("endLine") or "", "tags": i.get("tags") or [],
+                     "flows": [{"file": path_of(p.get("component", i.get("component", ""))), "msg": p.get("msg", ""),
+                                "line": p.get("textRange", {}).get("startLine", "")}
+                               for fl in i.get("flows") or [] for p in fl.get("locations") or []][:10],
                      "effort": i.get("effort", ""), "url": scope_url("project/issues", open=i.get("key", ""))})
     rows.sort(key=lambda r: SEV_ORDER.get(r["sev"], 9))
 
@@ -234,70 +362,35 @@ def main():
     with open(E["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
         f.write("\n".join(s) + "\n")
 
-    h = html.escape
+    d = detail(rows, hotspots)
+    sha = E.get("GITHUB_SHA", "")
+    repo_url = f"{E['GITHUB_SERVER_URL']}/{E['GITHUB_REPOSITORY']}/blob/{sha}/" if E.get("GITHUB_SERVER_URL") and E.get("GITHUB_REPOSITORY") and sha else ""
+    page = render({**d, "key": KEY, "mode": MODE, "scope": scope_txt, "status": status, "version": E.get("PROJECT_VERSION", ""),
+                   "commit": sha[:7], "dashboard": dashboard, "repo_url": repo_url, "conditions": conditions, "metrics": metrics,
+                   "issues": rows, "issue_total": issue_total, "hotspot_total": hotspot_total})
     out_dir = E["OUT_DIR"]
     os.makedirs(out_dir, exist_ok=True)
-    cond_html = "".join(
-        f"<tr class='{'bad' if c.get('status') == 'ERROR' else ''}'><td>{h(METRIC_LABEL.get(c.get('metricKey', ''), c.get('metricKey', '')))}</td>"
-        f"<td>{h(str(c.get('actualValue', '—')))}</td><td>{h(c.get('comparator', ''))} {h(str(c.get('errorThreshold', '')))}</td>"
-        f"<td>{'❌' if c.get('status') == 'ERROR' else '✅'}</td></tr>" for c in qg.get("conditions", []))
-    metric_html = "".join(
-        f"<div class='card'><span>{h(label)}</span><b>{h(fmt(measures.get(new), kind))}</b>"
-        f"<small>total {h(fmt(measures.get(overall), kind))}</small></div>" for new, overall, label, kind in METRICS)
-    issue_html = "".join(
-        f"<tr data-sev='{h(r['sev'])}'><td class='sev {h(r['sev'])}'>{h(r['sev'])}</td><td>{h(r['type'])}</td>"
-        f"<td><a href='{h(r['url'])}' target='_blank' rel='noopener'>{h(r['file'])}{':' + h(str(r['line'])) if r['line'] else ''}</a></td>"
-        f"<td>{h(r['msg'])}</td><td>{h(r['rule'])}</td><td>{h(r['effort'])}</td></tr>" for r in rows)
-    hs_html = "".join(
-        f"<tr><td class='sev {h(x.get('vulnerabilityProbability', ''))}'>{h(x.get('vulnerabilityProbability', ''))}</td>"
-        f"<td>{h(x.get('securityCategory', ''))}</td><td><a href='{h(scope_url('security_hotspots', hotspots=x.get('key', '')))}' "
-        f"target='_blank' rel='noopener'>{h(path_of(x.get('component', '')))}{':' + h(str(x['line'])) if x.get('line') else ''}</a></td>"
-        f"<td>{h(x.get('message', ''))}</td></tr>" for x in hotspots)
-    more = f"<p class='muted'>Se muestran {len(rows)} de {issue_total} issues.</p>" if issue_total > len(rows) else ""
-    page = f"""<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SonarQube · {h(KEY)} · {h(scope_txt)}</title>
-<style>
-body{{font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1f2328}}header,main{{padding:16px 24px}}
-header{{border-bottom:1px solid #d1d9e0}}h1{{font-size:18px;margin:0 0 4px}}h2{{font-size:16px;margin:24px 0 8px}}
-.gate{{display:inline-block;padding:4px 10px;border-radius:6px;font-weight:700;color:#fff;background:#59636e}}
-.gate.OK{{background:#1a7f37}}.gate.ERROR{{background:#cf222e}}.gate.WARN{{background:#9a6700}}.muted{{color:#59636e}}
-.cards{{display:flex;gap:10px;flex-wrap:wrap}}.card{{border:1px solid #d1d9e0;border-radius:8px;padding:8px 12px;min-width:130px}}
-.card span,.card small{{display:block;color:#59636e;font-size:12px}}.card b{{font-size:20px}}
-table{{border-collapse:collapse;width:100%}}th,td{{padding:6px 8px;border-bottom:1px solid #d1d9e0;text-align:left;vertical-align:top}}
-th{{background:#f6f8fa}}tr.bad td{{background:#ffebe9}}.sev{{font-weight:600;white-space:nowrap}}
-.BLOCKER,.CRITICAL,.HIGH{{color:#cf222e}}.MAJOR,.MEDIUM{{color:#9a6700}}.MINOR,.LOW,.INFO{{color:#59636e}}
-input,select{{font:inherit;padding:6px 8px;border:1px solid #d1d9e0;border-radius:6px;margin:0 8px 8px 0}}a{{color:#0969da}}
-</style></head><body>
-<header><h1>SonarQube · {h(KEY)}</h1><span class="gate {h(status)}">Quality Gate {h(status)}</span>
-<span class="muted"> {h(scope_txt)} · versión {h(E.get('PROJECT_VERSION', ''))} · commit {h(E.get('GITHUB_SHA', '')[:7])}</span>
-· <a href="{h(dashboard)}" target="_blank" rel="noopener">Abrir en SonarQube</a></header>
-<main>
-<h2>Condiciones del Quality Gate</h2>
-<table><tr><th>Condición</th><th>Valor</th><th>Umbral</th><th></th></tr>{cond_html or "<tr><td colspan=4 class='muted'>Sin condiciones</td></tr>"}</table>
-<h2>Métricas (código nuevo)</h2><div class="cards">{metric_html}</div>
-<h2>Issues abiertos ({issue_total})</h2>
-<input id="q" type="search" placeholder="Filtrar por archivo, mensaje o regla…"><select id="sev"><option value="">Todas las severidades</option>
-{''.join(f"<option>{s_}</option>" for s_ in sorted({r['sev'] for r in rows}, key=lambda x: SEV_ORDER.get(x, 9)))}</select>
-<table id="issues"><tr><th>Severidad</th><th>Tipo</th><th>Archivo</th><th>Mensaje</th><th>Regla</th><th>Esfuerzo</th></tr>
-{issue_html or "<tr><td colspan=6 class='muted'>Sin issues abiertos</td></tr>"}</table>{more}
-<h2>Security hotspots por revisar ({hotspot_total})</h2>
-<table><tr><th>Probabilidad</th><th>Categoría</th><th>Archivo</th><th>Mensaje</th></tr>
-{hs_html or "<tr><td colspan=4 class='muted'>Sin hotspots por revisar</td></tr>"}</table>
-</main>
-<script>
-"use strict";
-const q=document.getElementById("q"),sv=document.getElementById("sev");
-function f(){{const t=q.value.toLowerCase(),s=sv.value;document.querySelectorAll("#issues tr[data-sev]").forEach(r=>{{
-r.hidden=(s&&r.dataset.sev!==s)||(t&&!r.textContent.toLowerCase().includes(t))}})}}
-q.oninput=f;sv.onchange=f;
-</script></body></html>
-"""
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     with open(os.path.join(out_dir, "sonar-result.json"), "w", encoding="utf-8") as f:
         json.dump({"project": KEY, "scope": SCOPE, "qualityGate": qg, "measures": measures, "issuesTotal": issue_total,
-                   "issues": rows, "hotspotsTotal": hotspot_total}, f, ensure_ascii=False, indent=1)
+                   "issues": rows, "hotspotsTotal": hotspot_total,
+                   "uncovered": [{"file": f["file"], **{k: ranges_text(v) for k, v in (f["lines"] or {}).items()}} for f in d["coverage"]]}, f, ensure_ascii=False, indent=1)
+    if conditions:
+        log_table("Condiciones del Quality Gate", ["Condición", "Valor", "Umbral", "Estado"],
+                  [[c["name"], c["value"], c["threshold"], "OK" if c["ok"] else "FALLA"] for c in conditions], [40, 12, 12, 8])
+    if rows:
+        shown = f" (los {MAX_LOG_ROWS} más severos)" if len(rows) > MAX_LOG_ROWS else ""
+        log_table(f"Issues abiertos: {issue_total}{shown}", ["Severidad", "Tipo", "Archivo y línea", "Regla", "Mensaje"],
+                  [[r["sev"], r["type"], f"{r['file']}:{r['line']}" if r["line"] else r["file"], r["rule"], r["msg"]]
+                   for r in rows[:MAX_LOG_ROWS]], [10, 16, 90, 45, 70])
+    if hotspots:
+        shown = f" (los primeros {MAX_LOG_ROWS})" if len(hotspots) > MAX_LOG_ROWS else ""
+        log_table(f"Security hotspots por revisar: {hotspot_total}{shown}", ["Probabilidad", "Categoría", "Archivo y línea", "Mensaje"],
+                  [[x.get("vulnerabilityProbability", ""), x.get("securityCategory", ""),
+                    path_of(x.get("component", "")) + (f":{x['line']}" if x.get("line") else ""), x.get("message", "")]
+                   for x in hotspots[:MAX_LOG_ROWS]], [12, 24, 90, 70])
+    print()
     print(f"Quality Gate {status} · {issue_total} issues · {hotspot_total} hotspots · {dashboard}")
     if failed:
         print("Condiciones fallidas: " + ", ".join(METRIC_LABEL.get(c.get("metricKey", ""), c.get("metricKey", "")) for c in failed))

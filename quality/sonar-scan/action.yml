@@ -9,7 +9,8 @@ description: >-
   Visibilidad para el desarrollador: descubre los reportes JaCoCo (maven / gradle) y genera un reporte de
   cobertura interactivo (artifact jacoco-coverage-report); tras el análisis espera a SonarQube y publica
   Quality Gate, métricas, issues y hotspots en el resumen del job, como anotaciones en el diff del PR y en un
-  reporte HTML (artifact sonar-report). El Quality Gate corta el job en el último paso, con el reporte ya publicado.
+  reporte HTML (artifact sonar-report) con las líneas sin cubrir, el código de cada issue y la explicación de su
+  regla. El token necesita el permiso See Source Code para mostrar el código. El Quality Gate corta el job en el último paso, con el reporte ya publicado.
 author: DevSecOps
 
 inputs:
