@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Gate final del pipeline de PR con resumen detallado por etapa.",
+  "description": "Gate final del pipeline de PR con resumen detallado por job.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

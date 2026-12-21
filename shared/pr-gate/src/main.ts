@@ -6,7 +6,7 @@ import { client, message } from '@platform-actions/lib/github';
 import { bool, str } from '@platform-actions/lib/inputs';
 import { stickyComment } from '@platform-actions/lib/pulls';
 
-import { parseStages, passed, render, rows, sonar, type Job } from './render.js';
+import { parseJobs, passed, render, rows, sonar, type Job } from './render.js';
 
 const MARKER = '<!-- platform:pr-gate -->';
 
@@ -18,9 +18,9 @@ async function main(): Promise<void> {
     fail('needs debe ser el JSON de toJSON(needs)');
   }
   if (typeof needs !== 'object' || needs === null || Array.isArray(needs)) fail('needs debe ser un objeto');
-  let stages;
+  let pipeline;
   try {
-    stages = parseStages(str('stages', { required: true }));
+    pipeline = parseJobs(str('jobs', { required: true }));
   } catch (e) {
     fail(message(e));
   }
@@ -45,7 +45,7 @@ async function main(): Promise<void> {
   } catch (e) {
     withJobs = false;
     core.warning(
-      `No se pudo leer el detalle de los jobs del run (${message(e)}); el resumen solo muestra el resultado por etapa`,
+      `No se pudo leer el detalle de los jobs del run (${message(e)}); el resumen solo muestra el resultado por job`,
     );
   }
 
@@ -66,7 +66,7 @@ async function main(): Promise<void> {
     } catch (e) {
       core.info(`Sin enlace al reporte de Sonar: ${message(e)}`);
     }
-  const rs = rows(stages, needs, jobs, app, context.eventName);
+  const rs = rows(pipeline, needs, jobs, app, context.eventName);
   const md = render(
     rs,
     ok,

@@ -32,7 +32,7 @@ async function main(): Promise<void> {
 
   if (event === 'schedule') return ok('system', 'schedule');
   if (actor.endsWith('[bot]')) {
-    if (!allowBots) fail(`${actor}: los bots no pueden ejecutar esta etapa`);
+    if (!allowBots) fail(`${actor}: los bots no pueden ejecutar este job`);
     if (!trusted.includes(actor)) fail(`${actor} no está en la lista de bots de confianza (PIPELINE_TRUSTED_BOTS)`);
     return ok('bot', actor);
   }
@@ -50,7 +50,7 @@ async function main(): Promise<void> {
     core.warning(
       'Sin token de la App (cuenta personal, o la instalación no tiene Members/Custom properties read): no se puede comprobar la tribu; se exige maintain/admin',
     );
-    if (!maintainer) fail(`${actor} necesita maintain/admin en ${full} para ejecutar esta etapa (tiene ${perm})`);
+    if (!maintainer) fail(`${actor} necesita maintain/admin en ${full} para ejecutar este job (tiene ${perm})`);
     return ok('maintainer', actor);
   }
   const app = client(appToken);
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
     for (const team of teams)
       if (await tolerant(teamRole(app, owner, team, actor), null)) return ok('tribu', `${actor} (${team})`);
     fail(
-      `${actor} no pertenece a los equipos de la tribu dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar esta etapa manualmente`,
+      `${actor} no pertenece a los equipos de la tribu dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar este job manualmente`,
     );
   }
   core.warning(`${full} no declara tribu/squad (custom properties o topics): se exige maintain/admin`);

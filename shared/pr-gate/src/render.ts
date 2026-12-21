@@ -44,7 +44,7 @@ export interface SonarDetail {
   hotspots: number;
 }
 
-export interface Stage {
+export interface PipelineJob {
   key: string;
   name: string;
 }
@@ -172,20 +172,20 @@ export function duration(s: number | null): string {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
-export function parseStages(text: string): Stage[] {
+export function parseJobs(text: string): PipelineJob[] {
   return text
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
     .map((l) => {
       const m = /^([a-z0-9-]+)=(.+)$/.exec(l);
-      if (!m) throw new Error(`stages: línea inválida "${l}" (clave=Nombre)`);
+      if (!m) throw new Error(`jobs: línea inválida "${l}" (clave=Nombre)`);
       return { key: m[1]!, name: m[2]!.trim() };
     });
 }
 
 export function rows(
-  stages: Stage[],
+  pipeline: PipelineJob[],
   needs: Record<string, { result?: string }>,
   jobs: Job[],
   app: string,
@@ -193,7 +193,7 @@ export function rows(
 ): Row[] {
   const done = jobs.filter((j) => j.status === 'completed');
   const validationBad = bad(needs.validation?.result);
-  return stages.map(({ key, name }) => {
+  return pipeline.map(({ key, name }) => {
     const result = needs[key]?.result ?? 'skipped';
     const sub = done.filter((j) => j.name.split(' / ').includes(name));
     const starts = sub.map((j) => Date.parse(j.started_at ?? '')).filter((n) => !Number.isNaN(n));
@@ -205,7 +205,7 @@ export function rows(
       else if ((key === 'quality' || key === 'security') && app === 'false')
         reason = 'Sin cambios en la app: no aplica';
       else if (key === 'pr-lint' && event !== 'pull_request') reason = 'Solo en eventos de PR';
-      else reason = 'Omitida por condición del pipeline';
+      else reason = 'Omitido por condición del pipeline';
     }
     return {
       key,
@@ -254,20 +254,20 @@ export function render(rs: Row[], ok: boolean, ctx: Context, withJobs: boolean):
   out.push('');
   if (ok && ctx.pr)
     out.push(
-      'Todas las etapas obligatorias pasaron o no aplican; el PR puede fusionarse cuando tenga las aprobaciones requeridas.',
+      'Todos los jobs obligatorios pasaron o no aplican; el PR puede fusionarse cuando tenga las aprobaciones requeridas.',
     );
-  else if (ok) out.push('Todas las etapas pasaron o no aplican.');
+  else if (ok) out.push('Todos los jobs pasaron o no aplican.');
   else if (failed.length)
     out.push(
-      `${failed.length} etapa(s) fallaron: ${failed.map((r) => r.name).join(', ')}. Corrige y vuelve a hacer push o relanza los jobs fallidos.`,
+      `${failed.length} job(s) fallaron: ${failed.map((r) => r.name).join(', ')}. Corrige y vuelve a hacer push o relánzalos.`,
     );
-  else out.push('Una etapa no terminó correctamente.');
+  else out.push('Un job no terminó correctamente.');
   if (ctx.sonar && !ctx.sonar.detail)
     out.push(
       '',
       `**SonarQube** · Quality Gate ${ctx.sonar.status ? `${GATE[ctx.sonar.status] ?? '❔'} \`${esc(ctx.sonar.status)}\`` : 'sin resultado'} · [Abrir análisis](${ctx.sonar.url})`,
     );
-  out.push('', '| Etapa | Resultado | Duración | Detalle |', '|---|---|---|---|');
+  out.push('', '| Job | Resultado | Duración | Detalle |', '|---|---|---|---|');
   for (const r of rs)
     out.push(
       `| ${r.url ? `[${r.name}](${r.url})` : r.name} | ${ICON[r.result] ?? '❔'} ${r.result} | ${duration(r.duration)} | ${detail(r)} |`,
@@ -276,7 +276,7 @@ export function render(rs: Row[], ok: boolean, ctx: Context, withJobs: boolean):
   if (failed.length) {
     out.push('### Qué revisar', '');
     for (const r of failed) {
-      out.push(`- **${r.name}**: ${HINT[r.key] ?? 'Revisa el log de la etapa.'}`);
+      out.push(`- **${r.name}**: ${HINT[r.key] ?? 'Revisa el log del job.'}`);
       for (const f of r.failed)
         out.push(
           `  - ${f.url ? `[${esc(f.job)}](${f.url})` : esc(f.job)}${f.steps.length ? `: ${f.steps.map(esc).join(', ')}` : ''}`,

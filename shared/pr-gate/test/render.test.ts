@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   duration,
-  parseStages,
+  parseJobs,
   passed,
   render,
   rows,
@@ -12,7 +12,7 @@ import {
   type Job,
 } from '../src/render.js';
 
-const STAGES = parseStages('validation=Validate\npr-lint=PR lint\nquality=Quality\nsecurity=Security\n');
+const PIPELINE = parseJobs('validation=Validate\npr-lint=PR lint\nquality=Quality\nsecurity=Security\n');
 
 const job = (name: string, conclusion: string, start: string, end: string, steps: [string, string][] = []): Job => ({
   name,
@@ -50,14 +50,14 @@ const CTX: Context = {
 };
 
 describe('pr-gate', () => {
-  it('detalla etapas fallidas, avisos, omitidas y duración', () => {
+  it('detalla jobs fallidos, avisos, omitidos y duración', () => {
     const needs = {
       validation: { result: 'success' },
       'pr-lint': { result: 'failure' },
       quality: { result: 'success' },
       security: { result: 'skipped' },
     };
-    const rs = rows(STAGES, needs, JOBS, 'false', 'pull_request');
+    const rs = rows(PIPELINE, needs, JOBS, 'false', 'pull_request');
     expect(passed(needs)).toBe(false);
     const md = render(rs, false, CTX, true);
     expect(md).toContain('## PR gate · ❌ Bloqueado');
@@ -77,7 +77,7 @@ describe('pr-gate', () => {
       security: { result: 'success' },
     };
     const md = render(
-      rows(STAGES, needs, [], 'true', 'schedule'),
+      rows(PIPELINE, needs, [], 'true', 'schedule'),
       passed(needs),
       { ...CTX, event: 'schedule', pr: undefined, ref: 'main' },
       false,
@@ -88,10 +88,10 @@ describe('pr-gate', () => {
     expect(md).toContain('Sin detalle de jobs');
   });
 
-  it('bloquea si falla la validación y explica las etapas omitidas', () => {
+  it('bloquea si falla la validación y explica los jobs omitidos', () => {
     const needs = { validation: { result: 'failure' }, quality: { result: 'skipped' } };
     const rs = rows(
-      STAGES.filter((s) => s.key !== 'pr-lint' && s.key !== 'security'),
+      PIPELINE.filter((s) => s.key !== 'pr-lint' && s.key !== 'security'),
       needs,
       [],
       'true',
@@ -101,11 +101,11 @@ describe('pr-gate', () => {
     expect(rs[1]?.reason).toBe('No corrió: falló la validación');
   });
 
-  it('formatea duraciones y valida stages', () => {
+  it('formatea duraciones y valida jobs', () => {
     expect(duration(5)).toBe('5s');
     expect(duration(125)).toBe('2m 5s');
     expect(duration(3720)).toBe('1h 2m');
-    expect(() => parseStages('Quality')).toThrow('línea inválida');
+    expect(() => parseJobs('Quality')).toThrow('línea inválida');
   });
 
   it('muestra el Quality Gate de Sonar con el enlace de quality o el de respaldo', () => {

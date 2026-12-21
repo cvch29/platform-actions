@@ -24,7 +24,7 @@ inputs:
     description: "Exigir pertenencia a la tribu dueña, a operación o a plataforma (true | false)."
     required: true
   allow-bots:
-    description: "Permitir bots de confianza en esta etapa (true | false)."
+    description: "Permitir bots de confianza en este job (true | false)."
     required: false
     default: "true"
   trusted-bots:
