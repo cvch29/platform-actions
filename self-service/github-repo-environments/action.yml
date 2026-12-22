@@ -1,8 +1,9 @@
 name: github-repo-environments
 description: >-
-  Crea o actualiza (idempotente) los GitHub Environments que exigen los pipelines de plataforma: dev, qa, release
-  y prod. Reviewers de equipo en release (sign-off de QA: crea el tag final vX.Y.Z) y prod (más el equipo de plataforma si se indica, para
-  aprobar parches de flota en lote), y deployment refs según la estrategia de ramas.
+  Crea o actualiza (idempotente) los GitHub Environments que exigen los pipelines de plataforma: dev, qa,
+  release-approval y prod, más prod-approval junto con prod. Reviewers de equipo en release-approval (sign-off de QA: crea el tag final vX.Y.Z) y prod-approval
+  (job approval de los orquestadores de prod y rollback, más el equipo de plataforma si se indica, para aprobar parches de flota en
+  lote); prod queda sin reviewers porque lo usan build, package y deploy. Deployment refs según la estrategia de ramas.
   La usan github-repo-protect (alta de repo) y el self-service github-repo-environments (repos existentes).
 author: DevSecOps
 
@@ -20,17 +21,17 @@ inputs:
     description: "Estrategia de ramas. Valores permitidos: tbd | gitflow | auto (lee la custom property o el topic branching del repo)."
     required: true
   environments:
-    description: "Environments a crear, separados por coma. Valores permitidos: dev, qa, release, prod."
+    description: "Environments a crear, separados por coma. Valores permitidos: dev, qa, release-approval, prod (también crea prod-approval)."
     required: false
-    default: "dev,qa,release,prod"
+    default: "dev,qa,release-approval,prod"
   release-reviewers-team:
-    description: "Slug del equipo que firma el environment release (sign-off QA)."
+    description: "Slug del equipo que firma el environment release-approval (sign-off QA)."
     required: true
   prod-reviewers-team:
-    description: "Slug del equipo que aprueba el environment prod."
+    description: "Slug del equipo que aprueba el environment prod-approval (aprobación de prod)."
     required: true
   platform-reviewers-team:
-    description: "Slug del equipo de plataforma que además puede aprobar release y prod (parches de flota). Vacío = solo el squad."
+    description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el squad."
     required: false
     default: ""
 

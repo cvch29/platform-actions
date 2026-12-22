@@ -39,7 +39,7 @@ outputs:
   lt-team:
     description: "Equipo de líderes técnicos de la tribu (<tribu>-dev-lt): aprueban PRs."
   qa-team:
-    description: "Equipo de QA de la tribu (<tribu>-qa): aprueba PRs y el environment release."
+    description: "Equipo de QA de la tribu (<tribu>-qa): aprueba PRs y el environment release-approval."
 
 runs:
   using: node24

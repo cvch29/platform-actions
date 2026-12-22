@@ -1,4 +1,5 @@
 export interface Run {
+  id: number;
   kind: 'prod' | 'rollback';
   ok: boolean;
   end: Date;
@@ -7,8 +8,10 @@ export interface Run {
 
 export interface Dora {
   deploys: number;
+  prodRuns: number;
   failedRuns: number;
   rollbacks: number;
+  reverted: number;
   perWeek: number;
   changeFailureRate: number | null;
   leadHours: number | null;
@@ -40,15 +43,23 @@ export function restores(runs: Run[]): { deploy: Run; hours: number }[] {
   return out;
 }
 
-export function dora(runs: Run[], leads: number[], days: number): Dora {
-  const deploys = runs.filter((r) => r.kind === 'prod' && r.ok).length;
+export const perWeek = (deploys: number, days: number): number => Math.round((deploys / (days / 7)) * 100) / 100;
+
+export const rate = (part: number, total: number): number | null =>
+  total ? Math.round((part / total) * 1000) / 10 : null;
+
+export function dora(runs: Run[], leads: number[], days: number, deployments?: number): Dora {
+  const prodRuns = runs.filter((r) => r.kind === 'prod' && r.ok).length;
+  const deploys = deployments ?? prodRuns;
   const rb = restores(runs);
   return {
     deploys,
+    prodRuns,
     failedRuns: runs.filter((r) => r.kind === 'prod' && !r.ok).length,
     rollbacks: runs.filter((r) => r.kind === 'rollback' && r.ok).length,
-    perWeek: Math.round((deploys / (days / 7)) * 100) / 100,
-    changeFailureRate: deploys ? Math.round((rb.length / deploys) * 1000) / 10 : null,
+    reverted: rb.length,
+    perWeek: perWeek(deploys, days),
+    changeFailureRate: rate(rb.length, prodRuns),
     leadHours: median(leads),
     restoreHours: median(rb.map((r) => r.hours)),
   };

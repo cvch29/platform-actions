@@ -3,7 +3,7 @@ import * as core from '@actions/core';
 import { fail } from './action.js';
 import { orNull, type GitHub } from './github.js';
 
-export const ENVIRONMENTS = ['dev', 'qa', 'release', 'prod'] as const;
+export const ENVIRONMENTS = ['dev', 'qa', 'release-approval', 'prod', 'prod-approval'] as const;
 export type Env = (typeof ENVIRONMENTS)[number];
 
 export function deploymentRefs(env: Env, branching: 'tbd' | 'gitflow'): string[] {
@@ -12,9 +12,10 @@ export function deploymentRefs(env: Env, branching: 'tbd' | 'gitflow'): string[]
       return [branching === 'tbd' ? 'branch:main' : 'branch:develop'];
     case 'qa':
       return ['branch:main', 'branch:develop', 'branch:release/*', 'branch:hotfix/*', 'tag:v*'];
-    case 'release':
+    case 'release-approval':
       return ['branch:release/*', 'branch:hotfix/*', 'tag:v*'];
     case 'prod':
+    case 'prod-approval':
       return ['branch:main', 'tag:v*'];
   }
 }
@@ -84,9 +85,11 @@ export interface ApplyEnvironments {
 export async function applyEnvironments(gh: GitHub, o: ApplyEnvironments): Promise<void> {
   const extra = o.platformTeam ? [o.platformTeam] : [];
   const rows: string[][] = [];
+  const wanted = o.environments.includes('prod') ? [...o.environments, 'prod-approval'] : o.environments;
   for (const env of ENVIRONMENTS) {
-    if (!o.environments.includes(env)) continue;
-    const reviewers = env === 'release' ? [o.releaseTeam, ...extra] : env === 'prod' ? [o.prodTeam, ...extra] : [];
+    if (!wanted.includes(env)) continue;
+    const reviewers =
+      env === 'release-approval' ? [o.releaseTeam, ...extra] : env === 'prod-approval' ? [o.prodTeam, ...extra] : [];
     const refs = deploymentRefs(env, o.branching);
     await putEnvironment(gh, o.org, o.repo, env, { reviewers, refs });
     rows.push([`<code>${env}</code>`, reviewers.join(', ') || '—', refs.join(' ')]);

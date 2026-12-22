@@ -170,7 +170,7 @@ async function main(): Promise<void> {
     }
 
     if (platformId)
-      for (const e of ['release', 'prod'])
+      for (const e of ['release-approval', 'prod-approval'])
         if (!(await tolerant(addReviewer(gh, org, r, e, platformId), false)))
           note += ` · ⚠️ sin ${platform} en <code>${e}</code> (lo aprueba solo el squad)`;
 

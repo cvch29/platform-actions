@@ -138,7 +138,7 @@ async function main(): Promise<void> {
     org,
     repo,
     branching,
-    environments: ['dev', 'qa', 'release', 'prod'],
+    environments: ['dev', 'qa', 'release-approval', 'prod'],
     releaseTeam,
     prodTeam,
     platformTeam,

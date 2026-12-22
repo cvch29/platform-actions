@@ -4,7 +4,18 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, orNull, type GitHub } from '@platform-actions/lib/github';
 import { int, list, RX, str } from '@platform-actions/lib/inputs';
 
-import { dora, hours, versionOf, type Dora, type Run } from './dora.js';
+import {
+  add,
+  deploymentsOf,
+  emptyTally,
+  ENVS,
+  isEmpty,
+  successRate,
+  tally,
+  type Env,
+  type Tally,
+} from './deployments.js';
+import { dora, hours, median, perWeek, rate, versionOf, type Dora, type Run } from './dora.js';
 
 async function runsOf(gh: GitHub, owner: string, repo: string, kind: Run['kind'], since: string): Promise<Run[]> {
   const data = await orNull(
@@ -19,6 +30,7 @@ async function runsOf(gh: GitHub, owner: string, repo: string, kind: Run['kind']
   return (data?.workflow_runs ?? [])
     .filter((r) => r.status === 'completed')
     .map((r) => ({
+      id: r.id,
       kind,
       ok: r.conclusion === 'success',
       end: new Date(r.updated_at),
@@ -60,23 +72,34 @@ async function main(): Promise<void> {
   if (!repos.length) fail('Falta repositories');
 
   const rows: { repo: string; m: Dora }[] = [];
-  const allRuns: Run[] = [];
+  const envRows: { repo: string; env: Env; t: Tally }[] = [];
+  const totals: Record<Env, Tally> = { dev: emptyTally(), qa: emptyTally(), prod: emptyTally() };
   const allLeads: number[] = [];
   for (const repo of repos) {
     const runs = [...(await runsOf(gh, org, repo, 'prod', since)), ...(await runsOf(gh, org, repo, 'rollback', since))];
-    if (!runs.length) continue;
+    const rollbackRuns = new Set(runs.filter((r) => r.kind === 'rollback').map((r) => r.id));
+    const byEnv = tally(await deploymentsOf(gh, org, repo, new Date(`${since}T00:00:00Z`)), rollbackRuns);
+    for (const env of ENVS) {
+      if (isEmpty(byEnv[env])) continue;
+      envRows.push({ repo, env, t: byEnv[env] });
+      totals[env] = add(totals[env], byEnv[env]);
+    }
+    if (!runs.length && isEmpty(byEnv.prod)) continue;
     const leads = await leadTimes(gh, org, repo, runs);
-    rows.push({ repo, m: dora(runs, leads, days) });
+    rows.push({ repo, m: dora(runs, leads, days, byEnv.prod.success) });
     allLeads.push(...leads);
-    allRuns.push(...runs);
   }
-  const deploys = rows.reduce((n, r) => n + r.m.deploys, 0);
-  const failed = rows.reduce((n, r) => n + Math.round(((r.m.changeFailureRate ?? 0) / 100) * r.m.deploys), 0);
-  const cfr = deploys ? Math.round((failed / deploys) * 1000) / 10 : null;
-  const total = dora(allRuns, allLeads, days);
+  const deploys = totals.prod.success;
+  const cfr = rate(
+    rows.reduce((n, r) => n + r.m.reverted, 0),
+    rows.reduce((n, r) => n + r.m.prodRuns, 0),
+  );
   rows.sort((a, b) => b.m.deploys - a.m.deploys);
+  envRows.sort((a, b) => a.repo.localeCompare(b.repo) || ENVS.indexOf(a.env) - ENVS.indexOf(b.env));
 
   const pct = (n: number | null): string => (n === null ? '—' : `${n} %`);
+  const envLine = (env: Env, t: Tally): string =>
+    `${env}: ${t.success} exitosos · ${t.failure} fallidos · ${pct(successRate(t))} de éxito · ${t.rollbacks} rollbacks`;
   await core.summary
     .addHeading(`Métricas DORA · últimos ${days} días`, 3)
     .addTable([
@@ -99,17 +122,57 @@ async function main(): Promise<void> {
         String(m.failedRuns),
       ]),
     ])
-    .addRaw('Fallo = despliegue revertido con rollback. GitHub devuelve como máximo 100 runs por workflow.', true)
+    .addRaw(
+      'Despliegues = deployments exitosos en prod, sin rollbacks. Fallo = despliegue revertido con rollback (runs de workflow-prod y workflow-rollback; GitHub devuelve como máximo 100 runs por workflow).',
+      true,
+    )
+    .addHeading('Despliegues por ambiente', 3)
+    .addTable([
+      ['Repositorio', 'Ambiente', 'Exitosos', 'Fallidos', 'Rollbacks', 'Éxito', 'En curso', 'Sin resultado'].map(
+        (data) => ({ data, header: true }),
+      ),
+      ...envRows.map(({ repo, env, t }) => [
+        repo,
+        env,
+        String(t.success),
+        String(t.failure),
+        String(t.rollbacks),
+        pct(successRate(t)),
+        String(t.pending),
+        String(t.unknown),
+      ]),
+      ...ENVS.map((env) => [
+        '<b>Total</b>',
+        env,
+        String(totals[env].success),
+        String(totals[env].failure),
+        String(totals[env].rollbacks),
+        pct(successRate(totals[env])),
+        String(totals[env].pending),
+        String(totals[env].unknown),
+      ]),
+    ])
+    .addRaw(
+      'Fuente: API de Deployments. Un deployment por job de despliegue (deploy, store, firebase en dev, publish de librería, rollback y halt); build, package, API y aprobación usan el environment con deployment: false. Éxito = exitosos / (exitosos + fallidos). Rollback = deployment creado por un run de workflow-rollback. React Native suma un deployment por plataforma.',
+      true,
+    )
     .write();
   core.setOutput('deploys', deploys);
   core.setOutput('json', JSON.stringify(rows.map((r) => ({ repository: r.repo, ...r.m }))));
   core.setOutput(
+    'deployments',
+    JSON.stringify(
+      envRows.map(({ repo, env, t }) => ({ repository: repo, environment: env, ...t, successRate: successRate(t) })),
+    ),
+  );
+  core.setOutput(
     'facts',
     [
-      `Despliegues a prod: ${deploys} (${total.perWeek}/semana)`,
-      `Lead time: ${hours(total.leadHours)}`,
+      `Despliegues a prod: ${deploys} (${perWeek(deploys, days)}/semana)`,
+      `Lead time: ${hours(median(allLeads))}`,
       `Tasa de fallos: ${pct(cfr)}`,
-      `Servicios con actividad: ${rows.length}`,
+      ...ENVS.map((env) => envLine(env, totals[env])),
+      `Servicios con actividad: ${new Set([...rows.map((r) => r.repo), ...envRows.map((r) => r.repo)]).size}`,
     ].join('\n'),
   );
 }

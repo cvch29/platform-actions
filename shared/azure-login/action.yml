@@ -1,11 +1,21 @@
 name: azure-login
-description: Login a Azure por OIDC (federated credentials, sin client secret). Requiere permissions id-token write en el job.
+description: >-
+  Login a Azure con OIDC (federated credential, sin secreto; requiere permissions id-token write en el job) o con service
+  principal y client secret. El modo lo elige auth-type.
 author: DevSecOps
 
 inputs:
+  auth-type:
+    description: "Modo de login. Valores: oidc (federated credential) | service-principal (client secret)."
+    required: false
+    default: "oidc"
   client-id:
-    description: "Client ID de la identidad (App Registration o Managed Identity) con federated credential."
+    description: "Client ID de la identidad: App Registration o Managed Identity con federated credential (oidc), o App Registration con client secret (service-principal)."
     required: true
+  client-secret:
+    description: "Client secret del service principal. Obligatorio con service-principal; con oidc se ignora."
+    required: false
+    default: ""
   tenant-id:
     description: "Tenant ID de Azure AD / Entra ID."
     required: true
@@ -19,17 +29,51 @@ runs:
     - name: Validate inputs
       shell: bash
       env:
+        MODE: ${{ inputs.auth-type }}
         C: ${{ inputs.client-id }}
         T: ${{ inputs.tenant-id }}
         S: ${{ inputs.subscription-id }}
+        HAS_SECRET: ${{ inputs.client-secret != '' }}
       run: |
         set -euo pipefail
+        [[ "$MODE" =~ ^(oidc|service-principal)$ ]] || { echo "::error::auth-type debe ser oidc | service-principal"; exit 1; }
         uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         for v in "$C" "$T" "$S"; do [[ "$v" =~ $uuid ]] || { echo "::error::client-id, tenant-id y subscription-id deben ser UUID"; exit 1; }; done
+        if [[ "$MODE" == "service-principal" && "$HAS_SECRET" != "true" ]]; then
+          echo "::error::auth-type service-principal requiere client-secret"; exit 1
+        fi
+        if [[ "$MODE" == "oidc" && "$HAS_SECRET" == "true" ]]; then
+          echo "::notice::auth-type oidc: client-secret se ignora"
+        fi
+        echo "### Azure login · $MODE" >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Azure login
+    - name: Azure login · OIDC
+      if: inputs.auth-type == 'oidc'
       uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
         client-id: ${{ inputs.client-id }}
         tenant-id: ${{ inputs.tenant-id }}
         subscription-id: ${{ inputs.subscription-id }}
+
+    - name: Service principal credentials
+      id: sp
+      if: inputs.auth-type == 'service-principal'
+      shell: bash
+      env:
+        C: ${{ inputs.client-id }}
+        SECRET: ${{ inputs.client-secret }}
+        T: ${{ inputs.tenant-id }}
+        S: ${{ inputs.subscription-id }}
+      run: |
+        set -euo pipefail
+        CREDS=$(jq -cn --arg c "$C" --arg s "$SECRET" --arg t "$T" --arg sub "$S" \
+          '{clientId: $c, clientSecret: $s, tenantId: $t, subscriptionId: $sub}')
+        echo "::add-mask::$CREDS"
+        D="EOF_$(openssl rand -hex 8)"
+        { echo "creds<<$D"; echo "$CREDS"; echo "$D"; } >> "$GITHUB_OUTPUT"
+
+    - name: Azure login · service principal
+      if: inputs.auth-type == 'service-principal'
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      with:
+        creds: ${{ steps.sp.outputs.creds }}

@@ -16,7 +16,8 @@ async function main(): Promise<void> {
   const envs = list(core.getInput('environments'));
   if (!envs.length) fail('environments vacío');
   for (const e of envs)
-    if (!(ENVIRONMENTS as readonly string[]).includes(e)) fail(`environment no soportado: ${e} (dev|qa|release|prod)`);
+    if (!(ENVIRONMENTS as readonly string[]).includes(e))
+      fail(`environment no soportado: ${e} (dev|qa|release-approval|prod; prod también crea prod-approval)`);
   const gh = client(str('token', { required: true }));
   if (!(await exists(gh.rest.repos.get({ owner: org, repo }))))
     fail(`No existe el repositorio ${org}/${repo} (o la App no tiene acceso)`);

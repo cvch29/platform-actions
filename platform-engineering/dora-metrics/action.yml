@@ -1,12 +1,14 @@
 name: dora-metrics
 description: >-
-  Métricas DORA por repositorio: frecuencia de despliegue, lead time (del commit a producción), tasa de fallos
-  (despliegues revertidos con rollback) y tiempo de recuperación. Usa los runs de workflow-prod.yml y workflow-rollback.yml.
+  Métricas DORA por repositorio: frecuencia de despliegue (deployments exitosos en prod, sin rollbacks), lead time (del
+  commit a producción), tasa de fallos (despliegues revertidos con rollback) y tiempo de recuperación, más los despliegues
+  exitosos, fallidos y rollbacks por ambiente (dev, qa, prod) de la API de Deployments. Lead time, fallos y recuperación
+  usan los runs de workflow-prod.yml y workflow-rollback.yml.
 author: DevSecOps
 
 inputs:
   token:
-    description: "Token de GitHub App con actions: read y contents: read en los repositorios."
+    description: "Token de GitHub App con actions: read, contents: read y deployments: read en los repositorios."
     required: true
   organization:
     description: "Organización."
@@ -21,7 +23,9 @@ inputs:
 
 outputs:
   deploys:
-    description: "Despliegues exitosos a producción en la ventana."
+    description: "Deployments exitosos en prod en la ventana, sin rollbacks."
+  deployments:
+    description: "Despliegues por repositorio y ambiente (JSON: success, failure, rollbacks, pending, unknown, successRate)."
   json:
     description: "Métricas por repositorio (JSON)."
   facts:

@@ -7,7 +7,7 @@ description: >-
   CHANGELOG. La rama dispara el workflow-release.yml del repo: rc -> qa -> gates -> prod (con su aprobación). No toca develop/main:
   ahí llega el mismo digest por Renovate. Idempotente: un repo ya parchado o con el parche en curso se reporta y no se
   repite; cada ejecución es una ola de hasta "limit" repos nuevos. Con platform-reviewers-team, antes de crear la
-  rama agrega ese equipo como reviewer adicional de los environments release y prod (conserva los reviewers del
+  rama agrega ese equipo como reviewer adicional de los environments release-approval y prod-approval (conserva los reviewers del
   squad, wait timer y deployment refs) para que plataforma pueda aprobar la ola en lote (scripts/fleet-approve.sh).
 author: DevSecOps
 
@@ -54,7 +54,7 @@ inputs:
     required: false
     default: "10"
   platform-reviewers-team:
-    description: "Slug del equipo de plataforma a agregar como reviewer de release y prod en los repos parchados (vacío = no se toca)."
+    description: "Slug del equipo de plataforma a agregar como reviewer de release-approval y prod-approval en los repos parchados (vacío = no se toca)."
     required: false
     default: ""
   dry-run:

@@ -1,6 +1,6 @@
 name: platform-secrets-kv
 description: >-
-  Carga los secretos de plataforma de una app desde Azure Key Vault con OIDC. Las referencias están en
+  Carga los secretos de plataforma de una app desde Azure Key Vault (login por OIDC o service principal). Las referencias están en
   platform-workflows (secrets-kv/<type>.yml y secrets-kv/apps/<app-config>.yml, que lo sobrescribe), y los valores se
   exportan enmascarados al resto del job.
 author: DevSecOps
@@ -26,9 +26,17 @@ inputs:
     description: "Rama o tag de platform-workflows con la configuración."
     required: false
     default: "main"
+  azure-auth-type:
+    description: "Login a Azure. Valores: oidc | service-principal (ver shared/azure-login)."
+    required: false
+    default: "oidc"
   azure-client-id:
-    description: "Client ID con Key Vault Secrets User (OIDC)."
+    description: "Client ID con Key Vault Secrets User."
     required: true
+  azure-client-secret:
+    description: "Client secret del service principal (solo azure-auth-type service-principal)."
+    required: false
+    default: ""
   azure-tenant-id:
     description: "Tenant ID."
     required: true
@@ -108,7 +116,9 @@ runs:
       if: steps.files.outputs.loaded == 'true'
       uses: cvch29/platform-actions/shared/azure-login@main
       with:
+        auth-type: ${{ inputs.azure-auth-type }}
         client-id: ${{ inputs.azure-client-id }}
+        client-secret: ${{ inputs.azure-client-secret }}
         tenant-id: ${{ inputs.azure-tenant-id }}
         subscription-id: ${{ inputs.azure-subscription-id }}
 

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { dora, hours, median, restores, versionOf, type Run } from '../src/dora.js';
 
-const r = (kind: Run['kind'], end: string, ok = true): Run => ({ kind, ok, end: new Date(end), version: 'v1.0.0' });
+const r = (kind: Run['kind'], end: string, ok = true): Run => ({
+  id: 0,
+  kind,
+  ok,
+  end: new Date(end),
+  version: 'v1.0.0',
+});
 
 describe('dora-metrics', () => {
   it('mediana, versión y formato', () => {
@@ -25,13 +31,25 @@ describe('dora-metrics', () => {
     expect(restores(runs)).toHaveLength(1);
     expect(dora(runs, [4, 8], 14)).toEqual({
       deploys: 2,
+      prodRuns: 2,
       failedRuns: 1,
       rollbacks: 2,
+      reverted: 1,
       perWeek: 1,
       changeFailureRate: 50,
       leadHours: 6,
       restoreHours: 2,
     });
+  });
+
+  it('la frecuencia sale de los deployments y la tasa de fallos de los runs', () => {
+    const runs = [
+      r('prod', '2026-01-01T00:00:00Z'),
+      r('rollback', '2026-01-01T01:00:00Z'),
+      r('prod', '2026-01-02T00:00:00Z'),
+    ];
+    const m = dora(runs, [], 7, 6);
+    expect([m.deploys, m.perWeek, m.prodRuns, m.changeFailureRate]).toEqual([6, 6, 2, 50]);
   });
 
   it('sin despliegues no inventa una tasa', () => {

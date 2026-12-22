@@ -131,7 +131,7 @@ async function main(): Promise<void> {
   for (const v of ['RUNNER_LINUX', 'ACR_LOGIN_SERVER', 'SONAR_HOST_URL'])
     if (vars.get(v)) ok(`var \`${v}\``, vars.get(v)!);
 
-  for (const e of ['dev', 'qa', 'release', 'prod']) {
+  for (const e of ['dev', 'qa', 'release-approval', 'prod', 'prod-approval']) {
     const env = await tolerant(orNull(gh.rest.repos.getEnvironment({ ...R, environment_name: e })), null);
     if (!env) {
       bad(`environment \`${e}\``, 'no existe (github-repo-environments lo crea)');
