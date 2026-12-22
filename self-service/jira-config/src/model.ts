@@ -31,6 +31,7 @@ export interface IssueTypeSchemeDef {
   description?: string;
   defaultIssueType: string;
   issueTypes: string[];
+  subtaskTypes: string[];
 }
 
 export interface Config {
@@ -192,12 +193,25 @@ export function parseConfig(raw: {
       throw new Error(`workflow-scheme.json: el workflow "${w}" no está en workflows/`);
 
   const its = obj(raw.issueTypeScheme, 'issuetype-scheme.json');
+  if (!Array.isArray(its.issueTypes) || !its.issueTypes.length)
+    throw new Error('issuetype-scheme.json issueTypes: se esperaba una lista no vacía');
+  const types = its.issueTypes.map((t, i) => {
+    const what = `issuetype-scheme.json issueTypes[${i}]`;
+    if (typeof t === 'string') return { name: text(t, what), subtask: false };
+    const o = obj(t, what);
+    if (o.subtask !== undefined && typeof o.subtask !== 'boolean')
+      throw new Error(`${what}: subtask debe ser true | false`);
+    return { name: text(o.name, what), subtask: o.subtask === true };
+  });
   const issueTypeScheme: IssueTypeSchemeDef = {
     name: text(its.name, 'issuetype-scheme.json name'),
     description: desc(its.description, 'issuetype-scheme.json'),
     defaultIssueType: text(its.defaultIssueType, 'issuetype-scheme.json defaultIssueType'),
-    issueTypes: strings(its.issueTypes, 'issuetype-scheme.json issueTypes'),
+    issueTypes: types.map((t) => t.name),
+    subtaskTypes: types.filter((t) => t.subtask).map((t) => t.name),
   };
+  if (issueTypeScheme.subtaskTypes.some((t) => same(t, issueTypeScheme.defaultIssueType)))
+    throw new Error('issuetype-scheme.json: el tipo por defecto no puede ser de subtarea');
   unique(issueTypeScheme.issueTypes, 'issuetype-scheme.json issueTypes');
   for (const t of [issueTypeScheme.defaultIssueType, ...Object.keys(workflowScheme.issueTypes)])
     if (!issueTypeScheme.issueTypes.some((x) => same(x, t)))

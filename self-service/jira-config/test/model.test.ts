@@ -63,6 +63,22 @@ describe('jira-config', () => {
     expect(() => parseConfig(r5)).toThrow(/category/);
   });
 
+  it('parseConfig: tipos de subtarea como objeto', () => {
+    const base = raw();
+    const r = {
+      ...base,
+      issueTypeScheme: {
+        ...base.issueTypeScheme,
+        issueTypes: ['Historia', { name: 'Subtarea', subtask: true }] as unknown[],
+      },
+    };
+    const c = parseConfig(r);
+    expect(c.issueTypeScheme.issueTypes).toEqual(['Historia', 'Subtarea']);
+    expect(c.issueTypeScheme.subtaskTypes).toEqual(['Subtarea']);
+    r.issueTypeScheme.defaultIssueType = 'Subtarea';
+    expect(() => parseConfig(r)).toThrow(/subtarea/);
+  });
+
   it('parseConfig acepta * como origen y rechaza * mezclado', () => {
     const r = raw();
     r.workflows[0]!.transitions.push({ name: 'Reabrir', from: ['*'], to: 'Por hacer' });

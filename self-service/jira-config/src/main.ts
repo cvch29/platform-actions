@@ -184,30 +184,46 @@ async function syncWorkflow(c: Ctx, wf: WorkflowDef, statuses: JiraStatus[]): Pr
   }
 }
 
-async function issueTypeIds(c: Ctx, names: string[]): Promise<Map<string, string>> {
-  const types = await api<{ id: string; name: string; scope?: unknown }[]>(c, '/issuetype');
-  const out = new Map<string, string>();
-  for (const n of names) {
-    const t = types.find((x) => !x.scope && x.name.toLocaleLowerCase() === n.toLocaleLowerCase());
-    if (!t)
+type TypeIds = Map<string, string | undefined>;
+
+async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
+  const s = config.issueTypeScheme;
+  let types = await api<{ id: string; name: string; scope?: unknown }[]>(c, '/issuetype');
+  const find = (n: string, scoped = false) =>
+    types.find((x) => Boolean(x.scope) === scoped && x.name.toLocaleLowerCase() === n.toLocaleLowerCase());
+  const missing = s.issueTypes.filter((n) => !find(n));
+  const globals = types
+    .filter((x) => !x.scope)
+    .map((x) => x.name)
+    .join(', ');
+  for (const n of missing) {
+    if (/^(epic|épica)$/i.test(n))
       fail(
-        `El tipo de issue "${n}" no existe en Jira (tipos globales: ${types
-          .filter((x) => !x.scope)
-          .map((x) => x.name)
-          .join(', ')})`,
+        `El tipo "${n}" no existe como tipo global y las épicas no se crean por API. Usa en los JSON el nombre que tiene tu sitio (tipos globales: ${globals})`,
       );
-    out.set(n, t.id);
+    const sub = s.subtaskTypes.includes(n);
+    const hint = find(n, true) ? ' · existe solo en un proyecto team-managed' : '';
+    row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
+    if (c.apply)
+      await api(c, '/issuetype', { method: 'POST', body: { name: n, description: '', hierarchyLevel: sub ? -1 : 0 } });
   }
-  return out;
+  if (!missing.length) row(c, 'Tipos de issue', `${s.issueTypes.length} sin cambios`);
+  else if (c.apply) types = await api(c, '/issuetype');
+  return new Map(s.issueTypes.map((n) => [n, find(n)?.id]));
 }
+
+const pending = (ids: TypeIds, names: string[]) => names.filter((n) => !ids.get(n));
 
 async function findByName<T extends { id: string | number; name: string }>(c: Ctx, path: string, name: string) {
   return (await paged<T>(c, path)).find((s) => s.name === name);
 }
 
-async function syncIssueTypeScheme(c: Ctx, config: Config): Promise<void> {
+async function syncIssueTypeScheme(c: Ctx, config: Config, typeIds: TypeIds): Promise<void> {
   const s = config.issueTypeScheme;
-  const ids = await issueTypeIds(c, s.issueTypes);
+  const waiting = pending(typeIds, s.issueTypes);
+  if (waiting.length)
+    return row(c, `Esquema de tipos ${s.name}`, `se crea o completa después de crear: ${waiting.join(', ')}`, true);
+  const ids = typeIds as Map<string, string>;
   const want = [...ids.values()];
   const def = ids.get(s.defaultIssueType)!;
   const current = await findByName<{ id: string; name: string; defaultIssueTypeId?: string }>(
@@ -241,9 +257,12 @@ async function syncIssueTypeScheme(c: Ctx, config: Config): Promise<void> {
     await api(c, `/issuetypescheme/${current.id}`, { method: 'PUT', body: { defaultIssueTypeId: def } });
 }
 
-async function syncWorkflowScheme(c: Ctx, config: Config): Promise<void> {
+async function syncWorkflowScheme(c: Ctx, config: Config, typeIds: TypeIds): Promise<void> {
   const s = config.workflowScheme;
-  const ids = await issueTypeIds(c, Object.keys(s.issueTypes));
+  const waiting = pending(typeIds, Object.keys(s.issueTypes));
+  if (waiting.length)
+    return row(c, `Esquema de workflows ${s.name}`, `se crea o completa después de crear: ${waiting.join(', ')}`, true);
+  const ids = new Map(Object.keys(s.issueTypes).map((n) => [n, typeIds.get(n)!]));
   const mappings = Object.fromEntries([...ids].map(([n, id]) => [id, s.issueTypes[n]!]));
   const names = Object.fromEntries([...ids].map(([n, id]) => [id, n]));
   const current = await findByName<{
@@ -382,8 +401,9 @@ async function main(): Promise<void> {
     else {
       const statuses = await syncStatuses(c, config);
       for (const wf of config.workflows) await syncWorkflow(c, wf, statuses);
-      await syncIssueTypeScheme(c, config);
-      await syncWorkflowScheme(c, config);
+      const typeIds = await syncIssueTypes(c, config);
+      await syncIssueTypeScheme(c, config, typeIds);
+      await syncWorkflowScheme(c, config, typeIds);
       await syncAutomation(c, rules);
     }
   } finally {
