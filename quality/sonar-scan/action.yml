@@ -331,20 +331,22 @@ runs:
         INIT="$RUNNER_TEMP/sonar-init.gradle"; : > "$INIT"
         if [[ -n "$VARIANT" ]]; then
           cat > "$INIT" <<EOF
-        def sonarVariantFound = false
-        allprojects { p ->
-            ["com.android.application", "com.android.library"].each { id ->
-                p.pluginManager.withPlugin(id) {
-                    def components = p.extensions.getByName("androidComponents")
-                    components.onVariants(components.selector().withName("$VARIANT")) {
-                        p.extensions.getByName("sonar").androidVariant = "$VARIANT"
-                        sonarVariantFound = true
+        if (gradle.parent == null) {
+            def sonarVariantFound = false
+            allprojects { p ->
+                ["com.android.application", "com.android.library"].each { id ->
+                    p.pluginManager.withPlugin(id) {
+                        def components = p.extensions.getByName("androidComponents")
+                        components.onVariants(components.selector().withName("$VARIANT")) {
+                            p.extensions.getByName("sonar").androidVariant = "$VARIANT"
+                            sonarVariantFound = true
+                        }
                     }
                 }
             }
-        }
-        gradle.projectsEvaluated {
-            if (!sonarVariantFound) throw new GradleException("Ningún módulo Android tiene la variante $VARIANT")
+            gradle.projectsEvaluated {
+                if (!sonarVariantFound) throw new GradleException("Ningún módulo Android tiene la variante $VARIANT")
+            }
         }
         EOF
           echo "Variante Android para Sonar: $VARIANT"
@@ -356,14 +358,16 @@ runs:
           echo "init-args=$([[ ! -s "$INIT" ]] || echo "--init-script $INIT")" >> "$GITHUB_OUTPUT"; exit 0
         fi
         cat >> "$INIT" <<EOF
-        rootProject {
-            buildscript {
-                repositories { gradlePluginPortal() }
-                dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$PLUGIN" }
-            }
-            afterEvaluate {
-                if (!plugins.hasPlugin("org.sonarqube")) {
-                    apply plugin: "org.sonarqube"
+        if (gradle.parent == null) {
+            rootProject {
+                buildscript {
+                    repositories { gradlePluginPortal() }
+                    dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$PLUGIN" }
+                }
+                afterEvaluate {
+                    if (!plugins.hasPlugin("org.sonarqube")) {
+                        apply plugin: "org.sonarqube"
+                    }
                 }
             }
         }
