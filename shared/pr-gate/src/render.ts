@@ -204,6 +204,8 @@ export function rows(
       if (validationBad) reason = 'No corrió: falló la validación';
       else if ((key === 'quality' || key === 'security') && app === 'false')
         reason = 'Sin cambios en la app: no aplica';
+      else if ((key === 'quality' || key === 'security') && bad(needs['pr-lint']?.result))
+        reason = 'No corrió: falló PR lint (título, ticket o checklist)';
       else if (key === 'pr-lint' && event !== 'pull_request') reason = 'Solo en eventos de PR';
       else reason = 'Omitido por condición del pipeline';
     }

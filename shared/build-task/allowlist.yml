@@ -12,9 +12,6 @@ stacks:
       - task: ':prCheck'
         environments: [pr]
         repos: [app-saveio-android]
-      - task: ':app:bundlePersonalRelease :app:assemblePersonalRelease'
-        environments: [desarrollo, calidad, produccion]
-        repos: [app-saveio-android]
 
   ios:
     default:

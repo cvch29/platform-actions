@@ -88,6 +88,19 @@ describe('pr-gate', () => {
     expect(md).toContain('Sin detalle de jobs');
   });
 
+  it('bloquea si falla PR lint y explica que el análisis no arrancó', () => {
+    const needs = {
+      validation: { result: 'success' },
+      'pr-lint': { result: 'failure' },
+      quality: { result: 'skipped' },
+      security: { result: 'skipped' },
+    };
+    const rs = rows(PIPELINE, needs, [], 'true', 'pull_request');
+    expect(passed(needs)).toBe(false);
+    expect(rs.find((r) => r.key === 'quality')?.reason).toBe('No corrió: falló PR lint (título, ticket o checklist)');
+    expect(rs.find((r) => r.key === 'security')?.reason).toBe('No corrió: falló PR lint (título, ticket o checklist)');
+  });
+
   it('bloquea si falla la validación y explica los jobs omitidos', () => {
     const needs = { validation: { result: 'failure' }, quality: { result: 'skipped' } };
     const rs = rows(

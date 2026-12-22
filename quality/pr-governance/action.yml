@@ -2,7 +2,7 @@ name: pr-governance
 description: >-
   Buenas prácticas del PR según la estrategia de ramas (tbd | gitflow): estructura del título
   (Conventional Commits + ticket), rama origen/destino permitidas, versión de ramas release/hotfix,
-  plantilla de descripción, tamaño máximo, CHANGELOG y etiqueta de tamaño.
+  plantilla de descripción (en PRs borrador solo avisa), tamaño máximo, CHANGELOG y etiqueta de tamaño.
   TBD: fix/* -> release/* solo con el label release-only puesto por un maintainer/admin distinto del autor.
 author: DevSecOps
 
@@ -103,10 +103,12 @@ runs:
           }
 
           const body = pr.body || '';
+          const draft = pr.draft === true;
+          const onReady = draft ? (e) => core.warning(`${e} (se exige al pasar a Ready for review)`) : (e) => errors.push(e);
           for (const s of process.env.SECTIONS.split(',').map(x => x.trim()).filter(Boolean)) {
-            if (!body.includes(s)) errors.push(`Falta la sección '${s}' en la descripción`);
+            if (!body.includes(s)) onReady(`Falta la sección '${s}' en la descripción`);
           }
-          if (/- \[ \] .*\(obligatorio\)/i.test(body)) errors.push('Hay ítems obligatorios del checklist sin marcar');
+          if (/- \[ \] .*\(obligatorio\)/i.test(body)) onReady('Hay ítems obligatorios del checklist sin marcar');
 
           const changed = pr.additions + pr.deletions;
           const exempt = isBackmerge || /^(release|hotfix)\//.test(head);
@@ -177,6 +179,7 @@ runs:
 
           await core.summary.addHeading('PR governance', 3).addList([
             `Estrategia: ${process.env.STRATEGY}`, `Flujo: ${head} → ${base}`, `Título: ${title}`,
+            `Borrador: ${draft ? 'sí (descripción y checklist solo avisan)' : 'no'}`,
             `Líneas cambiadas: ${changed} (size/${size})`, `Archivos: ${files.length}`,
           ]).write();
           if (errors.length) core.setFailed(errors.map(e => `• ${e}`).join('\n'));
