@@ -333,6 +333,23 @@ async function syncAutomation(c: Ctx, rules: { file: string; rule: unknown }[]):
   }
 }
 
+async function resolveLead(c: Ctx, value: string): Promise<string> {
+  if (!value) return (await api<{ accountId: string }>(c, '/myself')).accountId;
+  if (!value.includes('@')) return value;
+  const users = await api<{ accountId: string; accountType?: string; active?: boolean; emailAddress?: string }[]>(
+    c,
+    `/user/search?query=${encodeURIComponent(value)}`,
+  );
+  const humans = users.filter((u) => u.accountType === 'atlassian' && u.active !== false);
+  const exact = humans.filter((u) => u.emailAddress?.toLowerCase() === value.toLowerCase());
+  const match = exact.length === 1 ? exact : humans;
+  if (match.length !== 1)
+    fail(
+      `project-lead: ${match.length ? 'varias cuentas coinciden' : 'ninguna cuenta activa coincide'} con el correo indicado; usa el accountId (Perfil en Jira: última parte de la URL)`,
+    );
+  return match[0]!.accountId;
+}
+
 async function createProject(c: Ctx, config: Config): Promise<void> {
   const key = str('project-key', {
     required: true,
@@ -344,11 +361,13 @@ async function createProject(c: Ctx, config: Config): Promise<void> {
     pattern: /^[\p{L}\p{N} ._-]{2,80}$/u,
     message: 'project-name inválido',
   });
-  const lead = str('project-lead', {
-    required: true,
-    pattern: /^[A-Za-z0-9:_-]{10,128}$/,
-    message: 'project-lead: accountId de Jira',
-  });
+  const lead = await resolveLead(
+    c,
+    str('project-lead', {
+      pattern: /^([A-Za-z0-9:_-]{10,128}|[^\s@]+@[^\s@]+)$/,
+      message: 'project-lead: correo o accountId de Jira (vacío = la cuenta del token)',
+    }),
+  );
   const exists = await api(c, `/project/${key}`).then(
     () => true,
     (e: unknown) => {
@@ -372,7 +391,12 @@ async function createProject(c: Ctx, config: Config): Promise<void> {
       workflowScheme: Number(ws.id),
     },
   });
-  row(c, `Proyecto ${key}`, `creado con ${config.issueTypeScheme.name} y ${config.workflowScheme.name}`, true);
+  row(
+    c,
+    `Proyecto ${key}`,
+    `creado con ${config.issueTypeScheme.name} y ${config.workflowScheme.name} · responsable ${lead}`,
+    true,
+  );
 }
 
 async function main(): Promise<void> {
