@@ -196,6 +196,7 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
     .filter((x) => !x.scope)
     .map((x) => x.name)
     .join(', ');
+  const created = new Map<string, string>();
   for (const n of missing) {
     if (/^(epic|épica)$/i.test(n))
       fail(
@@ -204,15 +205,27 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
     const sub = s.subtaskTypes.includes(n);
     const hint = find(n, true) ? ' · existe solo en un proyecto team-managed' : '';
     row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
-    if (c.apply)
-      await api(c, '/issuetype', { method: 'POST', body: { name: n, description: '', hierarchyLevel: sub ? -1 : 0 } });
+    if (c.apply) {
+      const t = await api<{ id?: string }>(c, '/issuetype', {
+        method: 'POST',
+        body: { name: n, description: '', hierarchyLevel: sub ? -1 : 0 },
+      });
+      if (t?.id) created.set(n, t.id);
+    }
   }
   if (!missing.length) row(c, 'Tipos de issue', `${s.issueTypes.length} sin cambios`);
   else if (c.apply) types = await api(c, '/issuetype');
-  return new Map(s.issueTypes.map((n) => [n, find(n)?.id]));
+  return new Map(s.issueTypes.map((n) => [n, find(n)?.id ?? created.get(n)]));
 }
 
-const pending = (ids: TypeIds, names: string[]) => names.filter((n) => !ids.get(n));
+function pending(c: Ctx, ids: TypeIds, names: string[], what: string): string[] {
+  const waiting = names.filter((n) => !ids.get(n));
+  if (waiting.length && c.apply)
+    fail(
+      `${what}: no se pudo obtener el id de los tipos ${waiting.join(', ')} recién creados; vuelve a correr apply en unos minutos`,
+    );
+  return waiting;
+}
 
 async function findByName<T extends { id: string | number; name: string }>(c: Ctx, path: string, name: string) {
   return (await paged<T>(c, path)).find((s) => s.name === name);
@@ -220,7 +233,7 @@ async function findByName<T extends { id: string | number; name: string }>(c: Ct
 
 async function syncIssueTypeScheme(c: Ctx, config: Config, typeIds: TypeIds): Promise<void> {
   const s = config.issueTypeScheme;
-  const waiting = pending(typeIds, s.issueTypes);
+  const waiting = pending(c, typeIds, s.issueTypes, `Esquema de tipos ${s.name}`);
   if (waiting.length)
     return row(c, `Esquema de tipos ${s.name}`, `se crea o completa después de crear: ${waiting.join(', ')}`, true);
   const ids = typeIds as Map<string, string>;
@@ -259,7 +272,7 @@ async function syncIssueTypeScheme(c: Ctx, config: Config, typeIds: TypeIds): Pr
 
 async function syncWorkflowScheme(c: Ctx, config: Config, typeIds: TypeIds): Promise<void> {
   const s = config.workflowScheme;
-  const waiting = pending(typeIds, Object.keys(s.issueTypes));
+  const waiting = pending(c, typeIds, Object.keys(s.issueTypes), `Esquema de workflows ${s.name}`);
   if (waiting.length)
     return row(c, `Esquema de workflows ${s.name}`, `se crea o completa después de crear: ${waiting.join(', ')}`, true);
   const ids = new Map(Object.keys(s.issueTypes).map((n) => [n, typeIds.get(n)!]));
@@ -378,7 +391,12 @@ async function createProject(c: Ctx, config: Config): Promise<void> {
   if (exists) fail(`El proyecto ${key} ya existe`);
   const its = await findByName<{ id: string; name: string }>(c, '/issuetypescheme', config.issueTypeScheme.name);
   const ws = await findByName<{ id: number; name: string }>(c, '/workflowscheme', config.workflowScheme.name);
-  if (!its || !ws) fail('Faltan los esquemas compartidos en Jira: corre primero jira-config en modo apply');
+  const absent = [
+    ...(its ? [] : [`el esquema de tipos "${config.issueTypeScheme.name}"`]),
+    ...(ws ? [] : [`el esquema de workflows "${config.workflowScheme.name}"`]),
+  ];
+  if (!its || !ws)
+    fail(`No existe en Jira ${absent.join(' ni ')}: corre jira-config en modo apply y revisa su resumen`);
   await api(c, '/project', {
     method: 'POST',
     body: {
