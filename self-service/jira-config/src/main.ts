@@ -32,6 +32,7 @@ interface Ctx {
   apply: boolean;
   rows: string[][];
   changes: number;
+  skipped: Set<string>;
 }
 
 const api = <T>(c: Ctx, path: string, o: RequestOptions = {}) =>
@@ -212,55 +213,74 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
   let types = await api<IssueType[]>(c, '/issuetype');
   const find = (n: string, scoped = false) =>
     types.find((x) => Boolean(x.scope) === scoped && x.name.toLocaleLowerCase() === n.toLocaleLowerCase());
-  const missing = s.issueTypes.filter((n) => !find(n));
-  const globals = types
-    .filter((x) => !x.scope)
-    .map((x) => x.name)
-    .join(', ');
-  const created = new Map<string, string>();
+  const listed = () => types.map((x) => `${x.name} (${x.id}${x.scope ? ', de proyecto' : ''})`).join(', ');
+  const resolved = new Map<string, string>();
+
+  for (const [n, id] of Object.entries(s.pinnedIds)) {
+    const t = await api<IssueType>(c, `/issuetype/${id}`).catch((e: unknown) => {
+      if (e instanceof HttpError && e.status === 404)
+        fail(`issuetype-scheme.json: el id ${id} de "${n}" no existe en Jira`);
+      throw e;
+    });
+    if (t.scope) fail(`issuetype-scheme.json: el id ${id} de "${n}" es un tipo de proyecto (team-managed), no global`);
+    resolved.set(n, id);
+    if (t.name.toLocaleLowerCase() !== n.toLocaleLowerCase())
+      core.info(`"${n}" fijado por id ${id}; Jira lo muestra como "${t.name}"`);
+  }
+
+  const missing = s.issueTypes.filter((n) => !resolved.has(n) && !find(n));
   for (const n of missing) {
     if (/^(epic|épica)$/i.test(n))
       fail(
-        `El tipo "${n}" no existe como tipo global y las épicas no se crean por API. Usa en los JSON el nombre que tiene tu sitio (tipos globales: ${globals})`,
+        `El tipo "${n}" no existe como tipo global y las épicas no se crean por API. Usa el nombre o el id que tiene tu sitio (tipos: ${listed()})`,
       );
     const sub = s.subtaskTypes.includes(n);
     const hint = find(n, true) ? ' · existe solo en un proyecto team-managed' : '';
-    let reused = false;
-    if (c.apply) {
-      const t = await api<{ id?: string }>(c, '/issuetype', {
-        method: 'POST',
-        body: { name: n, description: '', hierarchyLevel: sub ? -1 : 0 },
-      }).catch(async (e: unknown) => {
+    if (!c.apply) {
+      row(c, `Tipo de issue ${n}`, `se crea (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
+      continue;
+    }
+    const outcome = await api<{ id?: string }>(c, '/issuetype', {
+      method: 'POST',
+      body: { name: n, description: '', hierarchyLevel: sub ? -1 : 0 },
+    }).then(
+      (r) => ({ id: r?.id, how: 'creado' }),
+      async (e: unknown) => {
         if (!(e instanceof HttpError && e.status === 409)) throw e;
         types = await api(c, '/issuetype');
         const existing = find(n) ?? (await findHiddenType(c, n, types));
-        if (existing) {
-          reused = true;
-          return existing;
-        }
-        const causes = [
-          ...(sub
-            ? ['las subtareas están desactivadas (⚙ Configuración → Incidencias → Subtareas → Activar subtareas)']
-            : []),
-          ...(find(n, true) ? ['un proyecto team-managed ya usa ese nombre'] : []),
-        ];
-        fail(
-          `Jira dice que ya existe un tipo "${n}" pero no lo devuelve como tipo global. Si se creó en un run anterior, Jira puede tardar unos minutos en mostrarlo: vuelve a correr apply más tarde${causes.length ? `. Otras causas: ${causes.join(' o ')}` : ''}. Si persiste, usa otro nombre en issuetype-scheme.json y workflow-scheme.json`,
-        );
-      });
-      if (t?.id) created.set(n, t.id);
+        return { id: existing?.id, how: 'ya existía: se usa' };
+      },
+    );
+    if (outcome.id) {
+      resolved.set(n, outcome.id);
+      row(
+        c,
+        `Tipo de issue ${n}`,
+        `${outcome.how} (${sub ? 'subtarea' : 'estándar'})${hint}`,
+        outcome.how === 'creado',
+      );
+      continue;
     }
-    if (reused) row(c, `Tipo de issue ${n}`, 'ya existía (Jira aún no lo listaba): se usa');
-    else
-      row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
+    if (n === s.defaultIssueType)
+      fail(
+        `Jira dice que ya existe el tipo "${n}" (tipo por defecto del esquema) pero no lo devuelve. Fija su id en issuetype-scheme.json: { "name": "${n}", "id": "<id>" }. Tipos que devuelve Jira: ${listed()}`,
+      );
+    c.skipped.add(n);
+    const msg = `Jira dice que ya existe un tipo "${n}" pero no lo devuelve${sub ? ' (¿subtareas desactivadas?)' : ''}: se deja fuera de los esquemas. Para incluirlo, fija su id en issuetype-scheme.json: { "name": "${n}", "id": "<id>" } (⚙ Configuración → Incidencias → Tipos de incidencia → Editar: el id está en la URL). Tipos que devuelve Jira: ${listed()}`;
+    core.warning(msg);
+    row(
+      c,
+      `Tipo de issue ${n}`,
+      '⚠️ no se pudo resolver: se deja fuera de los esquemas (fija su id en issuetype-scheme.json)',
+    );
   }
   if (!missing.length) row(c, 'Tipos de issue', `${s.issueTypes.length} sin cambios`);
-  else if (c.apply) types = await api(c, '/issuetype');
-  return new Map(s.issueTypes.map((n) => [n, find(n)?.id ?? created.get(n)]));
+  return new Map(s.issueTypes.map((n) => [n, resolved.get(n) ?? find(n)?.id]));
 }
 
 function pending(c: Ctx, ids: TypeIds, names: string[], what: string): string[] {
-  const waiting = names.filter((n) => !ids.get(n));
+  const waiting = names.filter((n) => !c.skipped.has(n) && !ids.get(n));
   if (waiting.length && c.apply)
     fail(
       `${what}: no se pudo obtener el id de los tipos ${waiting.join(', ')} recién creados; vuelve a correr apply en unos minutos`,
@@ -277,7 +297,7 @@ async function syncIssueTypeScheme(c: Ctx, config: Config, typeIds: TypeIds): Pr
   const waiting = pending(c, typeIds, s.issueTypes, `Esquema de tipos ${s.name}`);
   if (waiting.length)
     return row(c, `Esquema de tipos ${s.name}`, `se crea o completa después de crear: ${waiting.join(', ')}`, true);
-  const ids = typeIds as Map<string, string>;
+  const ids = new Map(s.issueTypes.filter((n) => !c.skipped.has(n)).map((n) => [n, typeIds.get(n)!]));
   const want = [...ids.values()];
   const def = ids.get(s.defaultIssueType)!;
   const current = await findByName<{ id: string; name: string; defaultIssueTypeId?: string }>(
@@ -286,7 +306,12 @@ async function syncIssueTypeScheme(c: Ctx, config: Config, typeIds: TypeIds): Pr
     s.name,
   );
   if (!current) {
-    row(c, `Esquema de tipos ${s.name}`, `${c.apply ? 'creado' : 'se crea'}: ${s.issueTypes.join(', ')}`, true);
+    row(
+      c,
+      `Esquema de tipos ${s.name}`,
+      `${c.apply ? 'creado' : 'se crea'}: ${[...ids.keys()].join(', ')}${c.skipped.size ? ` (sin ${[...c.skipped].join(', ')})` : ''}`,
+      true,
+    );
     if (c.apply)
       await api(c, '/issuetypescheme', {
         method: 'POST',
@@ -316,7 +341,11 @@ async function syncWorkflowScheme(c: Ctx, config: Config, typeIds: TypeIds): Pro
   const waiting = pending(c, typeIds, Object.keys(s.issueTypes), `Esquema de workflows ${s.name}`);
   if (waiting.length)
     return row(c, `Esquema de workflows ${s.name}`, `se crea o completa después de crear: ${waiting.join(', ')}`, true);
-  const ids = new Map(Object.keys(s.issueTypes).map((n) => [n, typeIds.get(n)!]));
+  const ids = new Map(
+    Object.keys(s.issueTypes)
+      .filter((n) => !c.skipped.has(n))
+      .map((n) => [n, typeIds.get(n)!]),
+  );
   const mappings = Object.fromEntries([...ids].map(([n, id]) => [id, s.issueTypes[n]!]));
   const names = Object.fromEntries([...ids].map(([n, id]) => [id, n]));
   const current = await findByName<{
@@ -477,6 +506,7 @@ async function main(): Promise<void> {
     apply: mode === 'apply',
     rows: [],
     changes: 0,
+    skipped: new Set(),
   };
 
   try {

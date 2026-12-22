@@ -32,6 +32,7 @@ export interface IssueTypeSchemeDef {
   defaultIssueType: string;
   issueTypes: string[];
   subtaskTypes: string[];
+  pinnedIds: Record<string, string>;
 }
 
 export interface Config {
@@ -197,11 +198,13 @@ export function parseConfig(raw: {
     throw new Error('issuetype-scheme.json issueTypes: se esperaba una lista no vacía');
   const types = its.issueTypes.map((t, i) => {
     const what = `issuetype-scheme.json issueTypes[${i}]`;
-    if (typeof t === 'string') return { name: text(t, what), subtask: false };
+    if (typeof t === 'string') return { name: text(t, what), subtask: false, id: undefined };
     const o = obj(t, what);
     if (o.subtask !== undefined && typeof o.subtask !== 'boolean')
       throw new Error(`${what}: subtask debe ser true | false`);
-    return { name: text(o.name, what), subtask: o.subtask === true };
+    if (o.id !== undefined && (typeof o.id !== 'string' || !/^\d{1,12}$/.test(o.id)))
+      throw new Error(`${what}: id debe ser el id numérico del tipo en Jira, como texto`);
+    return { name: text(o.name, what), subtask: o.subtask === true, id: o.id as string | undefined };
   });
   const issueTypeScheme: IssueTypeSchemeDef = {
     name: text(its.name, 'issuetype-scheme.json name'),
@@ -209,6 +212,7 @@ export function parseConfig(raw: {
     defaultIssueType: text(its.defaultIssueType, 'issuetype-scheme.json defaultIssueType'),
     issueTypes: types.map((t) => t.name),
     subtaskTypes: types.filter((t) => t.subtask).map((t) => t.name),
+    pinnedIds: Object.fromEntries(types.filter((t) => t.id).map((t) => [t.name, t.id!])),
   };
   if (issueTypeScheme.subtaskTypes.some((t) => same(t, issueTypeScheme.defaultIssueType)))
     throw new Error('issuetype-scheme.json: el tipo por defecto no puede ser de subtarea');

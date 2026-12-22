@@ -75,6 +75,24 @@ describe('jira-config', () => {
     const c = parseConfig(r);
     expect(c.issueTypeScheme.issueTypes).toEqual(['Historia', 'Subtarea']);
     expect(c.issueTypeScheme.subtaskTypes).toEqual(['Subtarea']);
+    expect(c.issueTypeScheme.pinnedIds).toEqual({});
+    const pinned = parseConfig({
+      ...base,
+      issueTypeScheme: {
+        ...base.issueTypeScheme,
+        issueTypes: ['Historia', { name: 'Subtarea', id: '10030' }] as unknown[],
+      },
+    });
+    expect(pinned.issueTypeScheme.pinnedIds).toEqual({ Subtarea: '10030' });
+    expect(() =>
+      parseConfig({
+        ...base,
+        issueTypeScheme: {
+          ...base.issueTypeScheme,
+          issueTypes: ['Historia', { name: 'Subtarea', id: 'abc' }] as unknown[],
+        },
+      }),
+    ).toThrow(/id/);
     r.issueTypeScheme.defaultIssueType = 'Subtarea';
     expect(() => parseConfig(r)).toThrow(/subtarea/);
   });
