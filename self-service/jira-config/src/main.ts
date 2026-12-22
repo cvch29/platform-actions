@@ -204,14 +204,28 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
       );
     const sub = s.subtaskTypes.includes(n);
     const hint = find(n, true) ? ' · existe solo en un proyecto team-managed' : '';
-    row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
     if (c.apply) {
       const t = await api<{ id?: string }>(c, '/issuetype', {
         method: 'POST',
         body: { name: n, description: '', hierarchyLevel: sub ? -1 : 0 },
+      }).catch(async (e: unknown) => {
+        if (!(e instanceof HttpError && e.status === 409)) throw e;
+        types = await api(c, '/issuetype');
+        const existing = find(n);
+        if (existing) return existing;
+        const causes = [
+          ...(sub
+            ? ['las subtareas están desactivadas (⚙ Configuración → Incidencias → Subtareas → Activar subtareas)']
+            : []),
+          ...(find(n, true) ? ['un proyecto team-managed ya usa ese nombre'] : []),
+        ];
+        fail(
+          `Jira dice que ya existe un tipo "${n}" pero no lo devuelve como tipo global${causes.length ? `; causas habituales: ${causes.join(' o ')}` : ''}. Corrígelo en Jira o usa otro nombre en issuetype-scheme.json y workflow-scheme.json`,
+        );
       });
       if (t?.id) created.set(n, t.id);
     }
+    row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
   }
   if (!missing.length) row(c, 'Tipos de issue', `${s.issueTypes.length} sin cambios`);
   else if (c.apply) types = await api(c, '/issuetype');

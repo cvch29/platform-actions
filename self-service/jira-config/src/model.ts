@@ -220,6 +220,10 @@ export function parseConfig(raw: {
   return { statuses, workflows, workflowScheme, issueTypeScheme };
 }
 
+const CATEGORY_KEYS: Record<string, Category> = { new: 'TODO', indeterminate: 'IN_PROGRESS', done: 'DONE' };
+
+export const categoryOf = (c: string) => CATEGORY_KEYS[c.toLowerCase()] ?? c.toUpperCase();
+
 export function diffStatuses(
   desired: StatusDef[],
   existing: JiraStatus[],
@@ -231,8 +235,8 @@ export function diffStatuses(
     const e = existing.find((x) => same(x.name, d.name));
     if (!e) create.push(d);
     else if (
-      e.statusCategory !== d.category ||
-      (d.description !== undefined && (e.description ?? '') !== d.description)
+      categoryOf(e.statusCategory) !== d.category ||
+      (d.description !== undefined && e.description !== undefined && e.description !== d.description)
     )
       update.push({ ...d, id: e.id });
     else unchanged++;

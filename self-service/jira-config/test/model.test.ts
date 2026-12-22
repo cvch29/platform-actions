@@ -87,6 +87,18 @@ describe('jira-config', () => {
     expect(() => parseConfig(r)).toThrow(/junto a otros/);
   });
 
+  it('diffStatuses: sin descripción en Jira o categoría como clave no cuenta como cambio', () => {
+    const c = { statuses: [{ name: 'Hecho', category: 'DONE' as const, description: 'Terminado' }] };
+    expect(diffStatuses(c.statuses, [{ id: '9', name: 'Hecho', statusCategory: 'DONE' }]).unchanged).toBe(1);
+    expect(
+      diffStatuses(c.statuses, [{ id: '9', name: 'Hecho', statusCategory: 'done', description: 'Terminado' }])
+        .unchanged,
+    ).toBe(1);
+    expect(
+      diffStatuses(c.statuses, [{ id: '9', name: 'Hecho', statusCategory: 'DONE', description: 'Otro' }]).update,
+    ).toHaveLength(1);
+  });
+
   it('diffStatuses: crear, actualizar categoría y sin cambios', () => {
     const c = parseConfig(raw());
     const d = diffStatuses(c.statuses, [
