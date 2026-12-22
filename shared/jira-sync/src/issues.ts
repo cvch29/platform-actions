@@ -10,10 +10,21 @@ export function extractKeys(text: string, projects: string[] = []): string[] {
 export interface IssueState {
   summary?: string;
   status?: { name?: string; statusCategory?: { key?: string } };
+  issuetype?: { name?: string; subtask?: boolean; hierarchyLevel?: number };
+  parent?: { key?: string };
 }
+
+export const isSubtask = (state: IssueState | undefined) =>
+  state?.issuetype?.subtask === true || state?.issuetype?.hierarchyLevel === -1;
+
+export const targetOf = (key: string, state: IssueState | undefined) =>
+  isSubtask(state) && state?.parent?.key ? state.parent.key : key;
 
 export function invalidReason(state: IssueState | undefined): string | undefined {
   if (!state) return 'no existe o la cuenta de Jira no tiene acceso';
+  const type = state.issuetype;
+  if (!isSubtask(state) && ((type?.hierarchyLevel ?? 0) >= 1 || /^(epic|épica)$/i.test(type?.name ?? '')))
+    return `es una ${type?.name ?? 'épica'}: usa la clave de una historia, tarea, bug o subtarea`;
   if (state.status?.statusCategory?.key === 'done') return `está cerrado (${state.status.name ?? 'done'})`;
   return undefined;
 }

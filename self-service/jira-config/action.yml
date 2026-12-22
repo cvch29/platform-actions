@@ -1,0 +1,47 @@
+name: jira-config
+description: >-
+  Configuración de Jira Cloud como código desde una carpeta del repositorio: estados (statuses.json), workflows
+  (workflows/*.json), esquema de tipos de issue (issuetype-scheme.json), esquema de workflows (workflow-scheme.json) y
+  reglas de Automation (automation/*.json, tal como las devuelve la Automation Rule Management API). plan muestra las
+  diferencias sin tocar Jira; apply crea o actualiza (idempotente; valida cada workflow con Jira antes de aplicarlo);
+  create-project crea un proyecto de software con los esquemas compartidos. Nunca borra estados, workflows ni reglas.
+author: DevSecOps
+
+inputs:
+  base-url:
+    description: "URL del sitio de Jira Cloud (https://<empresa>.atlassian.net), variable JIRA_BASE_URL."
+    required: true
+  user-email:
+    description: "Correo de la cuenta de servicio dueña del API token (Administer Jira)."
+    required: true
+  api-token:
+    description: "API token de la cuenta de servicio: secret JIRA_ADMIN_TOKEN."
+    required: true
+  mode:
+    description: "Valores permitidos: plan | apply | create-project."
+    required: false
+    default: "plan"
+  config-dir:
+    description: "Carpeta con la configuración, relativa al repositorio."
+    required: false
+    default: "jira"
+  project-key:
+    description: "Solo create-project: clave del proyecto (2-10 mayúsculas o dígitos)."
+    required: false
+    default: ""
+  project-name:
+    description: "Solo create-project: nombre del proyecto."
+    required: false
+    default: ""
+  project-lead:
+    description: "Solo create-project: accountId de Jira del responsable del proyecto."
+    required: false
+    default: ""
+
+outputs:
+  changes:
+    description: "Cantidad de cambios detectados (plan) o aplicados (apply)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

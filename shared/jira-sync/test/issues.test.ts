@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { commentBody, extractKeys, invalidReason, projectOf } from '../src/issues.js';
+import { commentBody, extractKeys, invalidReason, projectOf, targetOf } from '../src/issues.js';
 
 describe('jira-sync', () => {
   it('extractKeys: únicos, sin falsos positivos con filtro de proyectos', () => {
@@ -16,6 +16,33 @@ describe('jira-sync', () => {
     expect(
       invalidReason({ summary: 'x', status: { name: 'En curso', statusCategory: { key: 'indeterminate' } } }),
     ).toBeUndefined();
+  });
+
+  it('invalidReason: épicas no, subtareas sí', () => {
+    const open = { status: { name: 'En curso', statusCategory: { key: 'indeterminate' } } };
+    expect(
+      invalidReason({ ...open, issuetype: { name: 'Subtarea', subtask: true }, parent: { key: 'CDC-1' } }),
+    ).toBeUndefined();
+    expect(invalidReason({ ...open, issuetype: { name: 'Sub-task', hierarchyLevel: -1 } })).toBeUndefined();
+    expect(
+      invalidReason({ status: { name: 'Hecho', statusCategory: { key: 'done' } }, issuetype: { subtask: true } }),
+    ).toBe('está cerrado (Hecho)');
+    expect(invalidReason({ ...open, issuetype: { name: 'Épica', hierarchyLevel: 1 } })).toMatch(/^es una Épica/);
+    expect(invalidReason({ ...open, issuetype: { name: 'Epic' } })).toMatch(/^es una Epic/);
+    expect(invalidReason({ ...open, issuetype: { name: 'Initiative', hierarchyLevel: 2 } })).toMatch(
+      /^es una Initiative/,
+    );
+    expect(
+      invalidReason({ ...open, issuetype: { name: 'Historia', subtask: false, hierarchyLevel: 0 } }),
+    ).toBeUndefined();
+  });
+
+  it('targetOf: la subtarea apunta a su padre', () => {
+    expect(targetOf('CDC-123', { issuetype: { subtask: true }, parent: { key: 'CDC-122' } })).toBe('CDC-122');
+    expect(targetOf('CDC-123', { issuetype: { hierarchyLevel: -1 }, parent: { key: 'CDC-122' } })).toBe('CDC-122');
+    expect(targetOf('CDC-123', { issuetype: { subtask: true } })).toBe('CDC-123');
+    expect(targetOf('CDC-122', { issuetype: { subtask: false }, parent: { key: 'CDC-120' } })).toBe('CDC-122');
+    expect(targetOf('CDC-122', undefined)).toBe('CDC-122');
   });
 
   it('projectOf', () => expect(projectOf('CORE2-45')).toBe('CORE2'));

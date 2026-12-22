@@ -6,7 +6,7 @@ import { baseUrl, HttpError, request } from '@platform-actions/lib/http';
 import { bool, list, RX, str } from '@platform-actions/lib/inputs';
 import { latestPublished } from '@platform-actions/lib/releases';
 
-import { commentBody, extractKeys, invalidReason, projectOf, type IssueState } from './issues.js';
+import { commentBody, extractKeys, invalidReason, projectOf, targetOf, type IssueState } from './issues.js';
 
 interface Jira {
   api: string;
@@ -58,7 +58,7 @@ async function transition(j: Jira, key: string, name: string): Promise<string> {
 
 async function issueState(j: Jira, key: string): Promise<IssueState | undefined> {
   try {
-    return (await jiraReq<{ fields: IssueState }>(j, `/issue/${key}?fields=summary,status`)).fields;
+    return (await jiraReq<{ fields: IssueState }>(j, `/issue/${key}?fields=summary,status,issuetype,parent`)).fields;
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) return undefined;
     throw e;
@@ -117,41 +117,64 @@ async function main(): Promise<void> {
   const versionIds = new Map<string, string>();
   const rows: string[][] = [];
   const invalid: string[] = [];
+  const act = Boolean(comment || fixVersion || transitionName);
+  const link = (k: string) => `<a href="${j.browse}/${k}">${k}</a>`;
+  const targets = new Map<string, string[]>();
   let errors = 0;
   for (const key of keys) {
+    let state: IssueState | undefined;
+    if (validate || act) {
+      try {
+        state = await issueState(j, key);
+      } catch (e) {
+        errors++;
+        core.warning(`Jira ${key}: ${errMsg(e)}`);
+        rows.push([link(key), `❌ ${errMsg(e)}`]);
+        continue;
+      }
+    }
+    if (validate) {
+      const reason = invalidReason(state);
+      if (reason) {
+        invalid.push(`${key} ${reason}`);
+        rows.push([link(key), `❌ ${reason}`]);
+        continue;
+      }
+      if (!act) rows.push([link(key), `✅ ${state?.status?.name ?? ''} · ${state?.summary ?? ''}`]);
+    }
+    if (!validate && !act) rows.push([link(key), 'sin cambios']);
+    const target = targetOf(key, state);
+    targets.set(target, [...(targets.get(target) ?? []), key]);
+  }
+
+  for (const [target, sources] of act ? targets : []) {
+    const label =
+      sources.length === 1 && sources[0] === target
+        ? link(target)
+        : `${sources.map(link).join(', ')} → ${link(target)}`;
     const done: string[] = [];
     try {
-      if (validate) {
-        const state = await issueState(j, key);
-        const reason = invalidReason(state);
-        if (reason) {
-          invalid.push(`${key} ${reason}`);
-          rows.push([`<a href="${j.browse}/${key}">${key}</a>`, `❌ ${reason}`]);
-          continue;
-        }
-        done.push(`${state?.status?.name ?? ''} · ${state?.summary ?? ''}`);
-      }
       if (comment) {
-        await jiraReq(j, `/issue/${key}/comment`, { method: 'POST', body: commentBody(comment, version) });
+        await jiraReq(j, `/issue/${target}/comment`, { method: 'POST', body: commentBody(comment, version) });
         done.push('comentario');
       }
       if (fixVersion) {
-        await ensureVersion(j, projectOf(key), fixVersion, versionIds);
-        await jiraReq(j, `/issue/${key}`, {
+        await ensureVersion(j, projectOf(target), fixVersion, versionIds);
+        await jiraReq(j, `/issue/${target}`, {
           method: 'PUT',
           body: { update: { fixVersions: [{ add: { name: fixVersion } }] } },
         });
         done.push(`fixVersion ${fixVersion}`);
       }
-      if (transitionName) done.push(await transition(j, key, transitionName));
-      rows.push([`<a href="${j.browse}/${key}">${key}</a>`, `✅ ${done.join(' · ') || 'sin cambios'}`]);
+      if (transitionName) done.push(await transition(j, target, transitionName));
+      rows.push([label, `✅ ${done.join(' · ')}`]);
     } catch (e) {
       errors++;
-      const msg = errMsg(e);
-      core.warning(`Jira ${key}: ${msg}`);
-      rows.push([`<a href="${j.browse}/${key}">${key}</a>`, `❌ ${[...done, msg].join(' · ')}`]);
+      core.warning(`Jira ${target}: ${errMsg(e)}`);
+      rows.push([label, `❌ ${[...done, errMsg(e)].join(' · ')}`]);
     }
   }
+
   if (fixVersion && releaseVersion)
     for (const id of versionIds.values())
       await jiraReq(j, `/version/${id}`, { method: 'PUT', body: { released: true, releaseDate: today() } }).catch(

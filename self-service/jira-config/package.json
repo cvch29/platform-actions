@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/jira-config",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configuración de Jira Cloud como código: estados, workflows, esquemas compartidos, reglas de Automation y alta de proyectos.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}
