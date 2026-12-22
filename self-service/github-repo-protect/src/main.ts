@@ -1,7 +1,7 @@
 import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
-import { applyEnvironments } from '@platform-actions/lib/environments';
+import { applyEnvironments, teamId } from '@platform-actions/lib/environments';
 import { client, orNull } from '@platform-actions/lib/github';
 import { choice, int, list, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
@@ -19,8 +19,12 @@ async function main(): Promise<void> {
   const platformTeam = str('platform-reviewers-team', { pattern: RX.team });
   const bypassIds = list(str('release-bypass-app-ids'));
   const bypassApps = bypassIds.length ? [] : list(str('release-bypass-apps'));
+  const teamsAlways = [...new Set(list(str('bypass-teams-always')))];
+  const teamsPr = [...new Set(list(str('bypass-teams-pr')))].filter((t) => !teamsAlways.includes(t));
   const reviewerInput = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
+  for (const t of [...teamsPr, ...teamsAlways])
+    if (!RX.team.test(t)) fail(`bypass-teams: slug de equipo inválido (${t})`);
 
   for (const slug of bypassApps)
     if (!/^[a-z0-9][a-z0-9-]{0,33}$/.test(slug)) fail(`release-bypass-apps: slug de App inválido (${slug})`);
@@ -30,6 +34,23 @@ async function main(): Promise<void> {
     const app = await orNull(gh.rest.apps.getBySlug({ app_slug }));
     if (!app) fail(`No existe la GitHub App ${app_slug} (release-bypass-apps)`);
     bypass.push({ actor_id: app.id, actor_type: 'Integration', bypass_mode: 'always' });
+  }
+  const appLabels = [...bypassIds.map((i) => `App ID ${i}`), ...bypassApps];
+  const teamBypass: { actor_id: number; actor_type: string; bypass_mode: string }[] = [];
+  const teamLabels: string[] = [];
+  for (const [teams, mode, label] of [
+    [teamsAlways, 'always', 'push directo'],
+    [teamsPr, 'pull_request', 'solo vía PR'],
+  ] as const) {
+    for (const slug of teams) {
+      teamBypass.push({ actor_id: await teamId(gh, org, slug), actor_type: 'Team', bypass_mode: mode });
+      teamLabels.push(`${slug} (${label})`);
+      const access = await orNull(
+        gh.rest.teams.checkPermissionsForRepoInOrg({ org, team_slug: slug, owner: org, repo }),
+      );
+      if (!access)
+        core.warning(`El equipo ${slug} tiene bypass pero no acceso directo a ${repo}: sin write no puede hacer merge`);
+    }
   }
   const reviewerPolicies = expandReviewers(reviewerInput, (await repoOwnership(gh, org, repo)).tribu);
   const requiredReviewers = await resolveReviewers(gh, org, reviewerPolicies);
@@ -56,25 +77,37 @@ async function main(): Promise<void> {
     type: 'required_status_checks',
     parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: check }] },
   };
-  const rulesets: { name: string; target: string; include: string[]; rules: object[]; bypass?: object[] }[] = [
+  const rulesets: {
+    name: string;
+    target: string;
+    include: string[];
+    rules: object[];
+    bypass: object[];
+    labels: string[];
+  }[] = [
     {
       name: 'platform-integration',
       target: 'branch',
       include: branching === 'tbd' ? ['~DEFAULT_BRANCH'] : ['~DEFAULT_BRANCH', 'refs/heads/develop'],
       rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }, { type: 'required_signatures' }, review, checks],
+      bypass: teamBypass,
+      labels: teamLabels,
     },
     {
       name: 'platform-release-branches',
       target: 'branch',
       include: ['refs/heads/release/**', 'refs/heads/hotfix/**'],
       rules: [{ type: 'non_fast_forward' }, { type: 'required_signatures' }, review, checks],
-      bypass,
+      bypass: [...bypass, ...teamBypass],
+      labels: [...appLabels, ...teamLabels],
     },
     {
       name: 'platform-tags',
       target: 'tag',
       include: ['refs/tags/v*'],
       rules: [{ type: 'deletion' }, { type: 'update' }],
+      bypass: [],
+      labels: [],
     },
   ];
   const { data: current } = await gh.request('GET /repos/{owner}/{repo}/rulesets', { owner: org, repo, per_page: 100 });
@@ -87,7 +120,7 @@ async function main(): Promise<void> {
       enforcement: 'active',
       conditions: { ref_name: { include: r.include, exclude: [] } },
       rules: r.rules,
-      ...(r.bypass?.length ? { bypass_actors: r.bypass } : {}),
+      bypass_actors: r.bypass,
     };
     const id = (current as { id: number; name: string }[]).find((x) => x.name === r.name)?.id;
     if (id) await gh.request('PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}', { ...body, ruleset_id: id } as never);
@@ -98,7 +131,7 @@ async function main(): Promise<void> {
     .addList(
       rulesets.map(
         (r) =>
-          `ruleset <code>${r.name}</code>${r.bypass?.length ? ` · bypass: ${[...bypassIds.map((i) => `App ID ${i}`), ...bypassApps].map((a) => `<code>${a}</code>`).join(', ')}` : ''}`,
+          `ruleset <code>${r.name}</code> · bypass: ${r.labels.length ? r.labels.map((a) => `<code>${a}</code>`).join(', ') : 'nadie'}`,
       ),
     )
     .write();

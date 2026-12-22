@@ -36,6 +36,8 @@ async function main(): Promise<void> {
   const name = str('repository', { required: true, pattern: RX.repoName });
   const bypassIds = list(str('release-bypass-app-ids'));
   const bypassApps = bypassIds.length ? [] : list(str('release-bypass-apps'));
+  const teamsAlways = [...new Set(list(str('bypass-teams-always')))];
+  const teamsPr = [...new Set(list(str('bypass-teams-pr')))].filter((t) => !teamsAlways.includes(t));
   const reviewerInput = parseReviewers(str('required-reviewers'));
   const gh = client(str('token', { required: true }));
   const R = { owner: org, repo: name };
@@ -183,6 +185,58 @@ async function main(): Promise<void> {
         ok(key, 'sí (cherry-pick sin conflictos directo)');
       else warn(key, 'no: el cherry-pick sin conflictos abrirá un PR (re-proteger el repo)');
     }
+  }
+  const expectedTeams = new Map<number, { slug: string; mode: string }>();
+  for (const [teams, mode] of [
+    [teamsAlways, 'always'],
+    [teamsPr, 'pull_request'],
+  ] as const)
+    for (const slug of teams) {
+      const team = await tolerant(orNull(gh.rest.teams.getByName({ org, team_slug: slug })), null);
+      if (team) expectedTeams.set(team.id, { slug, mode });
+      else warn(`bypass \`${slug}\``, 'el equipo no existe o no es visible');
+    }
+  const declaredApps = new Set(bypassIds.map(Number));
+  for (const app_slug of bypassApps) {
+    const app = await tolerant(orNull(gh.rest.apps.getBySlug({ app_slug })), null);
+    if (app) declaredApps.add(app.id);
+  }
+  for (const rs of ['platform-integration', 'platform-release-branches', 'platform-tags']) {
+    const id = rulesets.get(rs);
+    if (!id) continue;
+    const actors = await tolerant(
+      gh.rest.repos.getRepoRuleset({ ...R, ruleset_id: id }).then((r) => r.data.bypass_actors ?? []),
+      null,
+    );
+    if (!actors) {
+      warn(`bypass en \`${rs}\``, 'no se pudo leer el ruleset (requiere administration read)');
+      continue;
+    }
+    if (rs !== 'platform-tags')
+      for (const [tid, e] of expectedTeams) {
+        const key = `bypass \`${e.slug}\` en \`${rs}\``;
+        const a = actors.find((x) => x.actor_type === 'Team' && x.actor_id === tid);
+        if (!a) warn(key, 'no configurado (re-proteger el repo)');
+        else if (a.bypass_mode !== e.mode)
+          warn(key, `modo ${a.bypass_mode}, se espera ${e.mode} (re-proteger el repo)`);
+        else ok(key, e.mode === 'always' ? 'push directo (break-glass)' : 'solo vía PR');
+      }
+    const extra = actors.filter((a) =>
+      rs === 'platform-tags'
+        ? true
+        : a.actor_type === 'Team'
+          ? !expectedTeams.has(a.actor_id ?? -1)
+          : !(
+              rs === 'platform-release-branches' &&
+              a.actor_type === 'Integration' &&
+              declaredApps.has(a.actor_id ?? -1)
+            ),
+    );
+    if (extra.length)
+      warn(
+        `bypass no declarado en \`${rs}\``,
+        `${extra.map((a) => `${a.actor_type} ${a.actor_id ?? ''} (${a.bypass_mode})`).join(', ')}: re-proteger el repo lo elimina`,
+      );
   }
   const integrationId = rulesets.get('platform-integration');
   const reviewerPolicies = props.tribu ? expandReviewers(reviewerInput, props.tribu) : [];
