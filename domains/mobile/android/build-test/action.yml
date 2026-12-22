@@ -19,7 +19,7 @@ inputs:
 
 outputs:
   variant:
-    description: "Variante para Sonar: <flavor>Debug del primer task test, lint o assemble con flavor (debug si no hay)."
+    description: "Variante para Sonar: <flavor>Debug del primer task test, lint o assemble con flavor; si no hay, debug (con flavors, Sonar usa los isDefault)."
     value: ${{ steps.test.outputs.variant }}
 
 runs:

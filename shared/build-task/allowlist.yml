@@ -9,7 +9,7 @@ stacks:
         environments: [pr]
       - task: ':app:bundleRelease :app:assembleRelease'
         environments: [desarrollo, calidad, produccion]
-      - task: ':app:lintPersonalDebug :app:lintNegociosDebug :jacocoUnitTestReport :app:assemblePersonalDebug :app:assembleNegociosDebug'
+      - task: ':prCheck'
         environments: [pr]
         repos: [app-saveio-android]
       - task: ':app:bundlePersonalRelease :app:assemblePersonalRelease'

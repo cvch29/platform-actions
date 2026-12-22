@@ -88,7 +88,7 @@ inputs:
     required: false
     default: "7.5.0.8588"
   android-variant:
-    description: "Variante Android a analizar (ej. debug, bancaDebug), scanner gradle. Se aplica en los módulos que la tienen; los demás usan debug. Vacío = la que elige el plugin."
+    description: "Variante Android a analizar (ej. debug, bancaDebug), scanner gradle. Se aplica en los módulos que la tienen; si es un build type (debug) y el módulo tiene flavors, se usa la de los flavors isDefault. Vacío = la que elige el plugin."
     required: false
     default: ""
   allow-http:
@@ -337,9 +337,13 @@ runs:
                 ["com.android.application", "com.android.library"].each { id ->
                     p.pluginManager.withPlugin(id) {
                         def components = p.extensions.getByName("androidComponents")
-                        components.onVariants(components.selector().withName("$VARIANT")) {
-                            p.extensions.getByName("sonar").androidVariant = "$VARIANT"
-                            sonarVariantFound = true
+                        def flavors = p.extensions.getByName("android").productFlavors
+                        components.onVariants(components.selector().all()) { v ->
+                            def porDefecto = v.buildType == "$VARIANT" && !v.productFlavors.isEmpty() && v.productFlavors.every { flavors.getByName(it.second).isDefault() }
+                            if (v.name == "$VARIANT" || porDefecto) {
+                                p.extensions.getByName("sonar").androidVariant = v.name
+                                sonarVariantFound = true
+                            }
                         }
                     }
                 }
