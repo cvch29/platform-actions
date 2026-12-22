@@ -19,7 +19,7 @@ inputs:
 
 outputs:
   variant:
-    description: "Variante probada (debug o <flavor>Debug), para Sonar."
+    description: "Variante para Sonar: <flavor>Debug del primer task test, lint o assemble con flavor (debug si no hay)."
     value: ${{ steps.test.outputs.variant }}
 
 runs:
@@ -37,7 +37,9 @@ runs:
         [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
         [[ "$TASK" =~ ^(:[a-zA-Z0-9_-]+)+(\ (:[a-zA-Z0-9_-]+)+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle (:<módulo>:<task>)"; exit 1; }
         VARIANT=debug
-        if [[ "$TASK" =~ :test([A-Z][A-Za-z0-9]*)DebugUnitTest ]]; then VARIANT="${BASH_REMATCH[1],}Debug"; fi
+        for t in $TASK; do
+          if [[ "$t" =~ :(test|lint|assemble)([A-Z][A-Za-z0-9]*)Debug(UnitTest)?$ ]]; then VARIANT="${BASH_REMATCH[2],}Debug"; break; fi
+        done
         echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
         read -ra TASKS <<< "$TASK"
         "$GRADLE" --no-daemon "${TASKS[@]}"

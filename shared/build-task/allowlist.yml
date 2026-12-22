@@ -9,16 +9,10 @@ stacks:
         environments: [pr]
       - task: ':app:bundleRelease :app:assembleRelease'
         environments: [desarrollo, calidad, produccion]
-      - task: ':app:lintPersonalDebug :app:testPersonalDebugUnitTest :jacocoPersonalReport :app:assemblePersonalDebug'
+      - task: ':app:lintPersonalDebug :app:lintNegociosDebug :jacocoUnitTestReport :app:assemblePersonalDebug :app:assembleNegociosDebug'
         environments: [pr]
         repos: [app-saveio-android]
       - task: ':app:bundlePersonalRelease :app:assemblePersonalRelease'
-        environments: [desarrollo, calidad, produccion]
-        repos: [app-saveio-android]
-      - task: ':app:lintNegociosDebug :app:testNegociosDebugUnitTest :jacocoNegociosReport :app:assembleNegociosDebug'
-        environments: [pr]
-        repos: [app-saveio-android]
-      - task: ':app:bundleNegociosRelease :app:assembleNegociosRelease'
         environments: [desarrollo, calidad, produccion]
         repos: [app-saveio-android]
 
