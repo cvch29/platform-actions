@@ -6,7 +6,7 @@ import { baseUrl, HttpError, request } from '@platform-actions/lib/http';
 import { bool, list, RX, str } from '@platform-actions/lib/inputs';
 import { latestPublished } from '@platform-actions/lib/releases';
 
-import { commentBody, extractKeys, projectOf } from './issues.js';
+import { commentBody, extractKeys, invalidReason, projectOf, type IssueState } from './issues.js';
 
 interface Jira {
   api: string;
@@ -56,6 +56,18 @@ async function transition(j: Jira, key: string, name: string): Promise<string> {
   return `→ ${t.to?.name ?? t.name}`;
 }
 
+async function issueState(j: Jira, key: string): Promise<IssueState | undefined> {
+  try {
+    return (await jiraReq<{ fields: IssueState }>(j, `/issue/${key}?fields=summary,status`)).fields;
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return undefined;
+    throw e;
+  }
+}
+
+const errMsg = (e: unknown) =>
+  e instanceof HttpError ? `HTTP ${e.status}` : e instanceof Error ? e.message : String(e);
+
 async function main(): Promise<void> {
   const url = baseUrl(str('base-url', { required: true }), 'base-url');
   const email = str('user-email', { pattern: /^[^\s@]+@[^\s@]+$/, message: 'user-email inválido' });
@@ -80,6 +92,7 @@ async function main(): Promise<void> {
   const transitionName = str('transition', { pattern: /^[\p{L}\p{N} ._-]{1,60}$/u, message: 'transition inválida' });
   const comment = core.getInput('comment');
   const failOnError = bool('fail-on-error');
+  const validate = bool('validate');
 
   let text = `${core.getInput('issues')}\n${core.getInput('text')}`;
   let from = str('from-ref', { pattern: RX.branch });
@@ -103,10 +116,21 @@ async function main(): Promise<void> {
 
   const versionIds = new Map<string, string>();
   const rows: string[][] = [];
+  const invalid: string[] = [];
   let errors = 0;
   for (const key of keys) {
     const done: string[] = [];
     try {
+      if (validate) {
+        const state = await issueState(j, key);
+        const reason = invalidReason(state);
+        if (reason) {
+          invalid.push(`${key} ${reason}`);
+          rows.push([`<a href="${j.browse}/${key}">${key}</a>`, `❌ ${reason}`]);
+          continue;
+        }
+        done.push(`${state?.status?.name ?? ''} · ${state?.summary ?? ''}`);
+      }
       if (comment) {
         await jiraReq(j, `/issue/${key}/comment`, { method: 'POST', body: commentBody(comment, version) });
         done.push('comentario');
@@ -123,7 +147,7 @@ async function main(): Promise<void> {
       rows.push([`<a href="${j.browse}/${key}">${key}</a>`, `✅ ${done.join(' · ') || 'sin cambios'}`]);
     } catch (e) {
       errors++;
-      const msg = e instanceof HttpError ? `HTTP ${e.status}` : e instanceof Error ? e.message : String(e);
+      const msg = errMsg(e);
       core.warning(`Jira ${key}: ${msg}`);
       rows.push([`<a href="${j.browse}/${key}">${key}</a>`, `❌ ${[...done, msg].join(' · ')}`]);
     }
@@ -133,7 +157,7 @@ async function main(): Promise<void> {
       await jiraReq(j, `/version/${id}`, { method: 'PUT', body: { released: true, releaseDate: today() } }).catch(
         (e: unknown) => {
           errors++;
-          core.warning(`No se pudo liberar la versión ${fixVersion}: ${e instanceof Error ? e.message : String(e)}`);
+          core.warning(`No se pudo liberar la versión ${fixVersion}: ${errMsg(e)}`);
         },
       );
 
@@ -141,6 +165,7 @@ async function main(): Promise<void> {
     .addHeading(`Jira · ${keys.length} ticket(s)${fixVersion ? ` · ${fixVersion}` : ''}`, 3)
     .addTable([['Ticket', 'Resultado'].map((data) => ({ data, header: true })), ...rows])
     .write();
+  if (invalid.length) fail(`Ticket(s) de Jira no válidos: ${invalid.join('; ')}`);
   if (errors && failOnError) fail(`${errors} error(es) al actualizar Jira`);
 }
 

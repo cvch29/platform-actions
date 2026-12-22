@@ -7,6 +7,17 @@ export function extractKeys(text: string, projects: string[] = []): string[] {
   return [...new Set(keys.filter((k) => !allowed.size || allowed.has(k.project)).map((k) => k.key))];
 }
 
+export interface IssueState {
+  summary?: string;
+  status?: { name?: string; statusCategory?: { key?: string } };
+}
+
+export function invalidReason(state: IssueState | undefined): string | undefined {
+  if (!state) return 'no existe o la cuenta de Jira no tiene acceso';
+  if (state.status?.statusCategory?.key === 'done') return `está cerrado (${state.status.name ?? 'done'})`;
+  return undefined;
+}
+
 export const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
 
 export function commentBody(text: string, apiVersion: 2 | 3): unknown {

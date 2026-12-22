@@ -3,7 +3,8 @@ description: >-
   Sincroniza con Jira los tickets de un cambio: los obtiene de claves explícitas, de un texto (título del PR) o de los
   commits entre dos refs del repositorio, y a cada uno le agrega un comentario, la fixVersion (la crea en el proyecto si
   falta; opcionalmente la marca liberada) y una transición de estado. Jira Cloud (user-email + API token, API v3) o
-  Server / Data Center (Personal Access Token, API v2). Los errores de Jira son avisos salvo fail-on-error.
+  Server / Data Center (Personal Access Token, API v2). Con validate, un ticket inexistente o cerrado falla el paso;
+  los demás errores de Jira son avisos salvo fail-on-error.
 author: DevSecOps
 
 inputs:
@@ -57,6 +58,10 @@ inputs:
     description: "Transición o estado destino (p. ej. 'En QA', 'Done'). Vacío = no cambia el estado."
     required: false
     default: ""
+  validate:
+    description: "Validar cada ticket antes de actualizarlo: debe existir y no estar cerrado (categoría Done); si no, falla siempre, sin importar fail-on-error. Valores permitidos: true | false."
+    required: false
+    default: "false"
   fail-on-error:
     description: "Fallar el paso si Jira devuelve error. Valores permitidos: true | false."
     required: false
