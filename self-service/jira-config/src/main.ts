@@ -186,9 +186,30 @@ async function syncWorkflow(c: Ctx, wf: WorkflowDef, statuses: JiraStatus[]): Pr
 
 type TypeIds = Map<string, string | undefined>;
 
+interface IssueType {
+  id: string;
+  name: string;
+  scope?: unknown;
+}
+
+async function findHiddenType(c: Ctx, name: string, known: IssueType[]): Promise<IssueType | undefined> {
+  const seen = new Set(known.map((k) => k.id));
+  const ids = [
+    ...new Set((await paged<{ issueTypeId: string }>(c, '/issuetypescheme/mapping')).map((m) => m.issueTypeId)),
+  ];
+  for (const id of ids.filter((x) => !seen.has(x))) {
+    const t = await api<IssueType>(c, `/issuetype/${id}`).catch(() => undefined);
+    if (t && !t.scope && t.name.toLocaleLowerCase() === name.toLocaleLowerCase()) {
+      core.info(`Tipo "${name}" encontrado por id (${t.id}); la lista de tipos de Jira todavía no lo incluye`);
+      return t;
+    }
+  }
+  return undefined;
+}
+
 async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
   const s = config.issueTypeScheme;
-  let types = await api<{ id: string; name: string; scope?: unknown }[]>(c, '/issuetype');
+  let types = await api<IssueType[]>(c, '/issuetype');
   const find = (n: string, scoped = false) =>
     types.find((x) => Boolean(x.scope) === scoped && x.name.toLocaleLowerCase() === n.toLocaleLowerCase());
   const missing = s.issueTypes.filter((n) => !find(n));
@@ -204,6 +225,7 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
       );
     const sub = s.subtaskTypes.includes(n);
     const hint = find(n, true) ? ' · existe solo en un proyecto team-managed' : '';
+    let reused = false;
     if (c.apply) {
       const t = await api<{ id?: string }>(c, '/issuetype', {
         method: 'POST',
@@ -211,8 +233,11 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
       }).catch(async (e: unknown) => {
         if (!(e instanceof HttpError && e.status === 409)) throw e;
         types = await api(c, '/issuetype');
-        const existing = find(n);
-        if (existing) return existing;
+        const existing = find(n) ?? (await findHiddenType(c, n, types));
+        if (existing) {
+          reused = true;
+          return existing;
+        }
         const causes = [
           ...(sub
             ? ['las subtareas están desactivadas (⚙ Configuración → Incidencias → Subtareas → Activar subtareas)']
@@ -220,12 +245,14 @@ async function syncIssueTypes(c: Ctx, config: Config): Promise<TypeIds> {
           ...(find(n, true) ? ['un proyecto team-managed ya usa ese nombre'] : []),
         ];
         fail(
-          `Jira dice que ya existe un tipo "${n}" pero no lo devuelve como tipo global${causes.length ? `; causas habituales: ${causes.join(' o ')}` : ''}. Corrígelo en Jira o usa otro nombre en issuetype-scheme.json y workflow-scheme.json`,
+          `Jira dice que ya existe un tipo "${n}" pero no lo devuelve como tipo global. Si se creó en un run anterior, Jira puede tardar unos minutos en mostrarlo: vuelve a correr apply más tarde${causes.length ? `. Otras causas: ${causes.join(' o ')}` : ''}. Si persiste, usa otro nombre en issuetype-scheme.json y workflow-scheme.json`,
         );
       });
       if (t?.id) created.set(n, t.id);
     }
-    row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
+    if (reused) row(c, `Tipo de issue ${n}`, 'ya existía (Jira aún no lo listaba): se usa');
+    else
+      row(c, `Tipo de issue ${n}`, `${c.apply ? 'creado' : 'se crea'} (${sub ? 'subtarea' : 'estándar'})${hint}`, true);
   }
   if (!missing.length) row(c, 'Tipos de issue', `${s.issueTypes.length} sin cambios`);
   else if (c.apply) types = await api(c, '/issuetype');
