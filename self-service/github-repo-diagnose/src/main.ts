@@ -305,7 +305,7 @@ async function main(): Promise<void> {
           `workflow \`${w}\``,
           'falta',
         );
-  for (const w of ['pr.yml', 'dev.yml', 'release.yml', 'prod.yml', 'rollback.yml', 'rollout-advance.yml'])
+  for (const w of ['pr.yml', 'dev.yml', 'release.yml', 'prod.yml', 'rollback.yml'])
     if (wf.has(w)) bad(`workflow \`${w}\``, `nombre anterior: renómbralo a \`workflow-${w}\``);
   for (const w of ['cherry-pick.yml', 'release-cut.yml', 'diagnostico-secrets.yml'])
     if (wf.has(w)) warn(`workflow \`${w}\``, 'ya está centralizado en platform-selfservice: se puede quitar del repo');
