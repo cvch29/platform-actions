@@ -346,7 +346,7 @@ def main():
         for c in conditions:
             s.append(f"| {md(c['name'])} | {c['value']} | {c['threshold']} | {'✅' if c['ok'] else '❌'} |")
         s.append("")
-    s += ["| Métrica | Código nuevo | Total |", "|---|---:|---:|"]
+    s += ["| Métrica | Código nuevo | Overall |", "|---|---:|---:|"]
     for m in metrics:
         s.append(f"| {m['name']} | {m['new']} | {m['total']} |")
     s += ["", f"**Issues abiertos:** {issue_total} · **Hotspots por revisar:** {hotspot_total}", ""]

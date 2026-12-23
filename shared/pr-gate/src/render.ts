@@ -123,7 +123,7 @@ function sonarSection(s: Sonar, d: SonarDetail): string[] {
       '',
     );
   out.push(
-    '| Métrica | Código nuevo | Total |',
+    '| Métrica | Código nuevo | Overall |',
     '|---|---:|---:|',
     ...d.metrics.map((m) => `| ${m.name} | ${m.new} | ${m.total} |`),
     '',
