@@ -35,7 +35,6 @@ MODE = E["MODE"]
 SCOPE = {"pullRequest": E.get("PR_NUMBER", "")} if MODE == "pr" else {"branch": E.get("BRANCH", "")}
 AUTH = "Basic " + base64.b64encode((E["SONAR_TOKEN"] + ":").encode()).decode()
 MAX_ANNOTATIONS = int(E.get("MAX_ANNOTATIONS", "10"))
-MAX_LOG_ROWS = 50
 MAX_FILES = 200
 MAX_HOTSPOTS = 50
 
@@ -379,17 +378,6 @@ def main():
     if conditions:
         log_table("Condiciones del Quality Gate", ["Condición", "Valor", "Umbral", "Estado"],
                   [[c["name"], c["value"], c["threshold"], "OK" if c["ok"] else "FALLA"] for c in conditions], [40, 12, 12, 8])
-    if rows:
-        shown = f" (los {MAX_LOG_ROWS} más severos)" if len(rows) > MAX_LOG_ROWS else ""
-        log_table(f"Issues abiertos: {issue_total}{shown}", ["Severidad", "Tipo", "Archivo y línea", "Regla", "Mensaje"],
-                  [[r["sev"], r["type"], f"{r['file']}:{r['line']}" if r["line"] else r["file"], r["rule"], r["msg"]]
-                   for r in rows[:MAX_LOG_ROWS]], [10, 16, 90, 45, 70])
-    if hotspots:
-        shown = f" (los primeros {MAX_LOG_ROWS})" if len(hotspots) > MAX_LOG_ROWS else ""
-        log_table(f"Security hotspots por revisar: {hotspot_total}{shown}", ["Probabilidad", "Categoría", "Archivo y línea", "Mensaje"],
-                  [[x.get("vulnerabilityProbability", ""), x.get("securityCategory", ""),
-                    path_of(x.get("component", "")) + (f":{x['line']}" if x.get("line") else ""), x.get("message", "")]
-                   for x in hotspots[:MAX_LOG_ROWS]], [12, 24, 90, 70])
     print()
     print(f"Quality Gate {status} · {issue_total} issues · {hotspot_total} hotspots · {dashboard}")
     if failed:

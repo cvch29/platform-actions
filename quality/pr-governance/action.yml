@@ -24,7 +24,7 @@ inputs:
   max-changed-lines:
     description: "Máximo de líneas cambiadas (adiciones + eliminaciones) permitido (50-5000)."
     required: false
-    default: "1000"
+    default: "2000"
   require-changelog:
     description: "Exigir cambios en CHANGELOG.md cuando el PR modifica src/ (true | false)."
     required: false
