@@ -35,6 +35,9 @@ stacks:
     tasks:
       - task: 'lintDebug testDebugUnitTest assembleRelease'
         environments: [pr]
+      - task: 'lintDebug testDebugUnitTest createDebugUnitTestCoverageReport assembleRelease'
+        environments: [pr]
+        repos: [lib-commons-android]
 
   ios-library:
     default:
