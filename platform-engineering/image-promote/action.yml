@@ -6,7 +6,7 @@ author: DevSecOps
 
 inputs:
   registry:
-    description: "Login server de ACR (ej. miacr.azurecr.io)."
+    description: "Login server de ACR (ej. acrcvch29.azurecr.io)."
     required: true
   image-name:
     description: "Nombre de la imagen (ej. ms-products)."

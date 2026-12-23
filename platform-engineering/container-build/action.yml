@@ -10,7 +10,7 @@ inputs:
     description: "Nombre de la imagen (kebab-case, ej. ms-products)."
     required: true
   registry:
-    description: "Login server de ACR (ej. miacr.azurecr.io). Requerido si push es true."
+    description: "Login server de ACR (ej. acrcvch29.azurecr.io). Requerido si push es true."
     required: false
     default: ""
   tag:

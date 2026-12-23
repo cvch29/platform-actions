@@ -1,6 +1,6 @@
 failure-threshold: warning
 trustedRegistries:
-  - miacr.azurecr.io
+  - acrcvch29.azurecr.io
   - mcr.microsoft.com
   - gcr.io
   - docker.io
