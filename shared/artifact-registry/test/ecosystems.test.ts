@@ -147,6 +147,8 @@ describe('configuración', () => {
     expect(env.PLATFORM_SPM_REGISTRY).toBe('https://jf/spm/virtual');
     expect(files['/h/.swiftpm/configuration/registries.json']).toContain('[default]');
     expect(files['/h/.config/pip/pip.conf']).not.toContain('trusted-host');
+    expect(files['/h/.gradle/gradle.properties']).toContain('systemProp.org.gradle.internal.http.socketTimeout=120000');
+    expect(files['/h/.gradle/gradle.properties']).toContain('systemProp.org.gradle.internal.repository.max.retries=5');
   });
 
   it('pip confía en el host cuando el registro es http', () => {

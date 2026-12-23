@@ -6,6 +6,13 @@ import type { Ecosystem } from './types.js';
 export const GRADLE_USER = 'platformArtifactsUsername';
 export const GRADLE_PASSWORD = 'platformArtifactsPassword';
 
+export const GRADLE_HTTP: Record<string, string> = {
+  'systemProp.org.gradle.internal.http.connectionTimeout': '120000',
+  'systemProp.org.gradle.internal.http.socketTimeout': '120000',
+  'systemProp.org.gradle.internal.repository.max.retries': '5',
+  'systemProp.org.gradle.internal.repository.initial.backoff': '1000',
+};
+
 export function gradleInit(url: string, enforce: boolean): string {
   return `import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
@@ -77,7 +84,11 @@ export const gradle: Ecosystem = {
     const props = join(ctx.home, '.gradle', 'gradle.properties');
     ctx.write(
       props,
-      mergeProperties(ctx.read(props), { [GRADLE_USER]: ctx.username, [GRADLE_PASSWORD]: ctx.password }),
+      mergeProperties(ctx.read(props), {
+        ...GRADLE_HTTP,
+        [GRADLE_USER]: ctx.username,
+        [GRADLE_PASSWORD]: ctx.password,
+      }),
     );
     return { url, where: '~/.gradle/init.d + gradle.properties', output: ['maven-url', url] };
   },

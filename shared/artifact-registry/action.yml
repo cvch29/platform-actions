@@ -2,7 +2,7 @@ name: artifact-registry
 description: >-
   Configura el registro de artefactos corporativo para todo el job: Nexus, JFrog Artifactory o Azure Artifacts, con
   Maven (~/.m2/settings.xml: servers, mirror y perfil activo con repositories y pluginRepositories, sin tocar el pom.xml), Gradle (init
-  script en ~/.gradle/init.d y credenciales en ~/.gradle/gradle.properties), npm (~/.npmrc), pip
+  script en ~/.gradle/init.d; credenciales, timeouts HTTP de 120 s y 5 reintentos en ~/.gradle/gradle.properties), npm (~/.npmrc), pip
   (pip.conf + ~/.netrc), Go (GOPROXY + ~/.netrc) y Swift Package Manager (registries.json + ~/.netrc, solo JFrog;
   el build de Xcode debe usar -packageDependencySCMToRegistryTransformation). Sirve para backend, librerías y mobile. provider none = no hace nada. Las credenciales se leen del entorno:
   ARTIFACT_USERNAME y ARTIFACT_PASSWORD (Azure Artifacts: cualquier usuario no vacío y un PAT con Packaging Read).
