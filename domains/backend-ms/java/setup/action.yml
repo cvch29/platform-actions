@@ -34,8 +34,3 @@ runs:
         cache: ${{ inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && 'maven' || '' }}
         cache-jdk: "false"
         cache-read-only: ${{ inputs.cache != 'write' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
-
-    - name: Set up Maven
-      uses: stCarolas/setup-maven@v5
-      with:
-        maven-version: '3.9.16'
