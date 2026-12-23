@@ -4,7 +4,7 @@ description: >-
   por API (sin checkout): toma la ÚLTIMA versión publicada vX.Y.Z (lo que corre en prod), y si su Dockerfile usa la
   imagen crea la rama de parche X.Y.(Z+1) desde ese tag — TBD: release/X.Y.Z · GitFlow: hotfix/X.Y.Z — con UN commit
   firmado (GraphQL createCommitOnBranch, token de la App): FROM <imagen>:<tag>@<digest nuevo> + "### Security" en el
-  CHANGELOG. La rama dispara el workflow-release.yml del repo: rc -> qa -> gates -> prod (con su aprobación). No toca develop/main:
+  CHANGELOG. La rama dispara el workflow-qa.yml del repo: rc -> qa -> gates -> prod (con su aprobación). No toca develop/main:
   ahí llega el mismo digest por Renovate. Idempotente: un repo ya parchado o con el parche en curso se reporta y no se
   repite; cada ejecución es una ola de hasta "limit" repos nuevos. Con platform-reviewers-team, antes de crear la
   rama agrega ese equipo como reviewer adicional de los environments release-approval y prod-approval (conserva los reviewers del

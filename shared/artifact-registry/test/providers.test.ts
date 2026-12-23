@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkRepo, checkUrl, mergeNetrc, repoFor, repoUrl, secretsToMask } from '../src/providers.js';
+import { checkRepo, checkUrl, isHttp, mergeNetrc, repoFor, repoUrl, secretsToMask } from '../src/providers.js';
 
 describe('providers', () => {
   it('arma las URLs por proveedor y ecosistema', () => {
@@ -30,6 +30,16 @@ describe('providers', () => {
     expect(() => checkUrl('jfrog', 'https://user:pass@jf.corp')).toThrow();
     expect(() => checkUrl('azure-artifacts', 'https://jf.corp')).toThrow('azure-artifacts');
     expect(() => checkRepo('repository', '../x')).toThrow('repository inválido');
+  });
+
+  it('acepta http solo con allow-http y nunca en azure-artifacts', () => {
+    expect(() => checkUrl('nexus', 'http://192.168.1.199:8081/')).toThrow('ARTIFACT_ALLOW_HTTP');
+    expect(checkUrl('nexus', 'http://192.168.1.199:8081/', true)).toBe('http://192.168.1.199:8081');
+    expect(checkUrl('nexus', 'https://nx.corp', true)).toBe('https://nx.corp');
+    expect(() => checkUrl('nexus', 'http://u:p@192.168.1.199:8081', true)).toThrow();
+    expect(() => checkUrl('azure-artifacts', 'http://pkgs.dev.azure.com/org', true)).toThrow();
+    expect(isHttp('http://nx:8081/repository/maven-public/')).toBe(true);
+    expect(isHttp('https://nx/repository/maven-public/')).toBe(false);
   });
 
   it('reemplaza la entrada del host en .netrc y conserva las demás', () => {

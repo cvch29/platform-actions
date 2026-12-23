@@ -16,7 +16,7 @@ inputs:
     description: "Nombre del repositorio (sin owner)."
     required: true
   workflow:
-    description: "Archivo del workflow en .github/workflows (ej. workflow-release.yml)."
+    description: "Archivo del workflow en .github/workflows (ej. workflow-qa.yml)."
     required: true
   ref:
     description: "Rama o tag sobre el que corre. Vacío = rama por defecto del repositorio."

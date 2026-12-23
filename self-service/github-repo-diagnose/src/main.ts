@@ -295,7 +295,7 @@ async function main(): Promise<void> {
   for (const w of [
     'workflow-pr.yml',
     'workflow-dev.yml',
-    'workflow-release.yml',
+    'workflow-qa.yml',
     'workflow-prod.yml',
     'workflow-rollback.yml',
   ])
@@ -305,8 +305,17 @@ async function main(): Promise<void> {
           `workflow \`${w}\``,
           'falta',
         );
-  for (const w of ['pr.yml', 'dev.yml', 'release.yml', 'prod.yml', 'rollback.yml'])
-    if (wf.has(w)) bad(`workflow \`${w}\``, `nombre anterior: renómbralo a \`workflow-${w}\``);
+  for (const [w, nuevo] of [
+    ['pr.yml', 'workflow-pr.yml'],
+    ['dev.yml', 'workflow-dev.yml'],
+    ['release.yml', 'workflow-qa.yml'],
+    ['workflow-release.yml', 'workflow-qa.yml'],
+    ['prod.yml', 'workflow-prod.yml'],
+    ['rollback.yml', 'workflow-rollback.yml'],
+  ] as const)
+    if (wf.has(w)) bad(`workflow \`${w}\``, `nombre anterior: renómbralo a \`${nuevo}\``);
+  for (const w of [...wf].filter((n) => n.endsWith('.yaml')))
+    bad(`workflow \`${w}\``, `extensión .yaml no permitida: renómbralo a \`${w.replace(/\.yaml$/, '.yml')}\``);
   for (const w of ['cherry-pick.yml', 'release-cut.yml', 'diagnostico-secrets.yml'])
     if (wf.has(w)) warn(`workflow \`${w}\``, 'ya está centralizado en platform-selfservice: se puede quitar del repo');
 

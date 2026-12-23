@@ -12,6 +12,7 @@ import type { Context, Ecosystem } from './ecosystems/types.js';
 import {
   checkRepo,
   checkUrl,
+  isHttp,
   mergeNetrc,
   PROVIDERS,
   repoFor,
@@ -90,7 +91,14 @@ async function main(): Promise<void> {
   }
   if (!(PROVIDERS as readonly string[]).includes(provider)) fail(`provider debe ser ${PROVIDERS.join(' | ')} | none`);
   const p = provider as Provider;
-  const base = guard(() => checkUrl(p, str('url', { required: true, message: 'url es obligatoria con provider' })));
+  const allowHttp = bool('allow-http');
+  const base = guard(() =>
+    checkUrl(p, str('url', { required: true, message: 'url es obligatoria con provider' }), allowHttp),
+  );
+  if (isHttp(base))
+    core.warning(
+      `Registro de artefactos por http (${base}): las credenciales viajan sin cifrar. Excepción temporal (ARTIFACT_ALLOW_HTTP); pasar a https`,
+    );
   const repository = guard(() =>
     checkRepo('repository', str('repository', { required: true, message: 'repository es obligatorio con provider' })),
   );

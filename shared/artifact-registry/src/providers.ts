@@ -3,12 +3,19 @@ export type Provider = (typeof PROVIDERS)[number];
 export type Kind = 'maven' | 'npm' | 'pip' | 'go' | 'spm';
 
 const URL_RX = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~-]+)*\/?$/;
+const HTTP_RX = /^http:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~-]+)*\/?$/;
 const AZURE_RX =
   /^https:\/\/(pkgs\.dev\.azure\.com\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._ %-]+)?|[A-Za-z0-9-]+\.pkgs\.visualstudio\.com(\/[A-Za-z0-9._ %-]+)?)\/?$/;
 const REPO_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
-export function checkUrl(provider: Provider, url: string): string {
-  if (!URL_RX.test(url)) throw new Error(`url debe ser https sin credenciales ni query: ${url}`);
+export function checkUrl(provider: Provider, url: string, allowHttp = false): string {
+  const http = allowHttp && provider !== 'azure-artifacts' && HTTP_RX.test(url);
+  if (!http && !URL_RX.test(url))
+    throw new Error(
+      HTTP_RX.test(url)
+        ? `url es http y allow-http llegó en false: crea la variable ARTIFACT_ALLOW_HTTP=true o usa https: ${url}`
+        : `url debe ser https sin credenciales ni query: ${url}`,
+    );
   if (provider === 'azure-artifacts' && !AZURE_RX.test(url))
     throw new Error('azure-artifacts: url debe ser https://pkgs.dev.azure.com/<org>[/<proyecto>]');
   return url.replace(/\/+$/, '');
@@ -21,6 +28,8 @@ export function checkRepo(name: string, value: string): string {
 
 const TYPE_TOKEN = '{type}';
 const TYPE_NAMES: Record<Kind, string> = { maven: 'maven', npm: 'npm', pip: 'pypi', go: 'go', spm: 'swift' };
+
+export const isHttp = (url: string): boolean => url.startsWith('http://');
 
 export function repoFor(repository: string, kind: Kind): string {
   return repository.replaceAll(TYPE_TOKEN, TYPE_NAMES[kind]);

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { isHttp } from '../providers.js';
 import type { Ecosystem } from './types.js';
 
 export const GRADLE_USER = 'platformArtifactsUsername';
@@ -10,6 +11,7 @@ export function gradleInit(url: string, enforce: boolean): string {
 
 def platformUrl = '${url}'
 def platformCredentials = { MavenArtifactRepository repo, def providers ->
+    repo.allowInsecureProtocol = ${isHttp(url)}
     repo.credentials {
         username = providers.gradleProperty('${GRADLE_USER}').orNull
         password = providers.gradleProperty('${GRADLE_PASSWORD}').orNull

@@ -22,6 +22,10 @@ inputs:
     description: "URL https del servidor. nexus: https://nexus.mi-dominio.com · jfrog: https://<org>.jfrog.io/artifactory · azure-artifacts: https://pkgs.dev.azure.com/<org>[/<proyecto>]."
     required: false
     default: ""
+  allow-http:
+    description: "Temporal: aceptar url con http (true | false; nexus y jfrog). Las credenciales viajan sin cifrar; solo mientras el registro no tenga TLS."
+    required: false
+    default: "false"
   repository:
     description: "Repositorio (Nexus / JFrog) o feed (Azure Artifacts). {type} se reemplaza por la tecnología (maven, npm, pypi, go, swift), ej. {type}-group."
     required: false

@@ -1,6 +1,7 @@
 name: workflow-lint
 description: >-
-  Linters para cambios en .github/ y configuración de CI: yamllint, actionlint (+shellcheck),
+  Linters para cambios en .github/ y configuración de CI: nombres de workflows (solo .yml; workflow-qa.yml en lugar de
+  workflow-release.yml), yamllint, actionlint (+shellcheck),
   zizmor (seguridad de GitHub Actions: inyección, permisos, credenciales persistidas, triggers peligrosos)
   y verificación de pinning por SHA de actions de terceros, que además deben ser oficiales (GitHub o el fabricante de la
   herramienta); para lo demás se crea una action propia en platform-actions.
@@ -34,6 +35,21 @@ runs:
       run: |
         [[ "$SEV" =~ ^(low|medium|high)$ ]] || { echo "::error::zizmor-min-severity inválido"; exit 1; }
         [[ -d .github ]] || { echo "::error::No existe .github (checkout previo requerido)"; exit 1; }
+
+    - name: Workflow file names
+      shell: bash
+      run: |
+        shopt -s nullglob
+        FAIL=0
+        for f in .github/workflows/*.yaml; do
+          echo "::error file=$f::Extensión .yaml no permitida en workflows: renómbralo a ${f%.yaml}.yml"; FAIL=1
+        done
+        for pair in workflow-release.yml:workflow-qa.yml; do
+          f=".github/workflows/${pair%%:*}"
+          [[ ! -f "$f" ]] || { echo "::error file=$f::Nombre anterior: renómbralo a ${pair#*:}"; FAIL=1; }
+        done
+        (( FAIL == 0 )) && echo "Nombres de workflows OK"
+        exit "$FAIL"
 
     - name: Install linters
       id: tools

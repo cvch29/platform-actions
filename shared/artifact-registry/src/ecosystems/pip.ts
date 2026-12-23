@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { isHttp } from '../providers.js';
 import { filterLines, type Cleaned, type Ecosystem } from './types.js';
 
 const PIP_LINE = /^\s*(-i|--index-url|--extra-index-url|--trusted-host|-f|--find-links)(\s|=|$)/;
@@ -18,9 +19,14 @@ export const pip: Ecosystem = {
   },
   configure(ctx) {
     const url = ctx.url('pip', ctx.repository);
-    ctx.write(join(ctx.home, '.config', 'pip', 'pip.conf'), `[global]\nindex-url = ${url}\n`);
+    const trusted = isHttp(url) ? new URL(url).hostname : '';
+    ctx.write(
+      join(ctx.home, '.config', 'pip', 'pip.conf'),
+      `[global]\nindex-url = ${url}\n${trusted ? `trusted-host = ${trusted}\n` : ''}`,
+    );
     ctx.netrc(url);
     ctx.exportVariable('PIP_INDEX_URL', url);
+    if (trusted) ctx.exportVariable('PIP_TRUSTED_HOST', trusted);
     return { url, where: 'pip.conf + ~/.netrc', output: ['pip-index-url', url] };
   },
 };

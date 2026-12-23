@@ -96,6 +96,8 @@ describe('configuración', () => {
     expect(gradleInit('https://x/m/', true)).toContain('platformArtifacts');
     expect(gradleInit('https://x/m/', true)).toContain('redirigido');
     expect(gradleInit('https://x/m/', false)).not.toContain('redirigido');
+    expect(gradleInit('https://x/m/', true)).toContain('repo.allowInsecureProtocol = false');
+    expect(gradleInit('http://nx:8081/repository/maven-public/', true)).toContain('repo.allowInsecureProtocol = true');
     expect(mergeProperties('org.gradle.jvmargs=-Xmx2g\na=1\n', { a: '2' })).toBe('org.gradle.jvmargs=-Xmx2g\na=2\n');
   });
 
@@ -144,5 +146,27 @@ describe('configuración', () => {
     ]);
     expect(env.PLATFORM_SPM_REGISTRY).toBe('https://jf/spm/virtual');
     expect(files['/h/.swiftpm/configuration/registries.json']).toContain('[default]');
+    expect(files['/h/.config/pip/pip.conf']).not.toContain('trusted-host');
+  });
+
+  it('pip confía en el host cuando el registro es http', () => {
+    const env: Record<string, string> = {};
+    const files: Record<string, string> = {};
+    const pipEco = (ECOSYSTEMS as Ecosystem[]).find((e) => e.id === 'pip')!;
+    pipEco.configure({
+      provider: 'nexus',
+      username: 'ci',
+      password: 'p',
+      home: '/h',
+      enforce: true,
+      repository: 'pypi-group',
+      url: () => 'http://192.168.1.199:8081/repository/pypi-group/simple/',
+      write: (p: string, c: string) => void (files[p] = c),
+      read: (p: string) => files[p] ?? '',
+      netrc: () => undefined,
+      exportVariable: (n: string, v: string) => void (env[n] = v),
+    });
+    expect(files['/h/.config/pip/pip.conf']).toContain('trusted-host = 192.168.1.199');
+    expect(env.PIP_TRUSTED_HOST).toBe('192.168.1.199');
   });
 });

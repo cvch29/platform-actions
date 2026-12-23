@@ -12,7 +12,7 @@ description: >-
   type hotfix: desde el tag publicado (from-tag o el último); versión = patch siguiente. Agrega "## [X.Y.Z] - fecha" vacía:
   los fixes llegan de main con el label cherry-pick/X.Y.Z (o cherry-pick, la rama queda activa hasta publicarse).
   Los commits se crean con la API GraphQL (createCommitOnBranch) y el token de la App: GitHub los firma. La rama nueva
-  dispara workflow-release.yml (push a release/*): rc.1 -> qa -> gates -> prod. Requiere checkout con fetch-depth 0 y tags.
+  dispara workflow-qa.yml (push a release/*): rc.1 -> qa -> gates -> prod. Requiere checkout con fetch-depth 0 y tags.
 author: DevSecOps
 
 inputs:
