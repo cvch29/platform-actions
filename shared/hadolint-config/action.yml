@@ -1,0 +1,42 @@
+name: hadolint-config
+description: >-
+  Configuración de Hadolint de plataforma: hadolint.yaml de esta action (umbral warning y registries de confianza, igual
+  para todos los repos) más las reglas de exceptions/<repo>.txt, aprobadas por PR a platform-actions. Un .hadolint.yaml
+  del repo se ignora con un aviso. Escribe .platform-hadolint.yaml en el workspace (sirve también a actions Docker).
+author: DevSecOps
+
+outputs:
+  config:
+    description: "Ruta absoluta del archivo de configuración generado."
+    value: ${{ steps.config.outputs.config }}
+
+runs:
+  using: composite
+  steps:
+    - name: Hadolint config
+      id: config
+      shell: bash
+      env:
+        REPO: ${{ github.event.repository.name }}
+        BASE: ${{ github.action_path }}/hadolint.yaml
+        DIR: ${{ github.action_path }}/exceptions
+      run: |
+        set -euo pipefail
+        [[ "$REPO" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Nombre de repo no soportado: $REPO"; exit 1; }
+        OUT="$GITHUB_WORKSPACE/.platform-hadolint.yaml"
+        grep -v '^ignored:' "$BASE" > "$OUT"
+        SRC="$DIR/$REPO.txt"
+        if [[ -f "$SRC" ]]; then
+          RULES=$(grep -vE '^[[:space:]]*$' "$SRC" | tr -d '[:blank:]' | sort -u)
+          BAD=$(grep -vE '^(DL|SC)[0-9]{4}$' <<<"$RULES" || true)
+          [[ -z "$BAD" ]] || { echo "::error::Regla inválida en shared/hadolint-config/exceptions/$REPO.txt: $BAD"; exit 1; }
+          { echo "ignored:"; sed 's/^/  - /' <<<"$RULES"; } >> "$OUT"
+          echo "Excepciones de plataforma: shared/hadolint-config/exceptions/$REPO.txt ($(tr '\n' ' ' <<<"$RULES"))"
+        else
+          echo "ignored: []" >> "$OUT"
+          echo "Sin excepciones de plataforma para $REPO"
+        fi
+        for f in .hadolint.yaml .hadolint.yml; do
+          [[ ! -f "$f" ]] || echo "::warning::$f del repo no se usa: la configuración de Hadolint es de plataforma (shared/hadolint-config) y las excepciones se aprueban en shared/hadolint-config/exceptions/$REPO.txt. Puedes borrarlo."
+        done
+        echo "config=$OUT" >> "$GITHUB_OUTPUT"

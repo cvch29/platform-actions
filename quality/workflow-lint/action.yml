@@ -1,7 +1,8 @@
 name: workflow-lint
 description: >-
   Linters para cambios en .github/ y configuración de CI: nombres de workflows (solo .yml; workflow-qa.yml en lugar de
-  workflow-release.yml), yamllint, actionlint (+shellcheck),
+  workflow-release.yml), configuración de plataforma (sin plantilla de PR propia: se usa la del repo .github de la
+  organización; renovate.json solo con extends del preset de la organización), yamllint, actionlint (+shellcheck),
   zizmor (seguridad de GitHub Actions: inyección, permisos, credenciales persistidas, triggers peligrosos)
   y verificación de pinning por SHA de actions de terceros, que además deben ser oficiales (GitHub o el fabricante de la
   herramienta); para lo demás se crea una action propia en platform-actions.
@@ -24,6 +25,14 @@ inputs:
     description: "Severidad mínima que bloquea en zizmor. Valores permitidos: low | medium | high."
     required: false
     default: "medium"
+  renovate-preset:
+    description: "Preset de Renovate de la organización que debe extender el renovate.json de cada repo."
+    required: false
+    default: "local>cvch29/renovate-config"
+  config-exempt-repos:
+    description: "Regex de repos con plantilla de PR y reglas de Renovate propias (plataforma)."
+    required: false
+    default: "^(platform-.*|renovate-config|\\.github)$"
 
 runs:
   using: composite
@@ -49,6 +58,38 @@ runs:
           [[ ! -f "$f" ]] || { echo "::error file=$f::Nombre anterior: renómbralo a ${pair#*:}"; FAIL=1; }
         done
         (( FAIL == 0 )) && echo "Nombres de workflows OK"
+        exit "$FAIL"
+
+    - name: Platform config
+      shell: bash
+      env:
+        REPO: ${{ github.event.repository.name }}
+        PRESET: ${{ inputs.renovate-preset }}
+        EXEMPT: ${{ inputs.config-exempt-repos }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob dotglob
+        if [[ "$REPO" =~ $EXEMPT ]]; then echo "$REPO: plantilla de PR y Renovate propios (repo de plataforma)"; exit 0; fi
+        FAIL=0
+        for f in ./* .github/* docs/*; do
+          n="${f##*/}"; n="${n,,}"
+          [[ "$n" == "pull_request_template.md" || "$n" == "pull_request_template" ]] || continue
+          echo "::error file=${f#./}::Plantilla de PR propia: bórrala; los PR usan la de la organización (repo .github), que trae las secciones que exige pr-governance"
+          FAIL=1
+        done
+        for f in renovate.json5 .renovaterc .renovaterc.json .renovaterc.json5 .github/renovate.json .github/renovate.json5 .gitlab/renovate.json .gitlab/renovate.json5; do
+          [[ -e "$f" ]] || continue
+          echo "::error file=$f::Configuración de Renovate en otra ubicación: usa solo renovate.json en la raíz"
+          FAIL=1
+        done
+        EXPECTED=$(jq -cn --arg p "$PRESET" '[$p]')
+        if [[ ! -f renovate.json ]]; then
+          echo "::warning::Sin renovate.json: Renovate no actualiza este repo. Crea renovate.json con {\"extends\": $EXPECTED}"
+        elif ! jq -e --argjson x "$EXPECTED" '(keys - ["$schema", "extends"]) == [] and .extends == $x' renovate.json >/dev/null 2>&1; then
+          echo "::error file=renovate.json::renovate.json solo debe tener \"extends\": $EXPECTED (y \$schema); las reglas van en el preset de la organización (excepciones por repo con matchRepositories, vía PR a renovate-config)"
+          FAIL=1
+        fi
+        (( FAIL == 0 )) && echo "Configuración de plataforma OK"
         exit "$FAIL"
 
     - name: Install linters

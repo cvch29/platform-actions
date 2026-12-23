@@ -2,11 +2,13 @@ import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { applyEnvironments, teamId } from '@platform-actions/lib/environments';
-import { client, orNull } from '@platform-actions/lib/github';
+import { client, fileAt, orNull } from '@platform-actions/lib/github';
 import { choice, int, list, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
 import { ensureLabel } from '@platform-actions/lib/pulls';
 import { expandReviewers, parseReviewers, resolveReviewers } from '@platform-actions/lib/reviewers';
+
+import { CODEOWNERS_PATHS, codeownersProblems } from './codeowners.js';
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
@@ -61,6 +63,21 @@ async function main(): Promise<void> {
     if (!access)
       core.warning(`El equipo ${p.team} no tiene acceso directo a ${repo}: dale acceso (read) para que pueda aprobar`);
   }
+
+  const branch = (await gh.rest.repos.get({ owner: org, repo })).data.default_branch;
+  let codeowners: string | null = null;
+  for (const path of CODEOWNERS_PATHS) {
+    codeowners = await fileAt(gh, org, repo, path, branch);
+    if (codeowners !== null) break;
+  }
+  const problems = codeownersProblems(codeowners, org, platformTeam);
+  if (codeowners !== null) {
+    const errors = await orNull(
+      gh.request('GET /repos/{owner}/{repo}/codeowners/errors', { owner: org, repo, ref: branch }),
+    );
+    for (const e of errors?.errors ?? []) problems.push(`línea ${e.line}: ${e.message.split('\n')[0]}`);
+  }
+  if (problems.length) fail(`CODEOWNERS de ${repo} (${branch}) no válido:\n- ${problems.join('\n- ')}`);
 
   const review = {
     type: 'pull_request',

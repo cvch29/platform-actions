@@ -1,0 +1,87 @@
+name: artifact-verify
+description: >-
+  Verifica antes de desplegar que cada archivo tenga provenance SLSA (artifact-attest) firmada por un workflow de la
+  plataforma: busca las attestations por sha256 en la API de GitHub (sin GitHub CLI) y valida el bundle con Cosign
+  (firma, certificado e identidad del workflow). Cubre attestations de Sigstore public-good (repos públicos); un bundle
+  de la instancia de Sigstore de GitHub (repos privados con GHEC) falla con aviso. El job necesita attestations: read.
+author: DevSecOps
+
+inputs:
+  subject-path:
+    description: 'Archivos a verificar (ruta o glob, uno por línea).'
+    required: true
+  certificate-identity-regexp:
+    description: >-
+      Regexp de la identidad del firmante (job_workflow_ref). Vacío = workflows de <owner>/platform-workflows en main o
+      en un tag vX.Y.Z.
+    required: false
+    default: ''
+  github-token:
+    description: 'Token con attestations: read sobre el repo.'
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: GitHub API client
+      uses: cvch29/platform-actions/shared/github-api@main
+
+    - name: Install Cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+    - name: Verify provenance
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        SUBJECTS: ${{ inputs.subject-path }}
+        IDENTITY: ${{ inputs.certificate-identity-regexp }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob globstar
+        github_api() { bash "$GITHUB_API_SH" "$@"; }
+        if [[ -z "$IDENTITY" ]]; then
+          OWNER=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | sed 's/[.]/\\./g')
+          IDENTITY="^https://github\.com/${OWNER}/platform-workflows/\.github/workflows/[^@]+@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$"
+        fi
+        ISSUER=https://token.actions.githubusercontent.com
+        WORK=$(mktemp -d)
+        FILES=()
+        while IFS= read -r pattern; do
+          [[ -z "$pattern" ]] && continue
+          for f in $pattern; do [[ -f "$f" ]] && FILES+=("$f"); done
+        done <<< "$SUBJECTS"
+        [[ ${#FILES[@]} -gt 0 ]] || { echo "::error::No hay archivos que verificar en subject-path"; exit 1; }
+        echo "| Archivo | sha256 | Provenance |" >> "$GITHUB_STEP_SUMMARY"
+        echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+        FAILED=0
+        for f in "${FILES[@]}"; do
+          SHA=$(sha256sum "$f" | cut -d' ' -f1)
+          NAME=$(basename "$f")
+          github_api "repos/$REPO/attestations/sha256:$SHA" --jq '.attestations[]?.bundle | @json' > "$WORK/bundles" 2>/dev/null || true
+          OK=false; WHY="sin attestation"
+          N=0
+          while IFS= read -r bundle; do
+            [[ -z "$bundle" ]] && continue
+            N=$((N + 1))
+            printf '%s' "$bundle" | jq -r . > "$WORK/b$N.json"
+            if [[ $(jq '.verificationMaterial.tlogEntries // [] | length' "$WORK/b$N.json") -eq 0 ]]; then
+              WHY="firmada por la instancia de Sigstore de GitHub (repo privado): no verificable con Cosign"
+              continue
+            fi
+            if cosign verify-blob-attestation --bundle "$WORK/b$N.json" --new-bundle-format --type slsaprovenance1 \
+                --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$f" > /dev/null 2>&1; then
+              OK=true; break
+            fi
+            WHY="firma o identidad del workflow no válidas"
+          done < "$WORK/bundles"
+          if [[ "$OK" == true ]]; then
+            echo "| \`$NAME\` | \`${SHA:0:12}\` | ✅ verificada |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            FAILED=$((FAILED + 1))
+            echo "::error file=$f::$NAME: provenance no verificada ($WHY)"
+            echo "| \`$NAME\` | \`${SHA:0:12}\` | ❌ $WHY |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        done
+        [[ $FAILED -eq 0 ]] || { echo "::error::$FAILED archivo(s) sin provenance válida de la plataforma"; exit 1; }

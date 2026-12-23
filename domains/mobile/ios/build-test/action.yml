@@ -78,6 +78,62 @@ runs:
         print(f"Cobertura: {covered}/{total} líneas ({100 * covered / total:.1f}%)")
         PY
 
+    - name: Export JUnit
+      if: always()
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        [[ -d build/TestResults.xcresult ]] || { echo "Sin xcresult: no hay JUnit"; exit 0; }
+        if ! xcrun xcresulttool get test-results tests --path build/TestResults.xcresult > build/test-results.json 2>/dev/null; then
+          echo "::warning::Esta versión de Xcode no exporta test-results (xcresulttool, Xcode 16+): sin JUnit para el reporte de pruebas"
+          exit 0
+        fi
+        python3 - <<'PY'
+        import json
+        from xml.sax.saxutils import quoteattr, escape
+
+        def seconds(v):
+            try:
+                return float(str(v or "0").rstrip("s"))
+            except ValueError:
+                return 0.0
+
+        cases = []
+
+        def walk(node, suite):
+            kind = node.get("nodeType", "")
+            if kind == "Test Case":
+                msgs = [c.get("name", "") for c in node.get("children", []) if c.get("nodeType") == "Failure Message"]
+                cases.append((suite, node.get("name", ""), node.get("result", ""), seconds(node.get("duration")), msgs))
+                return
+            name = node.get("name", suite) if kind == "Test Suite" else suite
+            for child in node.get("children", []):
+                walk(child, name)
+
+        for root in json.load(open("build/test-results.json")).get("testNodes", []):
+            walk(root, "")
+
+        out = ['<?xml version="1.0" encoding="UTF-8"?>', "<testsuites>"]
+        for suite in sorted({c[0] for c in cases}):
+            mine = [c for c in cases if c[0] == suite]
+            failed = sum(1 for c in mine if c[2] == "Failed")
+            skipped = sum(1 for c in mine if c[2] == "Skipped")
+            out.append(f'<testsuite name={quoteattr(suite)} tests="{len(mine)}" failures="{failed}" skipped="{skipped}" time="{sum(c[3] for c in mine):.3f}">')
+            for _, name, result, time, msgs in mine:
+                out.append(f'<testcase classname={quoteattr(suite)} name={quoteattr(name)} time="{time:.3f}">')
+                if result == "Failed":
+                    out.append(f'<failure message={quoteattr(msgs[0] if msgs else "Failed")}>{escape(chr(10).join(msgs))}</failure>')
+                elif result == "Skipped":
+                    out.append("<skipped/>")
+                out.append("</testcase>")
+            out.append("</testsuite>")
+        out.append("</testsuites>")
+        with open("build/junit.xml", "w") as f:
+            f.write("\n".join(out))
+        print(f"JUnit: {len(cases)} pruebas en build/junit.xml")
+        PY
+
     - name: Upload reports
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

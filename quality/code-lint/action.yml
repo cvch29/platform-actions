@@ -1,8 +1,9 @@
 name: code-lint
 description: >-
   Linters por tecnología con versión fija y binarios verificados por SHA-256: Hadolint (Dockerfile), Checkstyle (java),
-  golangci-lint (golang), SwiftLint (ios) y el script lint de npm (npm). Usa la configuración del repositorio si existe
-  (.hadolint.yaml, checkstyle.xml, .golangci.yml, .swiftlint.yml); si no, la estándar de cada herramienta. Ejecutar
+  golangci-lint (golang), SwiftLint (ios) y el script lint de npm (npm). Hadolint usa la configuración de plataforma
+  (shared/hadolint-config); los demás, la del repositorio si existe (checkstyle.xml, .golangci.yml, .swiftlint.yml) o la
+  estándar de cada herramienta. Ejecutar
   después del build: Checkstyle, golangci-lint y npm usan el toolchain y las dependencias ya instaladas.
 author: DevSecOps
 
@@ -34,12 +35,18 @@ runs:
         [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* && -d "$WD" ]] || { echo "::error::working-directory inválido"; exit 1; }
         [[ -z "$DF" || ( "$DF" =~ ^[A-Za-z0-9_./-]+$ && "$DF" != /* && "$DF" != *..* ) ]] || { echo "::error::dockerfile inválido"; exit 1; }
 
+    - name: Hadolint config
+      id: hadolint-config
+      if: inputs.dockerfile != '' && runner.os == 'Linux'
+      uses: cvch29/platform-actions/shared/hadolint-config@main
+
     - name: Hadolint
       if: inputs.dockerfile != '' && runner.os == 'Linux'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         DF: ${{ inputs.dockerfile }}
+        CFG: ${{ steps.hadolint-config.outputs.config }}
       run: |
         set -euo pipefail
         [[ -f "$DF" ]] || { echo "Sin $DF: se omite Hadolint"; exit 0; }
@@ -52,10 +59,9 @@ runs:
         curl -fsSL --retry 3 -o "$B" "https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-$A"
         echo "$SUM  $B" | shasum -a 256 -c --quiet
         chmod +x "$B"
-        ARGS=(); [[ -f .hadolint.yaml || -f .hadolint.yml ]] || ARGS=(--failure-threshold warning)
-        "$B" --no-fail -f json "$DF" | jq -r --arg f "$DF" '.[] |
+        "$B" --config "$CFG" --no-fail -f json "$DF" | jq -r --arg f "$DF" '.[] |
           "::\(if .level == "error" then "error" else "warning" end) file=\($f),line=\(.line),title=Hadolint \(.code)::\(.message)"'
-        "$B" "${ARGS[@]}" "$DF"
+        "$B" --config "$CFG" "$DF"
 
     - name: Checkstyle
       if: inputs.stack == 'java'

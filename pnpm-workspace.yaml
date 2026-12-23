@@ -5,6 +5,7 @@ packages:
   - 'self-service/*'
   - 'quality/*'
   - 'domains/mobile/*'
+  - 'domains/backend-api/*'
   - 'testing-automation/*'
 
 catalog:

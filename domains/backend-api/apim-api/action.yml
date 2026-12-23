@@ -1,0 +1,62 @@
+name: backend-api-apim-api
+description: >-
+  APIs en Azure API Management definidas en el repo: <api-directory>/api.yml (id, ruta pública, productos, suscripción y
+  backend por ambiente), el contrato OpenAPI, policy.xml de la API (opcional; sin él aplica la base de plataforma) y
+  operations/<operationId>.xml. validate revisa todo sin tocar Azure (cada política debe tener <base /> en sus cuatro
+  secciones). publish crea una revisión nueva con el contrato y las políticas, vincula la API a sus productos, la marca
+  como actual y conserva solo las últimas keep-revisions. Idempotente: si la versión ya es la actual no hace nada; si es
+  una revisión anterior (rollback) solo la vuelve a marcar como actual. smoke llama sin credenciales a las operaciones GET
+  sin parámetros de ruta en gateway-url: falla con 404 o 5xx, y si la API exige suscripción espera 401. Instancia, productos y named values los gestiona
+  plataforma con Terraform. publish requiere azure-login previo con API Management Service Contributor sobre la instancia.
+author: DevSecOps
+
+inputs:
+  operation:
+    description: 'validate | publish | smoke.'
+    required: true
+  api-directory:
+    description: 'Carpeta con api.yml, el contrato, policy.xml y operations/.'
+    required: false
+    default: 'apim'
+  environment:
+    description: 'publish: ambiente (dev | qa | prod); elige el backend de api.yml.'
+    required: false
+    default: ''
+  version:
+    description: 'publish: versión (vX.Y.Z, vX.Y.Z-rc.N o vX.Y.Z-dev.N); queda como descripción de la revisión.'
+    required: false
+    default: ''
+  resource-group:
+    description: 'publish: resource group de la instancia de APIM.'
+    required: false
+    default: ''
+  apim-name:
+    description: 'publish: nombre de la instancia de APIM.'
+    required: false
+    default: ''
+  subscription-id:
+    description: 'publish: suscripción de APIM. Vacío = la de la sesión de az.'
+    required: false
+    default: ''
+  keep-revisions:
+    description: 'publish: revisiones anteriores que se conservan para rollback (1-50).'
+    required: false
+    default: '10'
+  gateway-url:
+    description: 'smoke: URL pública de la API (salida gateway-url de publish).'
+    required: false
+    default: ''
+
+outputs:
+  api-id:
+    description: 'Id de la API en APIM.'
+  spec-path:
+    description: 'Ruta del contrato OpenAPI (para Spectral y oasdiff).'
+  revision:
+    description: 'publish: revisión actual tras publicar.'
+  gateway-url:
+    description: 'publish: URL pública de la API en el gateway.'
+
+runs:
+  using: node24
+  main: dist/index.mjs

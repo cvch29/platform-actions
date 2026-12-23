@@ -1,0 +1,7 @@
+10020	IGNORE	(X-Frame-Options: API JSON sin UI)
+10021	WARN	(X-Content-Type-Options)
+10038	IGNORE	(CSP: API JSON sin UI)
+40012	FAIL	(Cross Site Scripting Reflected)
+40018	FAIL	(SQL Injection)
+90019	FAIL	(Server Side Include)
+90020	FAIL	(Remote OS Command Injection)

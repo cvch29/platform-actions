@@ -15,7 +15,7 @@ inputs:
   workflows-pattern:
     description: "Regex de rutas de CI/CD y gobierno del repositorio."
     required: false
-    default: '^(\.github/|\.commitlintrc|renovate\.json$|\.hadolint\.yaml$)'
+    default: '^(\.github/|\.commitlintrc|renovate\.json5?$|\.renovaterc|\.hadolint\.yaml$|(docs/)?pull_request_template|(docs/)?PULL_REQUEST_TEMPLATE)'
   docs-pattern:
     description: "Regex de rutas de documentación."
     required: false
