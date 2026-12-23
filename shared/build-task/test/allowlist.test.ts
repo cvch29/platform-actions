@@ -75,6 +75,25 @@ describe('rejection', () => {
   });
 });
 
+describe('lint de librerías móviles', () => {
+  const lib = (stack: string, task: string) =>
+    lint({ [stack]: { default: { pr: task }, tasks: [{ task, environments: ['pr'] }] } }).join();
+  it('android-library acepta tasks de raíz o de módulo y no build', () => {
+    expect(lib('android-library', 'lintDebug testDebugUnitTest assembleRelease')).toBe('');
+    expect(lib('android-library', ':pagos:lintDebug :pagos:testDebugUnitTest')).toBe('');
+    expect(lib('android-library', 'clean; rm -rf /')).toMatch(/formato no válido/);
+    expect(
+      lint({
+        'android-library': { default: {}, tasks: [{ task: 'assembleRelease', environments: ['desarrollo'] }] },
+      }).join(),
+    ).toMatch(/no usa task en desarrollo/);
+  });
+  it('ios-library solo acepta test con un scheme', () => {
+    expect(lib('ios-library', 'test -scheme PagosKit')).toBe('');
+    expect(lib('ios-library', 'archive -scheme PagosKit')).toMatch(/formato no válido/);
+  });
+});
+
 describe('lint', () => {
   const problems = (...rules: string[]) => lint(parseAllowlist(yml(rules.join('\n      - ')))).join('\n');
   const both = 'environments: [calidad, produccion]';

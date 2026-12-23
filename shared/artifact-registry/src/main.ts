@@ -18,6 +18,7 @@ import {
   repoFor,
   repoUrl,
   secretsToMask,
+  supports,
   type Provider,
 } from './providers.js';
 
@@ -124,6 +125,13 @@ async function main(): Promise<void> {
   }
   if (!active.length) {
     core.warning(`No se detectó ningún ecosistema en ${wd}: no se configuró nada`);
+    return;
+  }
+  for (const e of active.filter((x) => !supports(p, x.id)))
+    core.warning(`${p} no soporta ${e.id}: se omite y esas dependencias se resuelven como las define el proyecto`);
+  active = active.filter((e) => supports(p, e.id));
+  if (!active.length) {
+    core.warning(`Ningún ecosistema de ${wd} es compatible con ${p}: no se configuró nada`);
     return;
   }
 

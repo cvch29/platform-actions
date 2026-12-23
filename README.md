@@ -33,7 +33,8 @@ platform-actions/
         ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release · crashlytics-symbols · dynatrace-symbols
         ├── ios/                    setup (usa xcode-select) · xcode-select · build-test · build-release (configuration Release o Chaos) · crashlytics-symbols · dynatrace-symbols
         ├── react-native/           setup · build-test (el binario lo hacen android/ios tras expo prebuild)
-        └── distribute/             firebase · kobiton · google-play · app-store
+        ├── distribute/             firebase · kobiton · google-play · app-store
+        └── library-publish/ · library-distribute/   librerías android (AAR) e ios (XCFramework → CocoaPods + SPM) al registro de artefactos
 ```
 
 Cada stack implementa el mismo contrato, así los workflows de plataforma solo eligen el stack:
@@ -153,6 +154,8 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
 | **domains/backend-ms/db-migration** | — | Flyway (`validate` / `info` / `migrate`) o Liquibase (`validate` / `status` / `update`) con las imágenes oficiales fijadas por digest; credenciales solo por variables de entorno del contenedor |
 | **domains/library/build** | — | `mode: verify` (build + pruebas + Sonar con el scanner del stack) · `mode: publish` (fija la versión y publica en GitHub Packages; idempotente en maven y npm) |
+| **domains/mobile/library-publish** | — | Librerías móviles en el registro de artefactos: android publica las `MavenPublication` (AAR) en el Maven hosted con `-Pversion`; ios compila el XCFramework, sube el zip al raw hosted y llama a `library-distribute`. Idempotente |
+| **domains/mobile/library-distribute** | — | iOS binario: podspec en el repo de Specs de CocoaPods y, con https, `Package.swift` con `binaryTarget` + tag en el repo SPM; commits firmados por la App. Una versión publicada no se reemplaza |
 | **domains/mobile/android/crashlytics-symbols** · **domains/mobile/ios/crashlytics-symbols** | — | Símbolos a Firebase Crashlytics: android `mapping.txt` con firebase-tools (`crashlytics:mappingfile:upload --resource-file` con el mapping file id compilado en la app) + `.so` nativas (`crashlytics:symbols:upload`), WIF de GCP · ios dSYM con `upload-symbols` del SDK (CocoaPods o SPM). Cada plataforma recibe solo sus inputs |
 | **domains/mobile/firebase-test-lab** | — | Pruebas en Firebase Test Lab con gcloud (WIF): android `robo` (sin escribir pruebas) o `instrumentation`, ios `xctest`; resultado por dispositivo en el resumen, falla si alguna prueba falla |
 | **domains/mobile/app-size** | — | Tamaño de APK / AAB / IPA en el resumen y presupuesto opcional (`max-mb`, `max-growth-percent` sobre `baseline-bytes`) |

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkRepo, checkUrl, isHttp, mergeNetrc, repoFor, repoUrl, secretsToMask } from '../src/providers.js';
+import {
+  checkRepo,
+  checkUrl,
+  isHttp,
+  mergeNetrc,
+  repoFor,
+  repoUrl,
+  secretsToMask,
+  supports,
+} from '../src/providers.js';
 
 describe('providers', () => {
   it('arma las URLs por proveedor y ecosistema', () => {
@@ -22,6 +31,14 @@ describe('providers', () => {
     expect(() => repoUrl('azure-artifacts', 'https://pkgs.dev.azure.com/org', 'go', 'feed')).toThrow(
       'azure-artifacts no soporta go',
     );
+  });
+
+  it('indica qué ecosistemas soporta cada proveedor', () => {
+    expect(supports('nexus', 'gradle')).toBe(true);
+    expect(supports('nexus', 'spm')).toBe(false);
+    expect(supports('jfrog', 'spm')).toBe(true);
+    expect(supports('azure-artifacts', 'go')).toBe(false);
+    expect(supports('nexus', 'cargo')).toBe(false);
   });
 
   it('valida url y repositorio', () => {

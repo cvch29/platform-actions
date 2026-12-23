@@ -1,0 +1,277 @@
+name: library-publish
+description: >-
+  Librerías móviles en el registro de artefactos (Nexus o JFrog) en un solo paso visible. android: publica las MavenPublication
+  del proyecto (AAR) en el repositorio Maven hosted, con la versión del pipeline (-Pversion; el build no debe fijarla).
+  ios: compila un XCFramework (iphoneos + simulador, BUILD_LIBRARY_FOR_DISTRIBUTION) del scheme del framework, sube el zip al
+  repositorio raw y publica el podspec (CocoaPods) y el Package.swift con binaryTarget (SPM, solo con https) con
+  library-distribute. Idempotente: si la versión ya está en el registro no la vuelve a subir. Credenciales por entorno:
+  ARTIFACT_USERNAME y ARTIFACT_PASSWORD.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "android | ios."
+    required: true
+  version:
+    description: "Versión a publicar: X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N."
+    required: true
+  registry-url:
+    description: "URL del registro (vars.ARTIFACT_URL): https, o http con allow-http."
+    required: true
+  allow-http:
+    description: "Temporal: aceptar registry-url con http (true | false)."
+    required: false
+    default: "false"
+  maven-repository:
+    description: "android: repositorio Maven hosted donde se publica (ej. maven-releases)."
+    required: false
+    default: ""
+  raw-repository:
+    description: "ios: repositorio raw hosted donde se sube el XCFramework (ej. ios-binaries)."
+    required: false
+    default: ""
+  working-directory:
+    description: "Directorio del proyecto (settings.gradle[.kts] | project.yml / *.xcodeproj)."
+    required: false
+    default: "."
+  java-version:
+    description: "android: JDK para AGP (17 | 21)."
+    required: false
+    default: "21"
+  cache:
+    description: "android: caché de Gradle (read | write | none)."
+    required: false
+    default: "read"
+  ios-scheme:
+    description: "ios: scheme del framework; su nombre es el del módulo y del XCFramework."
+    required: false
+    default: ""
+  ios-deployment-target:
+    description: "ios: versión mínima de iOS para el podspec y Package.swift. Vacío = IPHONEOS_DEPLOYMENT_TARGET del scheme."
+    required: false
+    default: ""
+  xcode-version:
+    description: "ios: versión de Xcode del runner."
+    required: false
+    default: "latest-stable"
+  specs-repository:
+    description: "ios: repo de Specs de CocoaPods de la organización."
+    required: false
+    default: "platform-ios-specs"
+  spm-repository:
+    description: "ios: repo de distribución SPM de la organización. Vacío = no publica para SPM."
+    required: false
+    default: ""
+  github-token:
+    description: "ios: token de la App con contents write en specs-repository y spm-repository."
+    required: false
+    default: ""
+
+outputs:
+  package:
+    description: "Lo publicado: coordenadas Maven (android) o <módulo>@<versión> (ios)."
+    value: ${{ steps.android.outputs.package || steps.ios.outputs.package }}
+  published:
+    description: "true si se subió en este run · false si ya existía."
+    value: ${{ steps.android.outputs.published || steps.ios.outputs.published }}
+  url:
+    description: "URL del artefacto en el registro."
+    value: ${{ steps.android.outputs.url || steps.ios.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      id: v
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        V: ${{ inputs.version }}
+        BASE: ${{ inputs.registry-url }}
+        ALLOW_HTTP: ${{ inputs.allow-http }}
+        MAVEN_REPO: ${{ inputs.maven-repository }}
+        RAW_REPO: ${{ inputs.raw-repository }}
+        SCHEME: ${{ inputs.ios-scheme }}
+        TARGET: ${{ inputs.ios-deployment-target }}
+      run: |
+        set -euo pipefail
+        [[ "$STACK" =~ ^(android|ios)$ ]] || { echo "::error::stack debe ser android|ios"; exit 1; }
+        [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N"; exit 1; }
+        [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
+        HOST_RX='[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*/?'
+        if [[ "$BASE" =~ ^http://$HOST_RX$ ]]; then
+          [[ "$ALLOW_HTTP" == "true" ]] || { echo "::error::registry-url es http y allow-http llegó en false: crea la variable ARTIFACT_ALLOW_HTTP=true o usa https"; exit 1; }
+          echo "::warning::Registro por http ($BASE): las credenciales viajan sin cifrar. Excepción temporal (ARTIFACT_ALLOW_HTTP); pasar a https"
+        else
+          [[ "$BASE" =~ ^https://$HOST_RX$ ]] || { echo "::error::registry-url debe ser https sin credenciales ni query (vars.ARTIFACT_URL)"; exit 1; }
+        fi
+        REPO="$MAVEN_REPO"; WHICH=ARTIFACT_PUBLISH_REPOSITORY
+        if [[ "$STACK" == "ios" ]]; then
+          REPO="$RAW_REPO"; WHICH=ARTIFACT_RAW_REPOSITORY
+          [[ "$SCHEME" =~ ^[A-Za-z][A-Za-z0-9_]{0,63}$ ]] || { echo "::error::ios-scheme es obligatorio en ios y debe ser el nombre del módulo Swift del framework"; exit 1; }
+          [[ -z "$TARGET" || "$TARGET" =~ ^[0-9]{2}\.[0-9](\.[0-9])?$ ]] || { echo "::error::ios-deployment-target inválido (ej. 15.0)"; exit 1; }
+        fi
+        [[ "$REPO" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || { echo "::error::Falta el repositorio de publicación: crea la variable $WHICH"; exit 1; }
+        [[ -n "${ARTIFACT_USERNAME:-}" && -n "${ARTIFACT_PASSWORD:-}" ]] || { echo "::error::ARTIFACT_USERNAME y ARTIFACT_PASSWORD son obligatorios en el entorno"; exit 1; }
+        echo "::add-mask::$ARTIFACT_PASSWORD"
+        { echo "base=${BASE%/}"; echo "repo=$REPO"; } >> "$GITHUB_OUTPUT"
+
+    - name: Setup Android
+      id: android-setup
+      if: inputs.stack == 'android'
+      uses: cvch29/platform-actions/domains/mobile/android/setup@main
+      with:
+        java-version: ${{ inputs.java-version }}
+        working-directory: ${{ inputs.working-directory }}
+        cache: ${{ inputs.cache }}
+
+    - name: Publish AAR
+      id: android
+      if: inputs.stack == 'android'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GRADLE: ${{ steps.android-setup.outputs.gradle }}
+        V: ${{ inputs.version }}
+        PLATFORM_PUBLISH_URL: ${{ steps.v.outputs.base }}/repository/${{ steps.v.outputs.repo }}/
+      run: |
+        set -euo pipefail
+        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::Comando Gradle inválido"; exit 1; }
+        INIT="$RUNNER_TEMP/platform-publish.init.gradle"
+        cat > "$INIT" <<'GRADLE'
+        allprojects {
+          pluginManager.withPlugin('maven-publish') {
+            publishing {
+              repositories {
+                maven {
+                  name = 'Platform'
+                  url = uri(System.getenv('PLATFORM_PUBLISH_URL'))
+                  allowInsecureProtocol = System.getenv('PLATFORM_PUBLISH_URL').startsWith('http://')
+                  credentials {
+                    username = System.getenv('ARTIFACT_USERNAME')
+                    password = System.getenv('ARTIFACT_PASSWORD')
+                  }
+                }
+              }
+            }
+            tasks.register('platformPublications') {
+              doLast {
+                publishing.publications.withType(org.gradle.api.publish.maven.MavenPublication).each {
+                  println "PLATFORM_PUBLICATION ${it.groupId}:${it.artifactId}:${it.version}"
+                }
+              }
+            }
+          }
+        }
+        GRADLE
+        CFG="$RUNNER_TEMP/registry.curl"; umask 077
+        esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
+        printf 'user = "%s:%s"\n' "$(esc "$ARTIFACT_USERNAME")" "$(esc "$ARTIFACT_PASSWORD")" > "$CFG"
+        trap 'rm -f "$CFG"' EXIT
+        LISTED=$("$GRADLE" --no-daemon --no-configuration-cache -q -I "$INIT" -Pversion="$V" platformPublications)
+        mapfile -t COORDS < <(sed -n 's/^PLATFORM_PUBLICATION //p' <<<"$LISTED")
+        (( ${#COORDS[@]} > 0 )) || { echo "::error::El proyecto no aplica maven-publish con al menos una MavenPublication. En Android: android { publishing { singleVariant(\"release\") } } y una publicación from(components[\"release\"])"; exit 1; }
+        FOUND=0; ROWS=""
+        for c in "${COORDS[@]}"; do
+          IFS=: read -r G A VER <<<"$c"
+          [[ "$G" =~ ^[A-Za-z0-9._-]+$ && "$A" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Coordenadas inválidas: $c"; exit 1; }
+          [[ "$VER" == "$V" ]] || { echo "::error::$G:$A quedó en la versión '$VER' y no en $V: no fijes version en la publicación"; exit 1; }
+          POM="${PLATFORM_PUBLISH_URL}${G//.//}/$A/$V/$A-$V.pom"
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -K "$CFG" -I "$POM")
+          case "$CODE" in
+            200) FOUND=$((FOUND + 1)) ;;
+            404) ;;
+            401|403) echo "::error::El registro rechazó las credenciales ($CODE) en $POM"; exit 1 ;;
+            *) echo "::error::Respuesta inesperada del registro ($CODE) en $POM"; exit 1 ;;
+          esac
+          ROWS+="| \`$G:$A:$V\` |"$'\n'
+        done
+        if (( FOUND == ${#COORDS[@]} )); then
+          PUBLISHED=false; echo "::notice::$V ya está publicado en el registro (no se vuelve a subir)"
+        elif (( FOUND > 0 )); then
+          echo "::error::$V está publicado solo en parte ($FOUND de ${#COORDS[@]} publicaciones): revisa el registro antes de reintentar"; exit 1
+        else
+          PUBLISHED=true
+          "$GRADLE" --no-daemon -I "$INIT" -Pversion="$V" publishAllPublicationsToPlatformRepository
+        fi
+        { echo "package=$(IFS=,; echo "${COORDS[*]}")"; echo "published=$PUBLISHED"; echo "url=$PLATFORM_PUBLISH_URL"; } >> "$GITHUB_OUTPUT"
+        { echo "### Registro de artefactos · android"; echo "| Publicación |"; echo "|---|"; printf '%s' "$ROWS"
+          echo; echo "Repositorio: \`$PLATFORM_PUBLISH_URL\` · publicado en este run: $PUBLISHED"; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Setup iOS
+      if: inputs.stack == 'ios'
+      uses: cvch29/platform-actions/domains/mobile/ios/setup@main
+      with:
+        xcode-version: ${{ inputs.xcode-version }}
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Build and upload XCFramework
+      id: ios
+      if: inputs.stack == 'ios'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        V: ${{ inputs.version }}
+        NAME: ${{ inputs.ios-scheme }}
+        TARGET: ${{ inputs.ios-deployment-target }}
+        RAW_URL: ${{ steps.v.outputs.base }}/repository/${{ steps.v.outputs.repo }}
+      run: |
+        set -euo pipefail
+        WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
+        if [[ -n "$WS" ]]; then PROJ=(-workspace "$WS"); else
+          XP=$(ls -d *.xcodeproj 2>/dev/null | head -1 || true)
+          [[ -n "$XP" ]] || { echo "::error::No hay .xcworkspace, .xcodeproj ni project.yml: la librería necesita un target de framework con el scheme $NAME"; exit 1; }
+          PROJ=(-project "$XP")
+        fi
+        if [[ -z "$TARGET" ]]; then
+          TARGET=$(xcodebuild -showBuildSettings "${PROJ[@]}" -scheme "$NAME" -destination 'generic/platform=iOS' 2>/dev/null | sed -n 's/^ *IPHONEOS_DEPLOYMENT_TARGET = //p' | head -1)
+          [[ "$TARGET" =~ ^[0-9]{2}\.[0-9](\.[0-9])?$ ]] || { echo "::error::No se pudo leer IPHONEOS_DEPLOYMENT_TARGET del scheme $NAME: indica ios-deployment-target"; exit 1; }
+        fi
+        OUT=build/xcframework; rm -rf "$OUT"; mkdir -p "$OUT"
+        FWS=()
+        for slug in iphoneos iphonesimulator; do
+          DEST='generic/platform=iOS'; [[ "$slug" == iphonesimulator ]] && DEST='generic/platform=iOS Simulator'
+          xcodebuild archive "${PROJ[@]}" -scheme "$NAME" -destination "$DEST" -archivePath "$OUT/$slug.xcarchive" \
+            SKIP_INSTALL=NO BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO | tail -20
+          FW="$OUT/$slug.xcarchive/Products/Library/Frameworks/$NAME.framework"
+          [[ -d "$FW" ]] || { echo "::error::El archive de $slug no produjo $NAME.framework: el scheme debe compilar un framework llamado $NAME"; exit 1; }
+          FWS+=(-framework "$FW")
+        done
+        xcodebuild -create-xcframework "${FWS[@]}" -output "$OUT/$NAME.xcframework"
+        ZIP="$NAME.xcframework.zip"
+        (cd "$OUT" && ditto -c -k --keepParent "$NAME.xcframework" "$ZIP")
+        URL="$RAW_URL/$NAME/$V/$ZIP"
+        CFG="$RUNNER_TEMP/registry.curl"; umask 077
+        esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
+        printf 'user = "%s:%s"\n' "$(esc "$ARTIFACT_USERNAME")" "$(esc "$ARTIFACT_PASSWORD")" > "$CFG"
+        trap 'rm -f "$CFG"' EXIT
+        CODE=$(curl -s -o /dev/null -w '%{http_code}' -K "$CFG" -I "$URL")
+        case "$CODE" in
+          200)
+            PUBLISHED=false
+            curl -fsS -K "$CFG" -o "$OUT/published.zip" "$URL"
+            SUM=$(shasum -a 256 "$OUT/published.zip" | cut -d' ' -f1)
+            echo "::notice::$NAME $V ya está en el registro (no se vuelve a subir; se usa su checksum)" ;;
+          404)
+            PUBLISHED=true
+            SUM=$(shasum -a 256 "$OUT/$ZIP" | cut -d' ' -f1)
+            curl -fsS -K "$CFG" --upload-file "$OUT/$ZIP" "$URL" ;;
+          401|403) echo "::error::El registro rechazó las credenciales ($CODE) en $URL"; exit 1 ;;
+          *) echo "::error::Respuesta inesperada del registro ($CODE) en $URL"; exit 1 ;;
+        esac
+        { echo "package=$NAME@$V"; echo "published=$PUBLISHED"; echo "url=$URL"; echo "checksum=$SUM"; echo "target=$TARGET"; } >> "$GITHUB_OUTPUT"
+        { echo "### Registro de artefactos · ios"; echo "| XCFramework | SHA-256 | iOS mínimo | Subido en este run |"; echo "|---|---|---|---|"
+          echo "| \`$URL\` | \`$SUM\` | $TARGET | $PUBLISHED |"; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Publish to CocoaPods and SPM
+      if: inputs.stack == 'ios'
+      uses: cvch29/platform-actions/domains/mobile/library-distribute@main
+      with:
+        name: ${{ inputs.ios-scheme }}
+        version: ${{ inputs.version }}
+        url: ${{ steps.ios.outputs.url }}
+        checksum: ${{ steps.ios.outputs.checksum }}
+        deployment-target: ${{ steps.ios.outputs.target }}
+        specs-repository: ${{ inputs.specs-repository }}
+        spm-repository: ${{ inputs.spm-repository }}
+        github-token: ${{ inputs.github-token }}

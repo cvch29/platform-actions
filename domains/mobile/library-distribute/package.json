@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/library-distribute",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Publica una librería iOS binaria (XCFramework) para CocoaPods (podspec en el repo de Specs) y Swift Package Manager (Package.swift con binaryTarget y tag en el repo de distribución).",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

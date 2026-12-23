@@ -29,6 +29,20 @@ stacks:
         environments: [desarrollo, calidad, produccion]
         repos: [app-saveio-ios]
 
+  android-library:
+    default:
+      pr: 'lintDebug testDebugUnitTest assembleRelease'
+    tasks:
+      - task: 'lintDebug testDebugUnitTest assembleRelease'
+        environments: [pr]
+
+  ios-library:
+    default:
+      pr: 'test -scheme Library'
+    tasks:
+      - task: 'test -scheme Library'
+        environments: [pr]
+
   react-native:
     default:
       pr: 'typecheck lint test:ci'

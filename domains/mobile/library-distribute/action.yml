@@ -1,0 +1,44 @@
+name: library-distribute
+description: >-
+  Librerías iOS binarias: con el XCFramework ya subido al registro, publica el podspec (Specs/<name>/<version>/<name>.podspec.json,
+  fuente http con sha256 y vendored_frameworks) en el repo de Specs de CocoaPods y, si la url es https, el Package.swift con
+  binaryTarget en el repo de distribución SPM más el tag <version>. Commits firmados por la App. Idempotente: si la versión ya
+  está publicada con el mismo contenido no hace nada; con otro contenido falla (una versión no se reemplaza).
+author: DevSecOps
+
+inputs:
+  name:
+    description: "Nombre del módulo Swift (el del XCFramework)."
+    required: true
+  version:
+    description: "Versión: X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N."
+    required: true
+  url:
+    description: "URL del zip del XCFramework en el registro (http o https; SPM exige https)."
+    required: true
+  checksum:
+    description: "SHA-256 del zip (sirve como sha256 de CocoaPods y checksum de SPM)."
+    required: true
+  deployment-target:
+    description: "Versión mínima de iOS (ej. 15.0)."
+    required: true
+  specs-repository:
+    description: "Repo de Specs de CocoaPods en la misma organización."
+    required: true
+  spm-repository:
+    description: "Repo de distribución SPM en la misma organización. Vacío = no publica para SPM."
+    required: false
+    default: ""
+  github-token:
+    description: "Token de la App con contents write en specs-repository y spm-repository."
+    required: true
+
+outputs:
+  podspec-path:
+    description: "Ruta del podspec en el repo de Specs."
+  spm-tag:
+    description: "Tag publicado en el repo SPM (vacío si SPM se omitió)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -14,6 +14,8 @@ const androidBuild = (task: string) => {
 const FORMATS: Record<string, { pr?: (task: string) => boolean; build?: (task: string) => boolean }> = {
   android: { pr: matches(/^(:[a-zA-Z0-9_-]+)+( (:[a-zA-Z0-9_-]+)+)*$/), build: androidBuild },
   ios: { pr: matches(/^test -scheme [A-Za-z0-9_-]+$/), build: matches(/^archive -scheme [A-Za-z0-9_-]+$/) },
+  'android-library': { pr: matches(/^:?[a-zA-Z0-9_-]+(:[a-zA-Z0-9_-]+)*( :?[a-zA-Z0-9_-]+(:[a-zA-Z0-9_-]+)*)*$/) },
+  'ios-library': { pr: matches(/^test -scheme [A-Za-z][A-Za-z0-9_]*$/) },
   'react-native': { pr: matches(SCRIPTS) },
   java: { pr: matches(WORDS), build: matches(WORDS) },
   nodejs: { pr: matches(SCRIPTS), build: matches(SCRIPTS) },

@@ -59,6 +59,20 @@ const URLS: Record<Provider, (base: string, repo: string) => Partial<Record<Kind
   }),
 };
 
+const ECOSYSTEM_KIND: Record<string, Kind> = {
+  maven: 'maven',
+  gradle: 'maven',
+  npm: 'npm',
+  pip: 'pip',
+  go: 'go',
+  spm: 'spm',
+};
+
+export function supports(provider: Provider, ecosystem: string): boolean {
+  const kind = ECOSYSTEM_KIND[ecosystem];
+  return !!kind && !!URLS[provider]('', '')[kind];
+}
+
 export function repoUrl(provider: Provider, base: string, kind: Kind, repo: string): string {
   const url = URLS[provider](base, repo)[kind];
   if (!url) throw UNSUPPORTED(provider, kind);
