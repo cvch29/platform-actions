@@ -1,7 +1,10 @@
 name: azure-login
 description: >-
   Login a Azure con OIDC (federated credential, sin secreto; requiere permissions id-token write en el job) o con service
-  principal y client secret. El modo lo elige auth-type.
+  principal y client secret. El modo lo elige auth-type. Con identities (variable de organización AZURE_GH_IDENTITIES) y
+  OIDC, la identidad sale de los claims del token: repo_property_tribu, repo_property_squad, repo_property_dominio y
+  environment forman la clave <tribu>/<squad>/<dominio>/<ambiente>. Si el repo no tiene esas custom properties o la clave no
+  existe, usa client-id.
 author: DevSecOps
 
 inputs:
@@ -10,8 +13,9 @@ inputs:
     required: false
     default: "oidc"
   client-id:
-    description: "Client ID de la identidad: App Registration o Managed Identity con federated credential (oidc), o App Registration con client secret (service-principal)."
-    required: true
+    description: "Client ID de la identidad: App Registration o Managed Identity con federated credential (oidc), o App Registration con client secret (service-principal). Opcional si identities resuelve la identidad."
+    required: false
+    default: ""
   client-secret:
     description: "Client secret del service principal. Obligatorio con service-principal; con oidc se ignora."
     required: false
@@ -22,15 +26,63 @@ inputs:
   subscription-id:
     description: "Subscription ID objetivo."
     required: true
+  identities:
+    description: 'JSON {"<tribu>/<squad>/<dominio>/<ambiente>": {"client_id", "key_vault"}} (variable AZURE_GH_IDENTITIES, la publica platform-infrastructure). Vacío = usa client-id.'
+    required: false
+    default: ""
+
+outputs:
+  client-id:
+    description: "Client ID con el que se hizo el login."
+    value: ${{ steps.resolve.outputs.client-id }}
+  identity:
+    description: "Clave <tribu>/<squad>/<dominio>/<ambiente> de la identidad resuelta (vacío = client-id)."
+    value: ${{ steps.resolve.outputs.identity }}
+  key-vault:
+    description: "Key Vault de la tribu de la identidad resuelta (vacío = client-id)."
+    value: ${{ steps.resolve.outputs.key-vault }}
 
 runs:
   using: composite
   steps:
-    - name: Validate inputs
+    - name: Resolve identity
+      id: resolve
       shell: bash
       env:
         MODE: ${{ inputs.auth-type }}
         C: ${{ inputs.client-id }}
+        IDENTITIES: ${{ inputs.identities }}
+      run: |
+        set -euo pipefail
+        CLIENT="$C"; KEY=""; KV=""
+        if [[ -n "$IDENTITIES" && "$MODE" == "oidc" ]]; then
+          jq -e 'type == "object"' >/dev/null <<< "$IDENTITIES" || { echo "::error::identities debe ser un objeto JSON"; exit 1; }
+          [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]] || { echo "::error::identities requiere permissions id-token: write en el job"; exit 1; }
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r '.value')
+          echo "::add-mask::$TOKEN"
+          KEY=$(jq -Rr 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/")
+            | (if length % 4 == 0 then . else . + ("=" * (4 - length % 4)) end) | @base64d | fromjson
+            | [.repo_property_tribu, .repo_property_squad, .repo_property_dominio, .environment]
+            | if any(. == null or . == "") then "" else join("/") end' <<< "$TOKEN")
+          if [[ -z "$KEY" ]]; then
+            echo "::notice::El token no trae tribu, squad, dominio y environment: se usa client-id"
+          elif FOUND=$(jq -ce --arg k "$KEY" '.[$k] // empty' <<< "$IDENTITIES"); then
+            CLIENT=$(jq -r '.client_id' <<< "$FOUND"); KV=$(jq -r '.key_vault // ""' <<< "$FOUND")
+            echo "### Azure login · identidad $KEY" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ -n "$C" ]]; then
+            echo "::notice::No hay identidad para $KEY en identities: se usa client-id"; KEY=""
+          else
+            echo "::error::No hay identidad para $KEY: pedir el alta con el workflow github-identity de platform-infrastructure"; exit 1
+          fi
+        fi
+        { echo "client-id=$CLIENT"; echo "identity=$KEY"; echo "key-vault=$KV"; } >> "$GITHUB_OUTPUT"
+
+    - name: Validate inputs
+      shell: bash
+      env:
+        MODE: ${{ inputs.auth-type }}
+        C: ${{ steps.resolve.outputs.client-id }}
         T: ${{ inputs.tenant-id }}
         S: ${{ inputs.subscription-id }}
         HAS_SECRET: ${{ inputs.client-secret != '' }}
@@ -51,7 +103,7 @@ runs:
       if: inputs.auth-type == 'oidc'
       uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
-        client-id: ${{ inputs.client-id }}
+        client-id: ${{ steps.resolve.outputs.client-id }}
         tenant-id: ${{ inputs.tenant-id }}
         subscription-id: ${{ inputs.subscription-id }}
 

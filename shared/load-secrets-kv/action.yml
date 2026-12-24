@@ -20,6 +20,10 @@ inputs:
     description: "Directorio base de los archivos con output.type file."
     required: false
     default: "."
+  key-vault:
+    description: "Key Vault que reemplaza a keyvault.name y keyvault.names (el de la tribu, que entrega azure-login con identities). Vacío = el de los archivos."
+    required: false
+    default: ""
   fail-on-missing:
     description: "Fallar si un secreto declarado no existe en el Key Vault (true | false)."
     required: false

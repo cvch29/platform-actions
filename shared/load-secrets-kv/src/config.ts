@@ -99,7 +99,7 @@ function checkEntry(s: SecretEntry, file: string): void {
     throw new Error(`${file}: ${s.env}: output.type file requiere filename`);
 }
 
-export function plan(files: { file: string; config: KvFile }[], environment: string): KvPlan {
+export function plan(files: { file: string; config: KvFile }[], environment: string, override = ''): KvPlan {
   let name: string | undefined;
   let names: Record<string, string> | undefined;
   let prefix = '';
@@ -116,7 +116,7 @@ export function plan(files: { file: string; config: KvFile }[], environment: str
       secrets.set(s.env, { ...s, name: full });
     }
   }
-  const vault = names?.[environment] ?? name;
+  const vault = override || (names?.[environment] ?? name);
   if (!vault) throw new Error(`Ningún archivo declara keyvault.names.${environment} ni keyvault.name`);
   if (!KV_NAME.test(vault)) throw new Error(`Nombre de Key Vault inválido: ${vault}`);
   return { vault, secrets: [...secrets.values()] };

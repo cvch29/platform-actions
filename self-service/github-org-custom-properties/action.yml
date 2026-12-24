@@ -1,7 +1,7 @@
 name: github-org-custom-properties
 description: >-
   Define (idempotente) las custom properties de organización que usa la plataforma: tribu, squad (texto) y family,
-  stack, branching (listas cerradas). Solo las editan actores de la organización (el self-service), no los admins del
+  stack, branching, dominio (listas cerradas). Solo las editan actores de la organización (el self-service), no los admins del
   repo, porque definen la propiedad y quién aprueba prod. Nunca quita valores permitidos que ya existan (un repo podría
   usarlos): agrega los que falten. dry-run muestra el plan sin aplicar.
 author: DevSecOps

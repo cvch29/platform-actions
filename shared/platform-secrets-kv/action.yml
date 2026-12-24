@@ -31,8 +31,9 @@ inputs:
     required: false
     default: "oidc"
   azure-client-id:
-    description: "Client ID con Key Vault Secrets User."
-    required: true
+    description: "Client ID con Key Vault Secrets User. Opcional si identities resuelve la identidad."
+    required: false
+    default: ""
   azure-client-secret:
     description: "Client secret del service principal (solo azure-auth-type service-principal)."
     required: false
@@ -43,6 +44,10 @@ inputs:
   azure-subscription-id:
     description: "Subscription ID."
     required: true
+  identities:
+    description: "Variable AZURE_GH_IDENTITIES: identidad y Key Vault de la tribu según tribu, squad, dominio y environment del token (ver shared/azure-login). Vacío = azure-client-id y el Key Vault de los archivos."
+    required: false
+    default: ""
   working-directory:
     description: "Directorio base de los secretos que se escriben como archivo (output.type file)."
     required: false
@@ -113,6 +118,7 @@ runs:
         { echo "### secrets-kv · $APP · $ENVIRONMENT"; echo "${FILES//$'\n'/, }"; } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Azure login · Key Vault
+      id: login
       if: steps.files.outputs.loaded == 'true'
       uses: cvch29/platform-actions/shared/azure-login@main
       with:
@@ -121,6 +127,7 @@ runs:
         client-secret: ${{ inputs.azure-client-secret }}
         tenant-id: ${{ inputs.azure-tenant-id }}
         subscription-id: ${{ inputs.azure-subscription-id }}
+        identities: ${{ inputs.identities }}
 
     - name: Load secrets · Key Vault
       if: steps.files.outputs.loaded == 'true'
@@ -128,6 +135,7 @@ runs:
       with:
         config-files: ${{ steps.files.outputs.files }}
         environment: ${{ inputs.environment }}
+        key-vault: ${{ steps.login.outputs.key-vault }}
         working-directory: ${{ inputs.working-directory }}
 
     - name: Clean platform config

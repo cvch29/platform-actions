@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-oidc-subject",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configura la plantilla del subject OIDC (tribu + squad + dominio + environment) en los repos de una combinación de custom properties.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

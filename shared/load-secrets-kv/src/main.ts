@@ -54,6 +54,7 @@ async function main(): Promise<void> {
         return { file, config: parseKvFile(readFileSync(file, 'utf8'), file) };
       }),
       environment,
+      core.getInput('key-vault'),
     );
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e));

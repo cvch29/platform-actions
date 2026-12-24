@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Define (idempotente) las custom properties de organización que usa la plataforma: tribu, squad (texto) y family, stack, branching (listas cerradas). Solo las editan actores de la organización (el…",
+  "description": "Define (idempotente) las custom properties de organización que usa la plataforma: tribu, squad (texto) y family, stack, branching, dominio (listas cerradas). Solo las editan actores de la organización (el…",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

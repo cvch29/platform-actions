@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/github-identity-request",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Alta o baja de una identidad de Azure para GitHub Actions por tribu + squad + dominio: valida contra el catálogo y abre un PR con registro.json en platform-infrastructure.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

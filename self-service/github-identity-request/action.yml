@@ -1,0 +1,52 @@
+name: github-identity-request
+description: >-
+  Alta o baja de la identidad de Azure que usan los pipelines de los repos con una combinación de custom properties tribu +
+  squad + dominio. Valida la combinación contra el catálogo de platform-infrastructure (catalog/tribus.json y
+  catalog/dominios.json) y los valores permitidos de dominio en la organización, lista los repos que la tienen y abre un PR
+  con environments/<ambiente>/tribus/registro.json. La baja de la última identidad de una tribu en un ambiente se rechaza:
+  dejaría su Key Vault sin uso y el stack lo protege con prevent_destroy.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con contents y pull-requests write en platform-infrastructure y organization custom properties read."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  infra-repository:
+    description: "Repositorio de infraestructura owner/nombre."
+    required: true
+  infra-ref:
+    description: "Rama principal del repositorio de infraestructura."
+    required: false
+    default: "main"
+  tribu:
+    description: "Tribu (catalog/tribus.json)."
+    required: true
+  squad:
+    description: "Squad de la tribu (catalog/tribus.json)."
+    required: true
+  dominio:
+    description: "Dominio (catalog/dominios.json y custom property dominio)."
+    required: true
+  environments:
+    description: "Ambientes separados por coma: dev, qa, prod."
+    required: true
+  action:
+    description: "alta | baja."
+    required: true
+  requester:
+    description: "Solicitante (auditoría)."
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: "URL del PR."
+  repositories:
+    description: "Repos que hoy tienen la combinación, separados por coma."
+
+runs:
+  using: node24
+  main: dist/index.mjs

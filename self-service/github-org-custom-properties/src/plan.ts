@@ -43,6 +43,13 @@ export const DESIRED: Property[] = [
     description: 'Estrategia de ramas.',
     allowed_values: ['tbd', 'gitflow'],
   },
+  {
+    property_name: 'dominio',
+    value_type: 'single_select',
+    description:
+      'Dominio del componente: elige la identidad de Azure del pipeline junto con tribu y squad (platform-infrastructure/catalog/dominios.json).',
+    allowed_values: ['mobile-android', 'mobile-ios', 'backend-ms', 'backend-api', 'backend-fun'],
+  },
 ].map((p) => ({ ...p, ...editable }));
 
 const same = (a?: string[] | null, b?: string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

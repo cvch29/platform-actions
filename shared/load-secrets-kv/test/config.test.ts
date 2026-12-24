@@ -42,6 +42,11 @@ describe('load-secrets-kv', () => {
     ]);
   });
 
+  it('el Key Vault de la tribu reemplaza al de los archivos', () => {
+    expect(plan([{ file: 'a', config: base }], 'calidad', 'kv-ncd-canales-qa').vault).toBe('kv-ncd-canales-qa');
+    expect(() => plan([{ file: 'a', config: base }], 'desarrollo', 'mal_nombre')).toThrow(/inválido/);
+  });
+
   it('falla sin Key Vault para el ambiente o con nombres inválidos', () => {
     expect(() => plan([{ file: 'a', config: base }], 'calidad')).toThrow(/keyvault/);
     const bad = (y: string) => () => plan([{ file: 'x', config: parseKvFile(y, 'x') }], 'desarrollo');

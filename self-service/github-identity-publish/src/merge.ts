@@ -1,0 +1,43 @@
+export interface Published {
+  client_id: string;
+  key_vault: string;
+}
+export interface Found extends Published {
+  tribu: string;
+  squad: string;
+  dominio: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PART = /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/;
+const KV = /^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$/;
+
+export function parseFound(text: string): Found[] {
+  const data: unknown = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error('identities debe ser una lista');
+  return data.map((x) => {
+    const f = x as Partial<Found>;
+    for (const k of ['tribu', 'squad', 'dominio'] as const)
+      if (typeof f[k] !== 'string' || !PART.test(f[k])) throw new Error(`identities: ${k} inválido (${String(f[k])})`);
+    if (typeof f.client_id !== 'string' || !UUID.test(f.client_id))
+      throw new Error('identities: client_id debe ser UUID');
+    if (typeof f.key_vault !== 'string' || !KV.test(f.key_vault)) throw new Error('identities: key_vault inválido');
+    return { tribu: f.tribu!, squad: f.squad!, dominio: f.dominio!, client_id: f.client_id, key_vault: f.key_vault };
+  });
+}
+
+export function parseCurrent(text: string | null): Record<string, Published> {
+  if (!text) return {};
+  const data: unknown = JSON.parse(text);
+  if (typeof data !== 'object' || data === null || Array.isArray(data))
+    throw new Error('La variable no es un objeto JSON');
+  return data as Record<string, Published>;
+}
+
+export function merge(current: Record<string, Published>, env: string, found: Found[]): Record<string, Published> {
+  const out: Record<string, Published> = {};
+  for (const [k, v] of Object.entries(current)) if (!k.endsWith(`/${env}`)) out[k] = v;
+  for (const f of found)
+    out[`${f.tribu}/${f.squad}/${f.dominio}/${env}`] = { client_id: f.client_id, key_vault: f.key_vault };
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}

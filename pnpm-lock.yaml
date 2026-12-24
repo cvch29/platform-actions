@@ -297,6 +297,33 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  self-service/github-identity-publish:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  self-service/github-identity-request:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  self-service/github-oidc-subject:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   self-service/github-org-custom-properties:
     dependencies:
       '@actions/core':

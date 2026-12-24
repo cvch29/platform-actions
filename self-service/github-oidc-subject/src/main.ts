@@ -1,0 +1,58 @@
+import * as core from '@actions/core';
+
+import { fail, run } from '@platform-actions/lib/action';
+import { client, orNull } from '@platform-actions/lib/github';
+import { bool, RX, str } from '@platform-actions/lib/inputs';
+
+import { CLAIM_KEYS, compliant, describe, desired, type Template } from './subject.js';
+
+const NAME = /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/;
+
+async function main(): Promise<void> {
+  const org = str('organization', { required: true, pattern: RX.org });
+  const tribu = str('tribu', { required: true, pattern: NAME });
+  const squad = str('squad', { required: true, pattern: NAME });
+  const dominio = str('dominio', { required: true, pattern: NAME });
+  const dry = bool('dry-run');
+  const gh = client(str('token', { required: true }));
+
+  const items = (await gh.paginate('GET /orgs/{org}/properties/values', {
+    org,
+    repository_query: `props.tribu:${tribu} props.squad:${squad} props.dominio:${dominio}`,
+    per_page: 100,
+  })) as { repository_name: string }[];
+  const repos = items.map((i) => i.repository_name).sort();
+  if (!repos.length) fail(`Ningún repo tiene tribu=${tribu}, squad=${squad}, dominio=${dominio}`);
+
+  const rows: string[][] = [];
+  const changed: string[] = [];
+  for (const repo of repos) {
+    const current = (await orNull(
+      gh.request('GET /repos/{owner}/{repo}/actions/oidc/customization/sub', { owner: org, repo }),
+    )) as Template | null;
+    if (compliant(current)) {
+      rows.push([repo, describe(current), 'sin cambios']);
+      continue;
+    }
+    changed.push(repo);
+    if (!dry)
+      await gh.request('PUT /repos/{owner}/{repo}/actions/oidc/customization/sub', {
+        owner: org,
+        repo,
+        use_default: false,
+        include_claim_keys: [...CLAIM_KEYS],
+      });
+    rows.push([repo, describe(current), dry ? 'se configuraría' : 'configurado']);
+  }
+
+  await core.summary
+    .addHeading(`Subject OIDC · ${tribu}/${squad}/${dominio}${dry ? ' (dry-run)' : ''}`, 3)
+    .addRaw(`Plantilla: <code>${desired().include_claim_keys!.join(', ')}</code>`, true)
+    .addTable([['Repo', 'Plantilla actual', 'Acción'].map((data) => ({ data, header: true })), ...rows])
+    .write();
+  core.setOutput('changed', changed.join(','));
+  if (!changed.length) return core.info('Todos los repos ya tienen la plantilla');
+  core.notice(`${dry ? 'dry-run: se configurarían' : 'Configurados'}: ${changed.join(', ')}`);
+}
+
+run(main);
