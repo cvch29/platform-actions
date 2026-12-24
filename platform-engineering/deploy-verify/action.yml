@@ -2,7 +2,8 @@ name: deploy-verify
 description: >-
   Verifica el despliegue GitOps: espera que la Application de Argo CD esté Synced en la revisión esperada
   y Healthy, y que el Rollout (canary con análisis) o el Deployment (platform.rollouts.enabled: false) termine
-  disponible con el tag esperado.
+  disponible con el tag esperado. En cada ciclo muestra el paso del canary, los pesos de tráfico stable/canary con sus
+  versiones, los pods nuevos, la pausa restante y el resultado del análisis; la línea de tiempo queda en el resumen del job.
   Si trigger-sync es true (prod, sin auto-sync) dispara el sync tras la aprobación del environment.
   Requiere aks-connect previo.
 author: DevSecOps
@@ -93,20 +94,88 @@ runs:
       run: |
         set -uo pipefail
         deadline=$(( $(date +%s) + TO ))
+        declare -A TAGS=()
+        ROWS="$RUNNER_TEMP/rollout-timeline.md"; : > "$ROWS"; LASTROW=""
+        tag_of() {
+          local h="$1" img
+          [[ -n "$h" && "$h" != "-" ]] || { echo "-"; return; }
+          if [[ -z "${TAGS[$h]:-}" ]]; then
+            img=$(kubectl -n "$NS" get rs -l "rollouts-pod-template-hash=$h" -o jsonpath='{.items[0].spec.template.spec.containers[0].image}' 2>/dev/null)
+            [[ -n "$img" ]] || { echo "?"; return; }
+            TAGS[$h]="${img##*:}"
+          fi
+          echo "${TAGS[$h]}"
+        }
+        secs() {
+          case "$1" in
+            *h) echo $(( ${1%h} * 3600 )) ;; *m) echo $(( ${1%m} * 60 )) ;; *s) echo "${1%s}" ;;
+            ''|*[!0-9]*) echo 0 ;; *) echo "$1" ;;
+          esac
+        }
+        summary() {
+          [[ -s "$ROWS" ]] || return 0
+          {
+            echo "#### Progreso del rollout · $RO $TAG"
+            echo
+            echo "| Hora | Paso | Stable | Canary | Pods nuevos | Pausa | Análisis | Argo CD |"
+            echo "|---|---|---|---|---|---|---|---|"
+            cat "$ROWS"
+          } >> "$GITHUB_STEP_SUMMARY"
+        }
+        trap summary EXIT
         while :; do
           read -r SYNC HEALTH <<<"$(kubectl -n "$ANS" get application "$APP" -o jsonpath='{.status.sync.status} {.status.health.status}' 2>/dev/null)"
           SREVS=$(kubectl -n "$ANS" get application "$APP" -o jsonpath='{.status.sync.revisions[*]} {.status.sync.revision}' 2>/dev/null)
           [[ " $SREVS " == *" $REV "* ]] && SREV="$REV" || SREV="pending"
-          if kubectl -n "$NS" get rollout "$RO" >/dev/null 2>&1; then
+          DETAIL=""
+          if RJ=$(kubectl -n "$NS" get rollout "$RO" -o json 2>/dev/null); then
             KIND=rollout
-            PHASE=$(kubectl -n "$NS" get rollout "$RO" -o jsonpath='{.status.phase}' 2>/dev/null)
+            IFS=$'\t' read -r PHASE STEP TOTAL STEPDESC CW SW STABLE CANARY NEWPODS AN_STATUS AN_NAME PAUSE_START PAUSE_DUR STRATEGY <<<"$(jq -r '
+              (.status.currentStepIndex // 0) as $i | (.spec.strategy.canary.steps // []) as $st |
+              [ (.status.phase // "-"), $i, ($st | length),
+                ($st[$i] // {} | if .setWeight then "setWeight \(.setWeight)" elif .pause then "pause \(.pause.duration // "manual")" elif .analysis then "analysis" else "-" end),
+                (.status.canary.weights.canary.weight // ([$st[:$i][] | .setWeight? // empty] | last) // 0),
+                (.status.canary.weights.stable.weight // (100 - (([$st[:$i][] | .setWeight? // empty] | last) // 0))),
+                (.status.stableRS // "-"), (.status.currentPodHash // "-"), (.status.updatedReplicas // 0),
+                (.status.canary.currentStepAnalysisRunStatus.status // .status.canary.currentBackgroundAnalysisRunStatus.status // "-"),
+                (.status.canary.currentStepAnalysisRunStatus.name // .status.canary.currentBackgroundAnalysisRunStatus.name // "-"),
+                (.status.pauseConditions[0].startTime // "-"), ($st[$i].pause.duration // "-"),
+                (if .spec.strategy.blueGreen then "blueGreen" else "canary" end)
+              ] | @tsv' <<<"$RJ")"
+            ST_TAG=$(tag_of "$STABLE"); CA_TAG=$(tag_of "$CANARY")
+            if [[ "$STRATEGY" == "blueGreen" ]]; then
+              STEPTXT="blue-green"; TRAF="activo ${ST_TAG}"; TRAF_C="preview ${CA_TAG}"
+            elif [[ "$STABLE" == "$CANARY" ]]; then
+              STEPTXT="completo"; TRAF="100% ${ST_TAG}"; TRAF_C="-"
+            else
+              STEPTXT="$(( STEP < TOTAL ? STEP + 1 : TOTAL ))/${TOTAL} ${STEPDESC}"; TRAF="${SW}% ${ST_TAG}"; TRAF_C="${CW}% ${CA_TAG}"
+            fi
+            PAUSA="-"
+            if [[ "$PAUSE_START" != "-" ]]; then
+              if [[ "$PAUSE_DUR" == "-" ]]; then
+                PAUSA="manual: kubectl argo rollouts promote $RO -n $NS"
+              else
+                LEFT=$(( $(secs "$PAUSE_DUR") - ( $(date +%s) - $(date -d "$PAUSE_START" +%s 2>/dev/null || date +%s) ) ))
+                PAUSA="quedan $(( LEFT > 0 ? LEFT : 0 ))s de $PAUSE_DUR"
+              fi
+            fi
+            METRICS=""
+            if [[ "$AN_NAME" != "-" ]]; then
+              METRICS=$(kubectl -n "$NS" get analysisrun "$AN_NAME" -o json 2>/dev/null \
+                | jq -r '[.status.metricResults[]? | "\(.name)=\(.measurements[-1].value // "-") \(.phase)"] | join(", ")' 2>/dev/null)
+            fi
+            ANALISIS="$AN_STATUS${METRICS:+ ($METRICS)}"
+            DETAIL=" | paso $STEPTXT | stable $TRAF | canary $TRAF_C | pods nuevos $NEWPODS | pausa $PAUSA | análisis $ANALISIS"
+            ROW="| $STEPTXT | $TRAF | $TRAF_C | $NEWPODS | ${PAUSA%%:*} | $AN_STATUS | $SYNC/$HEALTH |"
+            if [[ "$ROW" != "$LASTROW" ]]; then echo "| $(date +%T) $ROW" >> "$ROWS"; LASTROW="$ROW"; fi
           else
             KIND=deployment
             read -r GEN OBS WANT UPD AVAIL <<<"$(kubectl -n "$NS" get deployment "$RO" -o jsonpath='{.metadata.generation} {.status.observedGeneration} {.spec.replicas} {.status.updatedReplicas} {.status.availableReplicas}' 2>/dev/null)"
             if [[ -n "${GEN:-}" && "${OBS:-}" == "$GEN" && "${UPD:-0}" == "${WANT:-x}" && "${AVAIL:-0}" == "${WANT:-x}" ]]; then PHASE=Healthy; else PHASE=Progressing; fi
+            DETAIL=" | réplicas nuevas ${UPD:-0}/${WANT:-?} disponibles ${AVAIL:-0}"
           fi
           IMG=$(kubectl -n "$NS" get "$KIND" "$RO" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
-          echo "$(date +%T) argocd=$SYNC/$HEALTH rev=${SREV:0:7} $KIND=$PHASE image=${IMG##*/}"
+          echo "$(date +%T) argocd=$SYNC/$HEALTH rev=${SREV:0:7} $KIND=$PHASE image=${IMG##*/}$DETAIL"
           if [[ "$PHASE" == "Degraded" && "$IMG" == *":$TAG"* ]]; then
             echo "Motivo: $(kubectl -n "$NS" get rollout "$RO" -o jsonpath='{.status.message}' 2>/dev/null)"
             kubectl -n "$NS" get analysisrun -l rollouts-pod-template-hash --sort-by=.metadata.creationTimestamp 2>/dev/null | tail -3
