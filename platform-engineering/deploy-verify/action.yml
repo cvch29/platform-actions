@@ -130,7 +130,7 @@ runs:
           DETAIL=""
           if RJ=$(kubectl -n "$NS" get rollout "$RO" -o json 2>/dev/null); then
             KIND=rollout
-            IFS=$'\t' read -r PHASE STEP TOTAL STEPDESC CW SW STABLE CANARY NEWPODS AN_STATUS AN_NAME PAUSE_START PAUSE_DUR STRATEGY <<<"$(jq -r '
+            IFS=$'\t' read -r PHASE STEP TOTAL STEPDESC CW SW STABLE CANARY NEWPODS AN_STATUS AN_NAME PAUSE_START PAUSE_DUR STRATEGY OBSERVED <<<"$(jq -r '
               (.status.currentStepIndex // 0) as $i | (.spec.strategy.canary.steps // []) as $st |
               [ (.status.phase // "-"), $i, ($st | length),
                 ($st[$i] // {} | if .setWeight then "setWeight \(.setWeight)" elif .pause then "pause \(.pause.duration // "manual")" elif .analysis then "analysis" else "-" end),
@@ -140,9 +140,15 @@ runs:
                 (.status.canary.currentStepAnalysisRunStatus.status // .status.canary.currentBackgroundAnalysisRunStatus.status // "-"),
                 (.status.canary.currentStepAnalysisRunStatus.name // .status.canary.currentBackgroundAnalysisRunStatus.name // "-"),
                 (.status.pauseConditions[0].startTime // "-"), ($st[$i].pause.duration // "-"),
-                (if .spec.strategy.blueGreen then "blueGreen" else "canary" end)
+                (if .spec.strategy.blueGreen then "blueGreen" else "canary" end),
+                ((.status.observedGeneration // "") | tostring) == ((.metadata.generation // 0) | tostring)
               ] | @tsv' <<<"$RJ")"
             ST_TAG=$(tag_of "$STABLE"); CA_TAG=$(tag_of "$CANARY")
+            if [[ "$OBSERVED" != "true" ]]; then
+              PHASE="Pending"
+            elif [[ "$PHASE" == "Healthy" && ( "$STABLE" != "$CANARY" || "$ST_TAG" != "$TAG" ) ]]; then
+              PHASE="Progressing"
+            fi
             if [[ "$STRATEGY" == "blueGreen" ]]; then
               STEPTXT="blue-green"; TRAF="activo ${ST_TAG}"; TRAF_C="preview ${CA_TAG}"
             elif [[ "$STABLE" == "$CANARY" ]]; then
@@ -165,6 +171,7 @@ runs:
                 | jq -r '[.status.metricResults[]? | "\(.name)=\(.measurements[-1].value // "-") \(.phase)"] | join(", ")' 2>/dev/null)
             fi
             ANALISIS="$AN_STATUS${METRICS:+ ($METRICS)}"
+            [[ "$PHASE" != "Pending" ]] || STEPTXT="esperando que Argo Rollouts procese el cambio"
             DETAIL=" | paso $STEPTXT | stable $TRAF | canary $TRAF_C | pods nuevos $NEWPODS | pausa $PAUSA | análisis $ANALISIS"
             ROW="| $STEPTXT | $TRAF | $TRAF_C | $NEWPODS | ${PAUSA%%:*} | $AN_STATUS | $SYNC/$HEALTH |"
             if [[ "$ROW" != "$LASTROW" ]]; then echo "| $(date +%T) $ROW" >> "$ROWS"; LASTROW="$ROW"; fi
