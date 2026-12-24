@@ -98,9 +98,11 @@ runs:
           fi
           IMG=$(kubectl -n "$NS" get "$KIND" "$RO" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
           echo "$(date +%T) argocd=$SYNC/$HEALTH rev=${SREV:0:7} $KIND=$PHASE image=${IMG##*/}"
-          if [[ "$PHASE" == "Degraded" ]]; then
+          if [[ "$PHASE" == "Degraded" && "$IMG" == *":$TAG"* ]]; then
+            echo "Motivo: $(kubectl -n "$NS" get rollout "$RO" -o jsonpath='{.status.message}' 2>/dev/null)"
             kubectl -n "$NS" get analysisrun -l rollouts-pod-template-hash --sort-by=.metadata.creationTimestamp 2>/dev/null | tail -3
-            echo "::error::Rollout Degraded: el análisis canary falló y se hizo rollback automático"; exit 1
+            kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$RO" -o wide 2>/dev/null
+            echo "::error::Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready; se volvió a la versión estable"; exit 1
           fi
           if [[ "$SREV" == "$REV" && "$SYNC" == "Synced" && "$HEALTH" == "Healthy" && "$PHASE" == "Healthy" && "$IMG" == *":$TAG"* ]]; then
             echo "### Despliegue OK: $RO $TAG" >> "$GITHUB_STEP_SUMMARY"; exit 0
