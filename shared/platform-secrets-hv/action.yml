@@ -99,7 +99,7 @@ runs:
         FILES=""
         for f in "$DIR/$TYPE.yml" "$DIR/apps/$APP.yml"; do [[ ! -f "$f" ]] || FILES+="$f"$'\n'; done
         FILES="${FILES%$'\n'}"
-        [[ -n "$FILES" ]] || { echo "::error::No hay secrets-hv/$TYPE.yml ni secrets-hv/apps/$APP.yml"; exit 1; }
+        [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay secrets-hv/$TYPE.yml ni secrets-hv/apps/$APP.yml"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
         { echo "### secrets-hv · $APP · $ENVIRONMENT"; echo "${FILES//$'\n'/, }"; } >> "$GITHUB_STEP_SUMMARY"
