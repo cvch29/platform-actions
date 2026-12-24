@@ -8,7 +8,7 @@ author: DevSecOps
 
 inputs:
   token:
-    description: "Token de GitHub App con organization custom properties read y actions write en los repos (plantilla del subject OIDC)."
+    description: "Token de GitHub App con organization custom properties read; salvo con list-only, también actions write en los repos (plantilla del subject OIDC)."
     required: true
   organization:
     description: "Organización de GitHub."
@@ -26,8 +26,14 @@ inputs:
     description: "Solo mostrar el plan (true) o aplicarlo (false)."
     required: false
     default: "true"
+  list-only:
+    description: "Solo listar los repos de la combinación en el output repositories, sin leer ni cambiar plantillas (para pedir después un token limitado a esos repos)."
+    required: false
+    default: "false"
 
 outputs:
+  repositories:
+    description: "Repos con la combinación tribu + squad + dominio, separados por coma."
   changed:
     description: "Repos configurados (o que se configurarían con dry-run), separados por coma."
 

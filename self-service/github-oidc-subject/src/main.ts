@@ -31,6 +31,7 @@ async function main(): Promise<void> {
   const squad = str('squad', { required: true, pattern: NAME });
   const dominio = str('dominio', { required: true, pattern: NAME });
   const dry = bool('dry-run');
+  const listOnly = bool('list-only');
   const gh = client(str('token', { required: true }));
 
   const items = (await gh.paginate('GET /orgs/{org}/properties/values', {
@@ -40,6 +41,8 @@ async function main(): Promise<void> {
   })) as { repository_name: string }[];
   const repos = items.map((i) => i.repository_name).sort();
   if (!repos.length) fail(`Ningún repo tiene tribu=${tribu}, squad=${squad}, dominio=${dominio}`);
+  core.setOutput('repositories', repos.join(','));
+  if (listOnly) return core.info(`Repos: ${repos.join(', ')}`);
 
   const rows: string[][] = [];
   const changed: string[] = [];
