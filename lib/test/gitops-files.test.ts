@@ -37,6 +37,19 @@ describe('gitops-files', () => {
         }),
       ).service,
     ).toBe('ms-a');
+    expect(
+      parse(
+        appYaml({
+          service: 'ms-a',
+          namespace: 'a',
+          team: 't',
+          sourceRepo: 'r',
+          sourceRevision: 'main',
+          chartRevision: 'main',
+          deployer: 'pending',
+        }),
+      ).deployer,
+    ).toBe('pending');
     expect(previewName('ms-a', 12)).toBe('ms-a-pr-12');
     expect(previewOf('ms-a-pr-12')).toEqual({ service: 'ms-a', pr: 12 });
     expect(() => previewName('ms-'.padEnd(42, 'x'), 1)).toThrow('42');

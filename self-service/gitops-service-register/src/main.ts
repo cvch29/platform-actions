@@ -38,6 +38,7 @@ async function main(): Promise<void> {
       sourceRepo: `https://github.com/${r.owner}/${service}.git`,
       sourceRevision: 'main',
       chartRevision: chart,
+      deployer: 'pending',
     });
     additions[`${dir}/values.yaml`] = f.serviceValues(env, service, team, domain);
   }
@@ -53,7 +54,7 @@ async function main(): Promise<void> {
     `selfservice/register-${service}`,
     `feat(gitops): registrar ${service}`,
     `Alta de \`${service}\` en ${envs.join(', ')} (namespace \`${namespace}\`${next ? ', nuevo en el AppProject' : ''}).\n\n` +
-      'Hasta el primer despliegue de cada ambiente, la Application queda sin imagen válida: es esperado.' +
+      'Cada ambiente queda con `deployer: pending`: el ApplicationSet no crea la Application hasta que el pipeline haga el primer despliegue, que quita la marca y fija la imagen real.' +
       footer(core.getInput('requester')),
     additions,
   );

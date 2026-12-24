@@ -90,8 +90,13 @@ runs:
         for attempt in 1 2 3 4 5; do
           git pull --rebase --quiet
           CURRENT=$(yq -r '.image.tag' "$FILE")
-          if [[ "$CURRENT" == "$TAG" ]]; then echo "Ya estaba en $TAG"; break; fi
+          DEPLOYER=$(yq -r '.deployer // ""' "$APP")
+          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" != "pending" ]]; then echo "Ya estaba en $TAG"; break; fi
           yq -i ".image.tag = \"$TAG\"" "$FILE"
+          if [[ "$DEPLOYER" == "pending" ]]; then
+            yq -i 'del(.deployer)' "$APP"
+            echo "Primer despliegue en $ENVIRONMENT: se quita deployer: pending y el ApplicationSet crea la Application"
+          fi
           if [[ -n "$SRC_REV" ]]; then REV="$SRC_REV"
           elif [[ "$TAG" == *-dev.* ]]; then REV="$COMMIT"; else REV="$TAG"; fi
           yq -i ".sourceRevision = \"$REV\"" "$APP"

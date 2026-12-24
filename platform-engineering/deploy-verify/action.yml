@@ -64,6 +64,15 @@ runs:
         TS: ${{ inputs.trigger-sync }}
       run: |
         set -euo pipefail
+        if ! kubectl -n "$ANS" get application "$APP" >/dev/null 2>&1; then
+          echo "La Application $APP aún no existe (primer despliegue): se fuerza la regeneración de los ApplicationSets"
+          kubectl -n "$ANS" annotate applicationsets --all argocd.argoproj.io/application-set-refresh=true --overwrite >/dev/null || true
+          for _ in $(seq 1 40); do
+            kubectl -n "$ANS" get application "$APP" >/dev/null 2>&1 && break
+            sleep 15
+          done
+          kubectl -n "$ANS" get application "$APP" >/dev/null 2>&1 || { echo "::error::El ApplicationSet no creó $APP en 10 minutos"; exit 1; }
+        fi
         kubectl -n "$ANS" annotate application "$APP" argocd.argoproj.io/refresh=normal --overwrite
         if [[ "$TS" == "true" ]]; then
           kubectl -n "$ANS" patch application "$APP" --type merge -p \

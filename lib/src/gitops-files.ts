@@ -28,8 +28,9 @@ export function appYaml(o: {
   sourceRevision: string;
   chartRevision: string;
   baseService?: string;
+  deployer?: 'pending' | 'helm';
 }): string {
-  return `# Parámetros del ApplicationSet. sourceRevision lo actualiza el pipeline (= image.tag; commit en tags -dev).\n${stringify(o)}`;
+  return `# Parámetros del ApplicationSet. sourceRevision lo actualiza el pipeline (= image.tag; commit en tags -dev). deployer: pending = sin Application hasta el primer despliegue.\n${stringify(o)}`;
 }
 
 export function serviceValues(env: Env, service: string, team: string, domain: string): string {
