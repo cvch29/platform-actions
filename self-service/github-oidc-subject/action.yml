@@ -8,7 +8,7 @@ author: DevSecOps
 
 inputs:
   token:
-    description: "Token de GitHub App con organization custom properties read y administration write en los repos."
+    description: "Token de GitHub App con organization custom properties read y actions write en los repos (plantilla del subject OIDC)."
     required: true
   organization:
     description: "Organización de GitHub."

@@ -1,12 +1,24 @@
 import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
-import { client, orNull } from '@platform-actions/lib/github';
+import { client, orNull, status } from '@platform-actions/lib/github';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
 
 import { CLAIM_KEYS, compliant, describe, desired, type Template } from './subject.js';
 
 const NAME = /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/;
+
+async function permitted<T>(repo: string, p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    if (status(e) === 403)
+      fail(
+        `${repo}: la GitHub App necesita el permiso Actions (read para ver la plantilla, write para cambiarla) en el repo`,
+      );
+    throw e;
+  }
+}
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
@@ -27,8 +39,9 @@ async function main(): Promise<void> {
   const rows: string[][] = [];
   const changed: string[] = [];
   for (const repo of repos) {
-    const current = (await orNull(
-      gh.request('GET /repos/{owner}/{repo}/actions/oidc/customization/sub', { owner: org, repo }),
+    const current = (await permitted(
+      repo,
+      orNull(gh.request('GET /repos/{owner}/{repo}/actions/oidc/customization/sub', { owner: org, repo })),
     )) as Template | null;
     if (compliant(current)) {
       rows.push([repo, describe(current), 'sin cambios']);
@@ -36,12 +49,15 @@ async function main(): Promise<void> {
     }
     changed.push(repo);
     if (!dry)
-      await gh.request('PUT /repos/{owner}/{repo}/actions/oidc/customization/sub', {
-        owner: org,
+      await permitted(
         repo,
-        use_default: false,
-        include_claim_keys: [...CLAIM_KEYS],
-      });
+        gh.request('PUT /repos/{owner}/{repo}/actions/oidc/customization/sub', {
+          owner: org,
+          repo,
+          use_default: false,
+          include_claim_keys: [...CLAIM_KEYS],
+        }),
+      );
     rows.push([repo, describe(current), dry ? 'se configuraría' : 'configurado']);
   }
 
