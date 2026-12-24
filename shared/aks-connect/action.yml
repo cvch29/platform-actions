@@ -33,7 +33,14 @@ runs:
         CL: ${{ inputs.cluster-name }}
       run: |
         set -euo pipefail
-        command -v kubelogin >/dev/null || sudo az aks install-cli --only-kubelogin >/dev/null
+        if ! command -v kubelogin >/dev/null; then
+          BIN="$RUNNER_TEMP/kubelogin-bin"
+          mkdir -p "$BIN"
+          az aks install-cli --install-location "$RUNNER_TEMP/az-kubectl/kubectl" \
+            --kubelogin-install-location "$BIN/kubelogin" --only-show-errors >/dev/null
+          echo "$BIN" >> "$GITHUB_PATH"
+          export PATH="$BIN:$PATH"
+        fi
         az aks get-credentials --resource-group "$RG" --name "$CL" --overwrite-existing --only-show-errors
         kubelogin convert-kubeconfig -l azurecli
         kubectl version --client=true
