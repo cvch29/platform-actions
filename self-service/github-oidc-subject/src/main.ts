@@ -1,7 +1,7 @@
 import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
-import { client, orNull, status } from '@platform-actions/lib/github';
+import { client, message, orNull, status } from '@platform-actions/lib/github';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
 
 import { CLAIM_KEYS, compliant, describe, desired, type Template } from './subject.js';
@@ -15,6 +15,11 @@ async function permitted<T>(repo: string, p: Promise<T>): Promise<T> {
     if (status(e) === 403)
       fail(
         `${repo}: la GitHub App necesita el permiso Actions (read para ver la plantilla, write para cambiarla) en el repo`,
+      );
+    const text = message(e);
+    if (/not opted-in for OIDC/i.test(text))
+      fail(
+        `${repo}: ${text.split(' - ')[0]}. Habilitar esas custom properties para el token OIDC en la organización (Settings → Actions → OIDC, o POST /orgs/{org}/actions/oidc/customization/properties/repo) y volver a ejecutar`,
       );
     throw e;
   }
