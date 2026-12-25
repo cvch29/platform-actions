@@ -119,7 +119,7 @@ runs:
         [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay secrets-kv/$TYPE.yml ni secrets-kv/apps/$APP.yml"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        { echo "### secrets-kv · $APP · $ENVIRONMENT"; echo "${FILES//$'\n'/, }"; } >> "$GITHUB_STEP_SUMMARY"
+        echo "secrets-kv · $APP · $ENVIRONMENT: ${FILES//$'\n'/, }"
 
     - name: Azure login · Key Vault
       id: login

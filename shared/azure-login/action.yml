@@ -69,7 +69,7 @@ runs:
             echo "::notice::El token no trae tribu, squad, dominio y environment: se usa client-id"
           elif FOUND=$(jq -ce --arg k "$KEY" '.[$k] // empty' <<< "$IDENTITIES"); then
             CLIENT=$(jq -r '.client_id' <<< "$FOUND"); KV=$(jq -r '.key_vault // ""' <<< "$FOUND")
-            echo "### Azure login · identidad $KEY" >> "$GITHUB_STEP_SUMMARY"
+            echo "Azure login · identidad $KEY"
           elif [[ -n "$C" ]]; then
             echo "::notice::No hay identidad para $KEY en identities: se usa client-id"; KEY=""
           else
@@ -97,7 +97,7 @@ runs:
         if [[ "$MODE" == "oidc" && "$HAS_SECRET" == "true" ]]; then
           echo "::notice::auth-type oidc: client-secret se ignora"
         fi
-        echo "### Azure login · $MODE" >> "$GITHUB_STEP_SUMMARY"
+        echo "Azure login · $MODE"
 
     - name: Azure login · OIDC
       if: inputs.auth-type == 'oidc'

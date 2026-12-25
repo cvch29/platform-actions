@@ -89,17 +89,8 @@ async function main(): Promise<void> {
     core.warning(msg);
   }
   core.setOutput('names', rows.map((r) => r[0]).join(','));
-  await core.summary
-    .addHeading(`Secretos · ${environment} · Key Vault ${p.vault}`, 3)
-    .addTable([
-      [
-        { data: 'Variable', header: true },
-        { data: 'Secreto', header: true },
-        { data: 'Salida', header: true },
-      ],
-      ...rows,
-    ])
-    .write();
+  core.info(`Secretos · ${environment} · Key Vault ${p.vault}`);
+  for (const [env, name, out] of rows) core.info(`  ${env} ← ${name} (${out})`);
   core.info(`${rows.length} secreto(s) de ${p.vault} (${environment})`);
 }
 

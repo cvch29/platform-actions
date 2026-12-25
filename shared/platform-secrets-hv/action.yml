@@ -102,7 +102,7 @@ runs:
         [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay secrets-hv/$TYPE.yml ni secrets-hv/apps/$APP.yml"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        { echo "### secrets-hv · $APP · $ENVIRONMENT"; echo "${FILES//$'\n'/, }"; } >> "$GITHUB_STEP_SUMMARY"
+        echo "secrets-hv · $APP · $ENVIRONMENT: ${FILES//$'\n'/, }"
 
     - name: Load secrets · HashiCorp Vault
       if: steps.files.outputs.loaded == 'true'

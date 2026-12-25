@@ -90,7 +90,7 @@ runs:
         [[ -n "$FILES" ]] || echo "::notice::Sin variables: no hay env-vars/$TYPE.yml ni env-vars/apps/$APP.yml"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        { echo "### env-vars · $APP · $ENVIRONMENT"; echo "${FILES//$'\n'/, }"; } >> "$GITHUB_STEP_SUMMARY"
+        echo "env-vars · $APP · $ENVIRONMENT: ${FILES//$'\n'/, }"
 
     - name: Load vars
       if: steps.files.outputs.loaded == 'true'
