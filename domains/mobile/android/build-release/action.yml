@@ -1,7 +1,8 @@
 name: mobile-android-build-release
 description: >-
-  Genera el Android App Bundle (AAB) y el APK release firmados con el keystore de upload (desde secrets),
-  con versionName/versionCode inyectados por el pipeline. Verifica la firma y publica el artifact.
+  Genera el Android App Bundle (AAB) y el APK release con versionName/versionCode del pipeline (variables VERSION_NAME y VERSION_CODE). La firma la
+  configura el proyecto (signingConfig con los secretos de plataforma ya exportados al entorno); la acción verifica que el AAB
+  y el APK salgan firmados y publica el artifact.
 author: DevSecOps
 
 inputs:
@@ -21,23 +22,6 @@ inputs:
     required: true
   version-code:
     description: "versionCode entero creciente (1-2100000000)."
-    required: true
-  keystore-file:
-    description: "Ruta al keystore ya escrito (por ejemplo por load-secrets desde Vault / Key Vault), relativa al workspace o absoluta. Tiene prioridad sobre keystore-base64."
-    required: false
-    default: ""
-  keystore-base64:
-    description: "Keystore de upload en base64 (secret). Se usa si no hay keystore-file."
-    required: false
-    default: ""
-  keystore-password:
-    description: "Password del keystore (secret)."
-    required: true
-  key-alias:
-    description: "Alias de la llave (secret)."
-    required: true
-  key-password:
-    description: "Password de la llave (secret)."
     required: true
   build-type:
     description: "Build type de Gradle. release genera AAB y APK; otro (ej. chaos, build de testing) genera solo el APK."
@@ -74,69 +58,59 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Signed build
-      id: build
+    - name: Resolve tasks
+      id: resolve
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
       env:
         GRADLE: ${{ inputs.gradle }}
         TASK: ${{ inputs.build-task }}
         VNAME: ${{ inputs.version-name }}
         VCODE: ${{ inputs.version-code }}
-        KS_FILE: ${{ inputs.keystore-file }}
-        KS_B64: ${{ inputs.keystore-base64 }}
-        KS_PASS: ${{ inputs.keystore-password }}
-        KEY_ALIAS: ${{ inputs.key-alias }}
-        KEY_PASS: ${{ inputs.key-password }}
-        WD: ${{ inputs.working-directory }}
         BT: ${{ inputs.build-type }}
       run: |
         set -euo pipefail
+        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
         [[ "$BT" =~ ^[a-z][a-zA-Z0-9]{0,30}$ ]] || { echo "::error::build-type inválido"; exit 1; }
+        [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version-name inválido"; exit 1; }
+        [[ "$VCODE" =~ ^[0-9]+$ ]] && (( VCODE >= 1 && VCODE <= 2100000000 )) || { echo "::error::version-code fuera de rango"; exit 1; }
         TASK="${TASK:-:app:bundleRelease :app:assembleRelease}"
         RE='^:([a-z][a-z0-9_-]*):bundle([A-Z][A-Za-z0-9]*)?Release :([a-z][a-z0-9_-]*):assemble([A-Z][A-Za-z0-9]*)?Release$'
         [[ "$TASK" =~ $RE && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[3]}" && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[4]}" ]] \
           || { echo "::error::build-task debe ser :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release, con el mismo módulo y flavor"; exit 1; }
         MODULE="${BASH_REMATCH[1]}"; FLAVOR="${BASH_REMATCH[2]}"
         if [[ -n "$FLAVOR" ]]; then VARIANT="${FLAVOR,}${BT^}"; APK_DIR="${FLAVOR,}/$BT"; else VARIANT="$BT"; APK_DIR="$BT"; fi
-        if [[ "$BT" == "release" ]]; then read -ra TASKS <<< "$TASK"; else TASKS=(":$MODULE:assemble$FLAVOR${BT^}"); fi
-        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
-        [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version-name inválido"; exit 1; }
-        [[ "$VCODE" =~ ^[0-9]+$ ]] && (( VCODE >= 1 && VCODE <= 2100000000 )) || { echo "::error::version-code fuera de rango"; exit 1; }
-        missing=()
-        [[ -n "$KS_FILE" || -n "$KS_B64" ]] || missing+=("ANDROID_STORE_FILE (Vault / Key Vault) o ANDROID_KEYSTORE_BASE64")
-        [[ -n "$KS_PASS" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
-        [[ -n "$KEY_ALIAS" ]] || missing+=(ANDROID_KEY_ALIAS)
-        [[ -n "$KEY_PASS" ]] || missing+=(ANDROID_KEY_PASSWORD)
-        (( ${#missing[@]} == 0 )) || { echo "::error::Secretos de firma vacíos o no disponibles para este repo: ${missing[*]}"; exit 1; }
-        umask 077
-        if [[ -n "$KS_FILE" ]]; then
-          KS="$KS_FILE"; [[ "$KS" == /* ]] || KS="$GITHUB_WORKSPACE/$KS"
-          [[ -f "$KS" ]] || { echo "::error::No existe el keystore $KS_FILE"; exit 1; }
-          KS_TMP=false
-        else
-          KS="$RUNNER_TEMP/upload.jks"; KS_TMP=true
-          printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS" 2>/dev/null \
-            || { rm -f "$KS"; echo "::error::ANDROID_KEYSTORE_BASE64 no es base64 válido (genéralo con: base64 -i upload.jks | tr -d '\\n')"; exit 1; }
-        fi
-        if ! keytool -list -keystore "$KS" -storepass:env KS_PASS >/dev/null 2>&1; then
-          [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
-          echo "::error::El keystore no es legible con la password (¿base64 doble, archivo equivocado o password incorrecta?)"
-          exit 1
-        fi
-        if ! keytool -list -keystore "$KS" -storepass:env KS_PASS -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-          ALIASES=$(keytool -list -v -keystore "$KS" -storepass:env KS_PASS 2>/dev/null | sed -n 's/^Alias name: //p' | paste -sd, -)
-          [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
-          echo "::error::El keystore no tiene el alias de ANDROID_KEY_ALIAS (alias disponibles: ${ALIASES:-ninguno})"
-          exit 1
-        fi
-        "$GRADLE" --no-daemon "${TASKS[@]}" \
-          -PversionName="$VNAME" -PversionCode="$VCODE" \
-          -Pandroid.injected.signing.store.file="$KS" \
-          -Pandroid.injected.signing.store.password="$KS_PASS" \
-          -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-          -Pandroid.injected.signing.key.password="$KEY_PASS"
-        [[ "$KS_TMP" != "true" ]] || rm -f "$KS"
+        if [[ "$BT" == "release" ]]; then TASKS="$TASK"; else TASKS=":$MODULE:assemble$FLAVOR${BT^}"; fi
+        {
+          echo "build-task=$TASK"; echo "tasks=$TASKS"; echo "module=$MODULE"; echo "variant=$VARIANT"; echo "apk-dir=$APK_DIR"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Signed build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GRADLE: ${{ inputs.gradle }}
+        TASKS: ${{ steps.resolve.outputs.tasks }}
+        VERSION_NAME: ${{ inputs.version-name }}
+        VERSION_CODE: ${{ inputs.version-code }}
+      run: |
+        set -euo pipefail
+        read -ra T <<< "$TASKS"
+        "$GRADLE" --no-daemon "${T[@]}"
+
+    - name: Verify and collect outputs
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        WD: ${{ inputs.working-directory }}
+        BT: ${{ inputs.build-type }}
+        TASK: ${{ steps.resolve.outputs.build-task }}
+        TASKS: ${{ steps.resolve.outputs.tasks }}
+        MODULE: ${{ steps.resolve.outputs.module }}
+        VARIANT: ${{ steps.resolve.outputs.variant }}
+        APK_DIR: ${{ steps.resolve.outputs.apk-dir }}
+      run: |
+        set -euo pipefail
         APK=$(find "$MODULE/build/outputs/apk/$APK_DIR" -name '*.apk' | head -1)
         if [[ "$BT" == "release" ]]; then
           AAB=$(find "$MODULE/build/outputs/bundle/$VARIANT" -name '*.aab' | head -1)
@@ -147,7 +121,13 @@ runs:
         fi
         APKSIGNER=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner -type f | sort -V | tail -1)
         [[ -x "$APKSIGNER" ]] || { echo "::error::No se encontró apksigner en $ANDROID_HOME/build-tools"; exit 1; }
-        "$APKSIGNER" verify --print-certs "$APK" | head -3
+        "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/apksigner.txt" 2>&1 \
+          || { echo "::error::El APK no está firmado: el proyecto debe definir el signingConfig de $BT con el keystore y las passwords del entorno"; exit 1; }
+        head -3 "$RUNNER_TEMP/apksigner.txt"
+        if [[ -n "$AAB" ]]; then
+          jarsigner -verify "$AAB" 2>&1 | grep -q "jar verified" \
+            || { echo "::error::El AAB no está firmado: el proyecto debe definir el signingConfig de $BT con el keystore y las passwords del entorno"; exit 1; }
+        fi
         AAPT2="$(dirname "$APKSIGNER")/aapt2"
         APP_ID=$("$AAPT2" dump packagename "$APK")
         [[ "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || { echo "::error::No se pudo leer el applicationId del APK"; exit 1; }
@@ -161,7 +141,7 @@ runs:
           echo "aab=${AAB:+$WD/$AAB}"; echo "apk=$WD/$APK"; echo "mapping=$MAPPING"
           echo "crashlytics-resource=${RES:+$WD/$RES}"; echo "native-libs=${NATIVE:+$WD/$NATIVE}"
         } >> "$GITHUB_OUTPUT"
-        echo "Gradle: \`${TASKS[*]}\` · applicationId \`$APP_ID\`" >> "$GITHUB_STEP_SUMMARY"
+        echo "Gradle: \`$TASKS\` · applicationId \`$APP_ID\`" >> "$GITHUB_STEP_SUMMARY"
         sha256sum ${AAB:+"$AAB"} "$APK" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload artifact
