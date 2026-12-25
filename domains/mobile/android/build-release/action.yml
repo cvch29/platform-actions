@@ -2,7 +2,7 @@ name: mobile-android-build-release
 description: >-
   Genera el Android App Bundle (AAB) y el APK release con versionName/versionCode del pipeline (variables VERSION_NAME y VERSION_CODE). La firma la
   configura el proyecto (signingConfig con los secretos de plataforma ya exportados al entorno); la acción verifica que el AAB
-  y el APK salgan firmados y publica el artifact.
+  y el APK salgan firmados; el workflow publica los binarios.
 author: DevSecOps
 
 inputs:
@@ -27,10 +27,6 @@ inputs:
     description: "Build type de Gradle. release genera AAB y APK; otro (ej. chaos, build de testing) genera solo el APK."
     required: false
     default: "release"
-  artifact-name:
-    description: "Nombre del artifact con AAB y APK."
-    required: false
-    default: "android-release"
 
 outputs:
   application-id:
@@ -143,13 +139,3 @@ runs:
         } >> "$GITHUB_OUTPUT"
         echo "Gradle: \`$TASKS\` · applicationId \`$APP_ID\`" >> "$GITHUB_STEP_SUMMARY"
         sha256sum ${AAB:+"$AAB"} "$APK" >> "$GITHUB_STEP_SUMMARY"
-
-    - name: Upload artifact
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: ${{ inputs.artifact-name }}
-        path: |
-          ${{ steps.build.outputs.aab }}
-          ${{ steps.build.outputs.apk }}
-        retention-days: 30
-        if-no-files-found: error
