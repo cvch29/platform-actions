@@ -52,6 +52,10 @@ inputs:
     description: "Directorio base de los secretos que se escriben como archivo (output.type file)."
     required: false
     default: "."
+  fail-on-missing:
+    description: "Fallar si un secreto declarado no existe en el Key Vault (true | false). false = avisa y sigue sin él."
+    required: false
+    default: "true"
 
 outputs:
   loaded:
@@ -137,6 +141,7 @@ runs:
         environment: ${{ inputs.environment }}
         key-vault: ${{ steps.login.outputs.key-vault }}
         working-directory: ${{ inputs.working-directory }}
+        fail-on-missing: ${{ inputs.fail-on-missing }}
 
     - name: Clean platform config
       if: always() && inputs.app-config != ''
