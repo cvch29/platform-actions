@@ -62,7 +62,7 @@ inputs:
   quality-gate-property:
     description: "Custom property del repositorio con el nombre del Quality Gate que se asigna al proyecto (vacío o sin valor = mantiene el actual)."
     required: false
-    default: "property_sonar_quality_gate"
+    default: "sonar_quality_gate"
   reports:
     description: "Generar reportes para el desarrollador: cobertura JaCoCo interactiva y reporte Sonar (true | false)."
     required: false
