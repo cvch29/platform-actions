@@ -131,7 +131,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `deploy-freeze-check` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): corta el pipeline con una ventana vigente sin excepción para el repo (un JSON inválido también) |
 | | `deploy-freeze-window` | Administra las ventanas de `DEPLOY_FREEZE`: `enable` / `except` / `disable` |
 | **release** | `version-resolve` | Versión desde CHANGELOG: `dev` (vX.Y.Z-dev.N), `rc`, `final` |
-| | `build-number` | Build number móvil secuencial: último tag `build/N` + 1 (o base `## [N] versionCode` del CHANGELOG); qa, prod y feat iOS/React Native (TestFlight) reservan el número creando el tag y borran los `build/N` anteriores (queda solo el último) |
+| | `build-number` | Build number móvil secuencial: último tag `build/N` + 1 (apps ya publicadas: crear una vez `build/<último publicado>`); qa, prod y feat iOS/React Native (TestFlight) reservan el número creando el tag y borran los `build/N` anteriores (queda solo el último) |
 | | `release-cut` | Corta la rama desde la base correcta. TBD: `release/X.Y.Z` desde `main`. GitFlow: `release/X.Y.Z` desde `develop`. Hotfix desde la versión publicada (`hotfix/X.Y.Z` en GitFlow). Versión por commits; PR `chore(release)` con el CHANGELOG |
 | | `release-tag` | Tag rc / final vía API + GitHub Release, idempotente (con assets para Functions/móvil, `copy-rc-assets`, final como `prerelease`) |
 | | `release-publish` | Publica el Release final (pre-release → Latest) tras verificar prod |

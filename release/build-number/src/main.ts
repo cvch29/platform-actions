@@ -1,18 +1,9 @@
-import { readFile } from 'node:fs/promises';
-
 import * as core from '@actions/core';
 
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
-import {
-  changelogBase,
-  destinations,
-  lastReserved,
-  MAX_BUILD,
-  nextBuild,
-  olderThan,
-} from '@platform-actions/lib/build-number';
+import { destinations, lastReserved, MAX_BUILD, nextBuild, olderThan } from '@platform-actions/lib/build-number';
 import { client, message, splitRepo, status, type GitHub } from '@platform-actions/lib/github';
-import { bool, RX, str } from '@platform-actions/lib/inputs';
+import { bool, str } from '@platform-actions/lib/inputs';
 
 const ATTEMPTS = 10;
 
@@ -47,21 +38,13 @@ async function main(): Promise<void> {
   const reserve = bool('reserve');
   const workflow = str('workflow');
   const stack = str('stack');
-  const changelog = str('changelog', { required: true, pattern: RX.branch, message: 'changelog inválido' });
   const gh = client(str('github-token', { required: true }));
   const { owner, repo } = splitRepo(workflowRepo());
   const sha = process.env.GITHUB_SHA ?? fail('Falta GITHUB_SHA');
 
-  let text = '';
-  try {
-    text = await readFile(changelog, 'utf8');
-  } catch {
-    core.notice(`No existe ${changelog}: sin base versionCode`);
-  }
-  const base = changelogBase(text);
   const refs = await buildRefs(gh, owner, repo);
   const last = lastReserved(refs);
-  let build = nextBuild(refs, base);
+  let build = nextBuild(refs);
   const first = build;
 
   if (reserve) {
@@ -80,12 +63,7 @@ async function main(): Promise<void> {
   if (!reserve && build > MAX_BUILD) fail(`build-number ${build} supera el máximo de versionCode (${MAX_BUILD})`);
 
   core.setOutput('build-number', String(build));
-  const origin =
-    !last && !base
-      ? 'primer build: sin tags build/N ni ## [N] versionCode en el CHANGELOG'
-      : last >= base
-        ? `último tag build/${last} + 1`
-        : `base del CHANGELOG ${base} + 1`;
+  const origin = last ? `último tag build/${last} + 1` : 'primer build: el repo no tiene tags build/N';
   const dest = destinations(workflow, stack);
   const rows: [string, string][] = [
     ['Build number', `<b>${build}</b>`],
@@ -96,7 +74,6 @@ async function main(): Promise<void> {
       'Tags anteriores borrados',
       reserve ? (deleted.length ? deleted.map((n) => `build/${n}`).join(', ') : 'ninguno') : '— (sin reservar)',
     ],
-    [`Base CHANGELOG (${changelog})`, base ? `## [${base}] versionCode` : '—'],
     ['Pipeline', [workflow, stack].filter(Boolean).join(' · ') || '—'],
     ['Destino', dest.length ? dest.join('<br>') : '—'],
     ['Commit', `<code>${sha.slice(0, 7)}</code>`],

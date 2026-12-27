@@ -1,10 +1,5 @@
 export const MAX_BUILD = 2_100_000_000;
 
-export function changelogBase(text: string): number {
-  const m = /^## \[(\d+)\] versionCode\b/m.exec(text);
-  return m ? Number(m[1]) : 0;
-}
-
 export function lastReserved(refs: readonly string[]): number {
   let max = 0;
   for (const r of refs) {
@@ -43,6 +38,6 @@ export function olderThan(refs: readonly string[], build: number): number[] {
   return out.sort((a, b) => a - b);
 }
 
-export function nextBuild(refs: readonly string[], base: number): number {
-  return Math.max(lastReserved(refs), base) + 1;
+export function nextBuild(refs: readonly string[]): number {
+  return lastReserved(refs) + 1;
 }
