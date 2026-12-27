@@ -1,0 +1,56 @@
+name: mobile-android-build-test
+description: >-
+  Android Lint, pruebas unitarias (JVM) con reporte de cobertura JaCoCo y build debug.
+  Ejecutar después de mobile/android/config/setup.
+author: DevSecOps
+
+inputs:
+  gradle:
+    description: "Comando Gradle (salida de mobile/android/config/setup)."
+    required: true
+  working-directory:
+    description: "Directorio raíz del proyecto Gradle."
+    required: false
+    default: "."
+  build-task:
+    description: "Tasks de Gradle de verificación (lint, pruebas, cobertura y build debug), ya validados con shared/build-task."
+    required: false
+    default: ":app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug"
+
+outputs:
+  variant:
+    description: "Variante para Sonar: <flavor>Debug del primer task test, lint o assemble con flavor; si no hay, debug (con flavors, Sonar usa los isDefault)."
+    value: ${{ steps.test.outputs.variant }}
+
+runs:
+  using: composite
+  steps:
+    - name: Lint and test
+      id: test
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GRADLE: ${{ inputs.gradle }}
+        TASK: ${{ inputs.build-task }}
+      run: |
+        set -euo pipefail
+        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
+        [[ "$TASK" =~ ^(:[a-zA-Z0-9_-]+)+(\ (:[a-zA-Z0-9_-]+)+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle (:<módulo>:<task>)"; exit 1; }
+        VARIANT=debug
+        for t in $TASK; do
+          if [[ "$t" =~ :(test|lint|assemble)([A-Z][A-Za-z0-9]*)Debug(UnitTest)?$ ]]; then VARIANT="${BASH_REMATCH[2],}Debug"; break; fi
+        done
+        echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+        read -ra TASKS <<< "$TASK"
+        "$GRADLE" --no-daemon "${TASKS[@]}"
+
+    - name: Upload reports
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: android-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ inputs.working-directory }}/*/build/reports/
+          ${{ inputs.working-directory }}/*/build/test-results/
+        retention-days: 7
+        if-no-files-found: warn

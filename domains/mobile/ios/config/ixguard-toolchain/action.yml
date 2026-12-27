@@ -1,0 +1,41 @@
+name: mobile-ios-ixguard-toolchain
+description: >-
+  Agrega al ArchiveAction del scheme compartido la post-action que procesa el .xcarchive con el toolchain de iXGuard
+  y exporta TOOLCHAINS. Es idempotente: reemplaza la post-action previa en vez de duplicarla. Usa la gem xcodeproj.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio con el .xcworkspace / .xcodeproj."
+    required: false
+    default: "."
+  workspace:
+    description: "Ruta al .xcworkspace relativa a working-directory. Vacío con project vacío = autodetectar."
+    required: false
+    default: ""
+  project:
+    description: "Ruta al .xcodeproj relativa a working-directory (excluyente con workspace)."
+    required: false
+    default: ""
+  scheme:
+    description: "Scheme compartido (Shared) que se archiva."
+    required: true
+  target:
+    description: "Target de la aplicación."
+    required: true
+  process-script:
+    description: "Script de la post-action."
+    required: false
+    default: "~/Library/Developer/Toolchains/ixguard.xctoolchain/ixguard-process-xcarchive"
+  toolchain-id:
+    description: "Identificador del toolchain que se exporta en TOOLCHAINS."
+    required: false
+    default: "com.guardsquare.ixguard"
+
+outputs:
+  toolchains:
+    description: "Valor exportado en TOOLCHAINS."
+
+runs:
+  using: node24
+  main: dist/index.mjs

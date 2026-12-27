@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/testflight-build-check",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Verifica en App Store Connect que el build number no exista ya para la versión.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../../../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

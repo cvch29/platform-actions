@@ -24,7 +24,7 @@ jobs:
       - name: Estructura de dominios
         run: |
           set -euo pipefail
-          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|iac|delivery|change-management|observability|release|self-service)/[a-z0-9-]+|domains/(backend-ms(/(java|nodejs|golang))?|backend-fun/(python|azure-functions)|backend-api|library|mobile(/(android|ios|react-native|distribute))?)/[a-z0-9-]+)/action\.yml$'
+          DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|iac|delivery|change-management|observability|release|self-service)/[a-z0-9-]+|domains/(backend-ms(/(java|nodejs|golang))?|backend-fun/(python|azure-functions)|backend-api|library|mobile/(android|ios|react-native)/(config|package|distribute))/[a-z0-9-]+)/action\.yml$'
           BAD=$(find . -name 'action.y*ml' -not -path './.github/*' -not -path '*/node_modules/*' | sed 's#^\./##' | grep -vE "$DOMAINS" || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions fuera de un dominio válido:"; echo "$BAD"; exit 1; }
       - name: yamllint

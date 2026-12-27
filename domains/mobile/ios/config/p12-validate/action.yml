@@ -1,0 +1,36 @@
+name: mobile-ios-p12-validate
+description: >-
+  Valida un certificado de firma .p12: que la contraseña lo abra, que esté vigente (aviso si vence pronto) y
+  expone su identidad de firma (tipo, Team ID, huella SHA-1) para configurar el proyecto y validar perfiles.
+  No crea keychains persistentes ni deja archivos temporales.
+author: DevSecOps
+
+inputs:
+  p12-path:
+    description: "Ruta al archivo .p12 / .pfx."
+    required: true
+  p12-password:
+    description: "Contraseña del .p12 (secret)."
+    required: true
+  expiry-warning-days:
+    description: "Días antes del vencimiento a partir de los cuales se emite un aviso."
+    required: false
+    default: "60"
+
+outputs:
+  common-name:
+    description: "CN completo del certificado (ej. Apple Distribution: Empresa (TEAMID1234))."
+  code-sign-identity:
+    description: "Tipo de certificado (ej. Apple Distribution)."
+  created-by:
+    description: "Titular del certificado (texto del CN después de los dos puntos)."
+  development-team:
+    description: "Team ID (OU del certificado)."
+  p12-fingerprint:
+    description: "Huella SHA-1 del certificado en hexadecimal mayúscula, sin separadores."
+  expires-at:
+    description: "Fecha de vencimiento en ISO 8601."
+
+runs:
+  using: node24
+  main: dist/index.mjs

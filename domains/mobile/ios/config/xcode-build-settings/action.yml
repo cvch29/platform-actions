@@ -1,0 +1,59 @@
+name: mobile-ios-xcode-build-settings
+description: >-
+  Lee los build settings de un scheme (xcodebuild -showBuildSettings -json) y expone versión, build number, bundle id
+  y rutas del target de aplicación (o del target indicado). Solo outputs: no exporta variables de entorno que
+  xcodebuild podría tomar como build settings en pasos posteriores.
+author: DevSecOps
+
+inputs:
+  scheme:
+    description: "Scheme de Xcode."
+    required: true
+  configuration:
+    description: "Configuración (Release, Debug, ...)."
+    required: false
+    default: "Release"
+  working-directory:
+    description: "Directorio con el .xcworkspace / .xcodeproj."
+    required: false
+    default: "."
+  workspace:
+    description: "Ruta al .xcworkspace relativa a working-directory. Vacío con project vacío = autodetectar (workspace primero, luego proyecto)."
+    required: false
+    default: ""
+  project:
+    description: "Ruta al .xcodeproj relativa a working-directory (excluyente con workspace)."
+    required: false
+    default: ""
+  target:
+    description: "Target cuyos settings se exponen. Vacío = el primer target de tipo aplicación del scheme."
+    required: false
+    default: ""
+  package-authorization-provider:
+    description: "Proveedor de credenciales para paquetes SPM privados (netrc | keychain). Vacío = el de Xcode."
+    required: false
+    default: "netrc"
+
+outputs:
+  marketing-version:
+    description: "MARKETING_VERSION."
+  current-project-version:
+    description: "CURRENT_PROJECT_VERSION."
+  product-bundle-identifier:
+    description: "PRODUCT_BUNDLE_IDENTIFIER."
+  product-name:
+    description: "PRODUCT_NAME."
+  project-name:
+    description: "PROJECT_NAME."
+  target-name:
+    description: "TARGET_NAME."
+  development-team:
+    description: "DEVELOPMENT_TEAM."
+  project-file-path:
+    description: "PROJECT_FILE_PATH (.xcodeproj)."
+  workspace-path:
+    description: "Ruta al .xcworkspace usado (vacío si se leyó del proyecto)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,0 +1,37 @@
+name: mobile-ios-ixguard-obfuscate
+description: >-
+  Protege un .xcarchive con iXGuard (ixguard -config=<yml> -o=<salida> <archive>) y verifica que el archive protegido
+  sea válido. Con cleanup, al final del job borra ambos archives si están dentro del workspace o de RUNNER_TEMP
+  (runners macOS persistentes).
+author: DevSecOps
+
+inputs:
+  ixguard-tool:
+    description: "Ejecutable de iXGuard (nombre en el PATH o ruta absoluta)."
+    required: false
+    default: "ixguard"
+  config:
+    description: "Archivo de configuración de iXGuard."
+    required: false
+    default: "ixguard.yml"
+  archive-path:
+    description: "Ruta al .xcarchive generado con el toolchain de iXGuard."
+    required: true
+  output-archive:
+    description: "Ruta del .xcarchive protegido. Vacío = <archive sin extensión>-protected.xcarchive."
+    required: false
+    default: ""
+  cleanup:
+    description: "Borrar los dos archives al final del job (true/false)."
+    required: false
+    default: "true"
+
+outputs:
+  protected-archive-path:
+    description: "Ruta absoluta del .xcarchive protegido."
+
+runs:
+  using: node24
+  main: dist/index.mjs
+  post: dist/index.mjs
+  post-if: always()

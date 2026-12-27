@@ -1,0 +1,80 @@
+name: mobile-ios-ixguard-install
+description: >-
+  Instala iXGuard desde un .pkg por HTTPS, verificando su sha256 antes de ejecutar el instalador. En runners macOS
+  persistentes se salta la descarga si la versión instalada ya es la pedida.
+author: DevSecOps
+
+inputs:
+  package-url:
+    description: "URL HTTPS del .pkg de iXGuard (secret si lleva SAS token)."
+    required: true
+  package-sha256:
+    description: "sha256 esperado del .pkg."
+    required: true
+  version:
+    description: "Versión de iXGuard esperada (X.Y.Z), comprobada contra el recibo de pkgutil tras instalar."
+    required: true
+  skip-if-installed:
+    description: "No descargar si la versión instalada coincide con version (true/false)."
+    required: false
+    default: "true"
+
+outputs:
+  ixguard-path:
+    description: "Ruta del ejecutable ixguard."
+    value: ${{ steps.install.outputs.path }}
+  installed:
+    description: "true si se instaló en este job, false si ya estaba."
+    value: ${{ steps.install.outputs.installed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install iXGuard
+      id: install
+      shell: bash
+      env:
+        PKG_URL: ${{ inputs.package-url }}
+        PKG_SHA256: ${{ inputs.package-sha256 }}
+        VERSION: ${{ inputs.version }}
+        SKIP: ${{ inputs.skip-if-installed }}
+      run: |
+        set -euo pipefail
+        echo "::add-mask::$PKG_URL"
+        [[ "$(uname -s)" == "Darwin" ]] || { echo "::error::ixguard-install requiere un runner macOS"; exit 1; }
+        [[ "$PKG_URL" == https://* ]] || { echo "::error::package-url debe ser HTTPS"; exit 1; }
+        [[ "$PKG_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::package-sha256 inválido"; exit 1; }
+        [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version debe ser X.Y.Z"; exit 1; }
+        [[ "$SKIP" == "true" || "$SKIP" == "false" ]] || { echo "::error::skip-if-installed debe ser true|false"; exit 1; }
+
+        installed_version() {
+          local id
+          for id in $(pkgutil --pkgs | grep -i guardsquare || true); do
+            pkgutil --pkg-info "$id" | awk '/^version:/ {print $2}'
+          done | sort -V | tail -1
+        }
+
+        CURRENT=$(installed_version)
+        if [[ "$SKIP" == "true" && "$CURRENT" == "$VERSION" ]] && command -v ixguard >/dev/null; then
+          echo "iXGuard $VERSION ya instalado"
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        else
+          PKG="$RUNNER_TEMP/ixguard-$VERSION.pkg"
+          trap 'rm -f "$PKG"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 30 --max-time 600 --retry 3 -o "$PKG" "$PKG_URL"
+          ACTUAL=$(shasum -a 256 "$PKG" | awk '{print $1}')
+          if [[ "$(tr 'A-F' 'a-f' <<<"$PKG_SHA256")" != "$ACTUAL" ]]; then
+            echo "::error::sha256 del paquete no coincide (esperado $PKG_SHA256, obtenido $ACTUAL)"
+            exit 1
+          fi
+          sudo installer -pkg "$PKG" -target /
+          CURRENT=$(installed_version)
+          [[ "$CURRENT" == "$VERSION" ]] || { echo "::error::Se instaló iXGuard ${CURRENT:-desconocido} y se esperaba $VERSION"; exit 1; }
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        fi
+
+        BIN=$(command -v ixguard || true)
+        [[ -n "$BIN" ]] || { echo "::error::ixguard no quedó en el PATH tras la instalación"; exit 1; }
+        echo "path=$BIN" >> "$GITHUB_OUTPUT"
+        "$BIN" --version || true

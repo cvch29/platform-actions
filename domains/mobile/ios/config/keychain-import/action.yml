@@ -1,0 +1,35 @@
+name: mobile-ios-keychain-import
+description: >-
+  Crea un keychain temporal con contraseña aleatoria, importa el certificado .p12 de firma (ruta o base64),
+  autoriza a codesign/xcodebuild sin diálogos y lo agrega al search list sin cambiar el keychain por defecto.
+  Al terminar el job (post) lo retira del search list y lo borra, también si el job falla.
+author: DevSecOps
+
+inputs:
+  p12-path:
+    description: "Ruta al .p12. Usar este o p12-base64."
+    required: false
+    default: ""
+  p12-base64:
+    description: "Contenido del .p12 en base64 (secret). Usar este o p12-path."
+    required: false
+    default: ""
+  p12-password:
+    description: "Contraseña del .p12 (secret)."
+    required: true
+  lock-timeout-seconds:
+    description: "Segundos sin uso antes de que el keychain se bloquee."
+    required: false
+    default: "21600"
+
+outputs:
+  keychain-path:
+    description: "Ruta del keychain temporal (para OTHER_CODE_SIGN_FLAGS=--keychain=<ruta>)."
+  identities:
+    description: "Cantidad de identidades de firma válidas importadas."
+
+runs:
+  using: node24
+  main: dist/index.mjs
+  post: dist/index.mjs
+  post-if: always()

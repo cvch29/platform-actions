@@ -1,0 +1,62 @@
+name: mobile-ios-profile-install
+description: >-
+  Instala perfiles .mobileprovision como <UUID>.mobileprovision en la carpeta clásica
+  (~/Library/MobileDevice/Provisioning Profiles) y en la de Xcode 16+ (~/Library/Developer/Xcode/UserData/Provisioning
+  Profiles). Con suffix deja además una copia <nombre>_<suffix>.mobileprovision en el directorio de trabajo.
+author: DevSecOps
+
+inputs:
+  profiles:
+    description: "Rutas de los .mobileprovision, una por línea."
+    required: true
+  suffix:
+    description: "Sufijo de la copia local (ej. el ambiente). Vacío = sin copia local."
+    required: false
+    default: ""
+
+outputs:
+  profiles:
+    description: "JSON con [{path, uuid, name, team}] de cada perfil instalado."
+    value: ${{ steps.install.outputs.profiles }}
+  uuids:
+    description: "UUIDs instalados, separados por coma y en el mismo orden de profiles."
+    value: ${{ steps.install.outputs.uuids }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install provisioning profiles
+      id: install
+      shell: bash
+      env:
+        PROFILES: ${{ inputs.profiles }}
+        SUFFIX: ${{ inputs.suffix }}
+      run: |
+        set -euo pipefail
+        [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::profile-install requiere un runner macOS"; exit 1; }
+        [[ -z "$SUFFIX" || "$SUFFIX" =~ ^[A-Za-z0-9_-]{1,30}$ ]] || { echo "::error::suffix inválido"; exit 1; }
+        DIRS=("$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles")
+        mkdir -p "${DIRS[@]}"
+        JSON="[]"; UUIDS=(); N=0
+        while IFS= read -r P || [[ -n "$P" ]]; do
+          P="${P#"${P%%[![:space:]]*}"}"; P="${P%"${P##*[![:space:]]}"}"
+          [[ -z "$P" ]] && continue
+          [[ -f "$P" ]] || { echo "::error::No existe el perfil: $P"; exit 1; }
+          PLIST="$RUNNER_TEMP/profile-$N.plist"
+          security cms -D -i "$P" -o "$PLIST" 2>/dev/null || { echo "::error::$P no es un .mobileprovision firmado válido"; exit 1; }
+          UUID=$(plutil -extract UUID raw -o - "$PLIST")
+          NAME=$(plutil -extract Name raw -o - "$PLIST")
+          TEAM=$(plutil -extract TeamIdentifier.0 raw -o - "$PLIST" 2>/dev/null || echo "")
+          rm -f "$PLIST"
+          [[ "$UUID" =~ ^[0-9A-Fa-f-]{36}$ ]] || { echo "::error::UUID inválido en $P"; exit 1; }
+          for D in "${DIRS[@]}"; do cp "$P" "$D/$UUID.mobileprovision"; done
+          if [[ -n "$SUFFIX" ]]; then
+            BASE=$(basename "$P" .mobileprovision)
+            cp "$P" "${BASE}_${SUFFIX}.mobileprovision"
+          fi
+          JSON=$(jq -c --arg p "$P" --arg u "$UUID" --arg n "$NAME" --arg t "$TEAM" '. + [{path: $p, uuid: $u, name: $n, team: $t}]' <<<"$JSON")
+          UUIDS+=("$UUID"); N=$((N + 1))
+          echo "Instalado: $NAME ($UUID)"
+        done <<<"$PROFILES"
+        (( N > 0 )) || { echo "::error::profiles está vacío"; exit 1; }
+        { echo "profiles=$JSON"; echo "uuids=$(IFS=,; echo "${UUIDS[*]}")"; } >> "$GITHUB_OUTPUT"

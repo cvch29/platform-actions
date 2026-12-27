@@ -1,0 +1,84 @@
+name: mobile-android-test
+description: >-
+  Verificación de la app Android en un solo paso visible: setup + lint, pruebas unitarias y cobertura (Gradle) +
+  Sonar + reporte de pruebas.
+author: DevSecOps
+
+inputs:
+  build-task:
+    description: "Tasks de Gradle ya validados con shared/build-task. Vacío = el estándar."
+    required: false
+    default: ""
+  sonar-host-url:
+    description: "URL https de SonarQube."
+    required: true
+  sonar-allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false)."
+    required: false
+    default: "false"
+  sonar-token:
+    description: "Token de SonarQube."
+    required: true
+  sonar-project-key:
+    description: "Clave del proyecto en SonarQube."
+    required: true
+
+outputs:
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE."
+    value: ${{ steps.sonar.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube."
+    value: ${{ steps.sonar.outputs.dashboard-url }}
+  sonar-summary:
+    description: "JSON con el detalle del análisis de SonarQube."
+    value: ${{ steps.sonar.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Android
+      id: android
+      uses: cvch29/platform-actions/domains/mobile/android/config/setup@main
+    - name: Lint and test
+      id: test
+      uses: cvch29/platform-actions/domains/mobile/android/package/build-test@main
+      with:
+        gradle: ${{ steps.android.outputs.gradle }}
+        build-task: ${{ inputs.build-task || ':app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug' }}
+    - name: Sonar
+      id: sonar
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+        scanner: gradle
+        gradle: ${{ steps.android.outputs.gradle }}
+        android-variant: ${{ steps.test.outputs.variant }}
+        coverage-exclusions: >-
+          **/*Screen.kt,**/view/**,**/views/**,**/ui/**,**/components/**,**/component/**,
+          **/dialog/**,**/dialogs/**,**/navigation/**,**/test/**,**/androidTest/**
+
+    - name: Test report
+      id: tests
+      if: always()
+      uses: cvch29/platform-actions/quality/test-report@main
+      with:
+        title: Pruebas (android)
+        junit: |
+          **/build/test-results/**/*.xml
+          **/build/junit.xml
+          **/junit*.xml
+        coverage: |
+          **/build/reports/jacoco/**/*.xml
+          **/build/reports/coverage/**/report.xml
+          **/coverage/lcov.info
+    - name: Upload test results
+      if: always() && steps.tests.outputs.results-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ github.run_attempt }}
+        path: ${{ steps.tests.outputs.results-path }}
+        retention-days: 30

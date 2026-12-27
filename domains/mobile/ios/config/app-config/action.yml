@@ -1,0 +1,40 @@
+name: mobile-ios-app-config
+description: >-
+  Configura el proyecto iOS antes de compilar: reemplaza placeholders en archivos con valores de variables de
+  entorno (una sola pasada, por palabra completa, sin sed), fija MARKETING_VERSION y CURRENT_PROJECT_VERSION en el
+  project.pbxproj y copia archivos (los .plist se validan con plutil). Los valores se enmascaran en el log.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio base de las rutas."
+    required: false
+    default: "."
+  files:
+    description: "Archivos donde reemplazar placeholders, uno por línea."
+    required: false
+    default: ""
+  variables:
+    description: "Placeholders, uno por línea: NOMBRE (valor de $NOMBRE) o PLACEHOLDER=VARIABLE (valor de $VARIABLE). Los valores se pasan por env del step."
+    required: false
+    default: ""
+  project:
+    description: "Ruta al .xcodeproj donde fijar versión y build number."
+    required: false
+    default: ""
+  version-name:
+    description: "MARKETING_VERSION (X.Y.Z). Requiere project."
+    required: false
+    default: ""
+  build-number:
+    description: "CURRENT_PROJECT_VERSION. Requiere project."
+    required: false
+    default: ""
+  copy:
+    description: "Archivos a copiar, uno por línea: origen=destino (p. ej. GoogleService-Info_vault.plist=App/Firebase/GoogleService-Info.plist)."
+    required: false
+    default: ""
+
+runs:
+  using: node24
+  main: dist/index.mjs

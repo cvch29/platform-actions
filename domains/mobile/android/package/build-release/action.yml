@@ -1,0 +1,141 @@
+name: mobile-android-build-release
+description: >-
+  Genera el Android App Bundle (AAB) y el APK release con versionName/versionCode del pipeline (variables VERSION_NAME y VERSION_CODE). La firma la
+  configura el proyecto (signingConfig con los secretos de plataforma ya exportados al entorno); la acción verifica que el AAB
+  y el APK salgan firmados; el workflow publica los binarios.
+author: DevSecOps
+
+inputs:
+  gradle:
+    description: "Comando Gradle (salida de mobile/android/config/setup)."
+    required: true
+  working-directory:
+    description: "Directorio raíz del proyecto Gradle."
+    required: false
+    default: "."
+  build-task:
+    description: "Tasks de Gradle que generan el AAB y el APK release: :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release. El workflow lo valida antes con shared/build-task. Vacío = :app:bundleRelease :app:assembleRelease."
+    required: false
+    default: ""
+  version-name:
+    description: "versionName (X.Y.Z o X.Y.Z-rc.N)."
+    required: true
+  version-code:
+    description: "versionCode entero creciente (1-2100000000)."
+    required: true
+  build-type:
+    description: "Build type de Gradle. release genera AAB y APK; otro (ej. chaos, build de testing) genera solo el APK."
+    required: false
+    default: "release"
+
+outputs:
+  application-id:
+    description: "applicationId del APK generado."
+    value: ${{ steps.build.outputs.application-id }}
+  build-task:
+    description: "Tasks de Gradle del release (los estándar si build-task está vacío)."
+    value: ${{ steps.build.outputs.build-task }}
+  aab-path:
+    description: "Ruta al AAB firmado."
+    value: ${{ steps.build.outputs.aab }}
+  apk-path:
+    description: "Ruta al APK firmado (distribución interna / Kobiton)."
+    value: ${{ steps.build.outputs.apk }}
+  mapping-path:
+    description: "Ruta al mapping.txt de R8/ProGuard (vacío si la app no ofusca: minifyEnabled false)."
+    value: ${{ steps.build.outputs.mapping }}
+  crashlytics-resource-path:
+    description: "XML con com.google.firebase.crashlytics.mapping_file_id que el plugin de Crashlytics compiló en la app (vacío sin el plugin)."
+    value: ${{ steps.build.outputs.crashlytics-resource }}
+  native-libs-path:
+    description: "Carpeta con las .so sin strip del release (símbolos NDK; vacío si la app no tiene código nativo)."
+    value: ${{ steps.build.outputs.native-libs }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve tasks
+      id: resolve
+      shell: bash
+      env:
+        GRADLE: ${{ inputs.gradle }}
+        TASK: ${{ inputs.build-task }}
+        VNAME: ${{ inputs.version-name }}
+        VCODE: ${{ inputs.version-code }}
+        BT: ${{ inputs.build-type }}
+      run: |
+        set -euo pipefail
+        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle inválido"; exit 1; }
+        [[ "$BT" =~ ^[a-z][a-zA-Z0-9]{0,30}$ ]] || { echo "::error::build-type inválido"; exit 1; }
+        [[ "$VNAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version-name inválido"; exit 1; }
+        [[ "$VCODE" =~ ^[0-9]+$ ]] && (( VCODE >= 1 && VCODE <= 2100000000 )) || { echo "::error::version-code fuera de rango"; exit 1; }
+        TASK="${TASK:-:app:bundleRelease :app:assembleRelease}"
+        RE='^:([a-z][a-z0-9_-]*):bundle([A-Z][A-Za-z0-9]*)?Release :([a-z][a-z0-9_-]*):assemble([A-Z][A-Za-z0-9]*)?Release$'
+        [[ "$TASK" =~ $RE && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[3]}" && "${BASH_REMATCH[2]}" == "${BASH_REMATCH[4]}" ]] \
+          || { echo "::error::build-task debe ser :<módulo>:bundle<Flavor>Release :<módulo>:assemble<Flavor>Release, con el mismo módulo y flavor"; exit 1; }
+        MODULE="${BASH_REMATCH[1]}"; FLAVOR="${BASH_REMATCH[2]}"
+        if [[ -n "$FLAVOR" ]]; then VARIANT="${FLAVOR,}${BT^}"; APK_DIR="${FLAVOR,}/$BT"; else VARIANT="$BT"; APK_DIR="$BT"; fi
+        if [[ "$BT" == "release" ]]; then TASKS="$TASK"; else TASKS=":$MODULE:assemble$FLAVOR${BT^}"; fi
+        {
+          echo "build-task=$TASK"; echo "tasks=$TASKS"; echo "module=$MODULE"; echo "variant=$VARIANT"; echo "apk-dir=$APK_DIR"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Signed build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GRADLE: ${{ inputs.gradle }}
+        TASKS: ${{ steps.resolve.outputs.tasks }}
+        VERSION_NAME: ${{ inputs.version-name }}
+        VERSION_CODE: ${{ inputs.version-code }}
+      run: |
+        set -euo pipefail
+        read -ra T <<< "$TASKS"
+        "$GRADLE" --no-daemon "${T[@]}"
+
+    - name: Verify and collect outputs
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        WD: ${{ inputs.working-directory }}
+        BT: ${{ inputs.build-type }}
+        TASK: ${{ steps.resolve.outputs.build-task }}
+        TASKS: ${{ steps.resolve.outputs.tasks }}
+        MODULE: ${{ steps.resolve.outputs.module }}
+        VARIANT: ${{ steps.resolve.outputs.variant }}
+        APK_DIR: ${{ steps.resolve.outputs.apk-dir }}
+      run: |
+        set -euo pipefail
+        APK=$(find "$MODULE/build/outputs/apk/$APK_DIR" -name '*.apk' | head -1)
+        if [[ "$BT" == "release" ]]; then
+          AAB=$(find "$MODULE/build/outputs/bundle/$VARIANT" -name '*.aab' | head -1)
+          [[ -f "$AAB" && -f "$APK" ]] || { echo "::error::No se generaron AAB/APK"; exit 1; }
+        else
+          AAB=""
+          [[ -f "$APK" ]] || { echo "::error::No se generó el APK de $BT"; exit 1; }
+        fi
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner -type f | sort -V | tail -1)
+        [[ -x "$APKSIGNER" ]] || { echo "::error::No se encontró apksigner en $ANDROID_HOME/build-tools"; exit 1; }
+        "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/apksigner.txt" 2>&1 \
+          || { echo "::error::El APK no está firmado: el proyecto debe definir el signingConfig de $BT con el keystore y las passwords del entorno"; exit 1; }
+        head -3 "$RUNNER_TEMP/apksigner.txt"
+        if [[ -n "$AAB" ]]; then
+          jarsigner -verify "$AAB" 2>&1 | grep -q "jar verified" \
+            || { echo "::error::El AAB no está firmado: el proyecto debe definir el signingConfig de $BT con el keystore y las passwords del entorno"; exit 1; }
+        fi
+        AAPT2="$(dirname "$APKSIGNER")/aapt2"
+        APP_ID=$("$AAPT2" dump packagename "$APK")
+        [[ "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || { echo "::error::No se pudo leer el applicationId del APK"; exit 1; }
+        MAPPING="$MODULE/build/outputs/mapping/$VARIANT/mapping.txt"
+        if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; echo "::notice::Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
+        RES=$(grep -rl --include='*.xml' 'com.google.firebase.crashlytics.mapping_file_id' "$MODULE/build/generated" "$MODULE/build/intermediates" 2>/dev/null | grep -i "$VARIANT" | head -1 || true)
+        NATIVE=$(find "$MODULE/build/intermediates/merged_native_libs/$VARIANT" -type d -name lib 2>/dev/null | head -1 || true)
+        [[ -n "$NATIVE" ]] && find "$NATIVE" -name '*.so' | grep -q . || NATIVE=""
+        {
+          echo "application-id=$APP_ID"; echo "build-task=$TASK"
+          echo "aab=${AAB:+$WD/$AAB}"; echo "apk=$WD/$APK"; echo "mapping=$MAPPING"
+          echo "crashlytics-resource=${RES:+$WD/$RES}"; echo "native-libs=${NATIVE:+$WD/$NATIVE}"
+        } >> "$GITHUB_OUTPUT"
+        echo "Gradle: \`$TASKS\` · applicationId \`$APP_ID\`" >> "$GITHUB_STEP_SUMMARY"
+        sha256sum ${AAB:+"$AAB"} "$APK" >> "$GITHUB_STEP_SUMMARY"

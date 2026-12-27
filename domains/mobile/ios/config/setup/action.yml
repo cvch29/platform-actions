@@ -1,0 +1,37 @@
+name: mobile-ios-setup
+description: >-
+  Xcode fijado, XcodeGen (si el repo define project.yml) y CocoaPods (si hay Podfile). Solo en runners macOS.
+author: DevSecOps
+
+inputs:
+  xcode-version:
+    description: "Versión de Xcode instalada en el runner (ej. 26.1 o latest-stable)."
+    required: false
+    default: "latest-stable"
+  working-directory:
+    description: "Directorio del proyecto iOS (project.yml / *.xcodeproj / Podfile)."
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Xcode
+      uses: cvch29/platform-actions/domains/mobile/ios/config/xcode-select@main
+      with:
+        xcode-version: ${{ inputs.xcode-version }}
+
+    - name: Generate project
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        if [[ -f project.yml ]]; then
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --quiet
+        fi
+        if [[ -f Podfile ]]; then
+          command -v pod >/dev/null || sudo gem install cocoapods --no-document
+          pod install --deployment
+        fi
+        xcodebuild -version

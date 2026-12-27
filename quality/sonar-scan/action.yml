@@ -38,7 +38,7 @@ inputs:
     required: false
     default: "cli"
   gradle:
-    description: "Comando Gradle (scanner gradle): ./gradlew | gradle (salida de mobile/android/setup)."
+    description: "Comando Gradle (scanner gradle): ./gradlew | gradle (salida de mobile/android/config/setup)."
     required: false
     default: "./gradlew"
   working-directory:

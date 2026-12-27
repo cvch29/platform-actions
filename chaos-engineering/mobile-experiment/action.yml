@@ -11,7 +11,7 @@ inputs:
     description: "Ruta del experimento (ej. mobile-experiments/products-cart/ce-001-app-background.yaml)."
     required: true
   kobiton-app:
-    description: "Versión ya subida a Kobiton (kobiton-store:v<versionId>), output kobiton-app de mobile/distribute."
+    description: "Versión ya subida a Kobiton (kobiton-store:v<versionId>), output app de android/distribute/kobiton-upload o ios/distribute/kobiton-upload."
     required: true
   kobiton-app-chaos:
     description: "Versión en Kobiton del build de testing con el Chaos SDK (kobiton-store:v<versionId>). Vacío = los experimentos whitebox quedan Skipped."

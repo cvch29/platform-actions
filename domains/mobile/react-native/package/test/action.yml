@@ -1,0 +1,81 @@
+name: mobile-react-native-test
+description: >-
+  Verificación de la capa JS/TS de una app React Native en un solo paso visible: setup + type-check, lint y pruebas
+  con cobertura (scripts npm) + Sonar + reporte de pruebas.
+author: DevSecOps
+
+inputs:
+  build-task:
+    description: "Scripts npm ya validados con shared/build-task. Vacío = el estándar."
+    required: false
+    default: ""
+  sonar-host-url:
+    description: "URL https de SonarQube."
+    required: true
+  sonar-allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false)."
+    required: false
+    default: "false"
+  sonar-token:
+    description: "Token de SonarQube."
+    required: true
+  sonar-project-key:
+    description: "Clave del proyecto en SonarQube."
+    required: true
+
+outputs:
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE."
+    value: ${{ steps.sonar.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube."
+    value: ${{ steps.sonar.outputs.dashboard-url }}
+  sonar-summary:
+    description: "JSON con el detalle del análisis de SonarQube."
+    value: ${{ steps.sonar.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup React Native
+      uses: cvch29/platform-actions/domains/mobile/react-native/config/setup@main
+    - name: Lint and test
+      id: test
+      uses: cvch29/platform-actions/domains/mobile/react-native/package/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'typecheck lint test:ci' }}
+    - name: Sonar
+      id: sonar
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+        extra-properties: |
+          sonar.sources=src
+          sonar.tests=__tests__
+          sonar.javascript.lcov.reportPaths=coverage/lcov.info
+          ${{ steps.test.outputs.test-execution-report && format('sonar.testExecutionReportPaths={0}', steps.test.outputs.test-execution-report) || '' }}
+
+    - name: Test report
+      id: tests
+      if: always()
+      uses: cvch29/platform-actions/quality/test-report@main
+      with:
+        title: Pruebas (react-native)
+        junit: |
+          **/build/test-results/**/*.xml
+          **/build/junit.xml
+          **/junit*.xml
+        coverage: |
+          **/build/reports/jacoco/**/*.xml
+          **/build/reports/coverage/**/report.xml
+          **/coverage/lcov.info
+    - name: Upload test results
+      if: always() && steps.tests.outputs.results-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ github.run_attempt }}
+        path: ${{ steps.tests.outputs.results-path }}
+        retention-days: 30

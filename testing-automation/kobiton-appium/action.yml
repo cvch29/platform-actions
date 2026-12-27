@@ -2,7 +2,7 @@ name: kobiton-appium
 description: >-
   Pruebas E2E móviles en dispositivos reales de Kobiton: ejecuta la suite Appium (WebdriverIO) de
   platform-testing-automation/mobile/<suite> contra una versión ya subida (kobiton-app, output de
-  mobile/distribute/kobiton) o, si no se indica, sube antes el APK/IPA de app-path.
+  android/distribute/kobiton-upload o ios/distribute/kobiton-upload) o, si no se indica, sube antes el APK/IPA de app-path.
 author: DevSecOps
 
 inputs:
@@ -71,10 +71,19 @@ runs:
         [[ "$PLATFORM" =~ ^(android|ios)$ ]] || { echo "::error::platform inválida"; exit 1; }
         [[ "$SUITE" =~ ^[a-z0-9-]+$ && "$DEVICES" =~ ^[a-z0-9-]+$ ]] || { echo "::error::suite/devices inválidos"; exit 1; }
 
-    - name: Upload app
-      id: upload
-      if: inputs.kobiton-app == ''
-      uses: cvch29/platform-actions/domains/mobile/distribute/kobiton@main
+    - name: Upload app · android
+      id: upload-android
+      if: inputs.kobiton-app == '' && inputs.platform == 'android'
+      uses: cvch29/platform-actions/domains/mobile/android/distribute/kobiton-upload@main
+      with:
+        file: ${{ inputs.app-path }}
+        kobiton-username: ${{ inputs.kobiton-username }}
+        kobiton-api-key: ${{ inputs.kobiton-api-key }}
+
+    - name: Upload app · ios
+      id: upload-ios
+      if: inputs.kobiton-app == '' && inputs.platform == 'ios'
+      uses: cvch29/platform-actions/domains/mobile/ios/distribute/kobiton-upload@main
       with:
         file: ${{ inputs.app-path }}
         kobiton-username: ${{ inputs.kobiton-username }}
@@ -101,7 +110,7 @@ runs:
       env:
         KOBITON_USERNAME: ${{ inputs.kobiton-username }}
         KOBITON_API_KEY: ${{ inputs.kobiton-api-key }}
-        KOBITON_APP: ${{ inputs.kobiton-app || steps.upload.outputs.app }}
+        KOBITON_APP: ${{ inputs.kobiton-app || steps.upload-android.outputs.app || steps.upload-ios.outputs.app }}
         PLATFORM: ${{ inputs.platform }}
         SUITE: ${{ inputs.suite }}
         DEVICES: ${{ inputs.devices }}

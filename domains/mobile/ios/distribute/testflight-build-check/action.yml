@@ -1,0 +1,41 @@
+name: mobile-ios-testflight-build-check
+description: >-
+  Consulta App Store Connect (API key .p8, JWT ES256) y comprueba si el build number ya existe para la versión.
+  Recorre todas las páginas y calcula el build más alto en orden numérico. Por defecto falla si el build ya existe.
+author: DevSecOps
+
+inputs:
+  build-number:
+    description: "Build number (CFBundleVersion) a verificar."
+    required: true
+  app-version:
+    description: "Versión (CFBundleShortVersionString) a la que pertenece el build."
+    required: true
+  apple-app-id:
+    description: "Apple ID numérico de la app en App Store Connect."
+    required: true
+  api-key-id:
+    description: "Key ID de la API key de App Store Connect (secret)."
+    required: true
+  api-issuer-id:
+    description: "Issuer ID de App Store Connect (secret)."
+    required: true
+  api-key-p8-base64:
+    description: "Llave .p8 en base64, el mismo secret que usa distribute/app-store (también acepta PEM o ruta)."
+    required: true
+  fail-on-exists:
+    description: "Fallar si el build number ya existe (true/false)."
+    required: false
+    default: "true"
+
+outputs:
+  bundle-id:
+    description: "Bundle ID de la app."
+  build-number-exists:
+    description: "true si el build number ya existe para la versión."
+  last-build-number:
+    description: "Build number más alto subido para la versión (vacío si no hay)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

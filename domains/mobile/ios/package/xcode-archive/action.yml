@@ -1,0 +1,63 @@
+name: mobile-ios-xcode-archive
+description: >-
+  Genera un .xcarchive con xcodebuild archive (configuración, destino y toolchain explícitos, p. ej. iXGuard).
+  DerivedData y paquetes SPM quedan en RUNNER_TEMP, que el runner vacía en cada job, para no compartir estado entre
+  jobs en runners macOS persistentes. Verifica que el archive exista y tenga Info.plist.
+author: DevSecOps
+
+inputs:
+  scheme:
+    description: "Scheme de Xcode."
+    required: true
+  configuration:
+    description: "Configuración (Release, Debug, ...)."
+    required: false
+    default: "Release"
+  working-directory:
+    description: "Directorio con el .xcworkspace / .xcodeproj."
+    required: false
+    default: "."
+  workspace:
+    description: "Ruta al .xcworkspace relativa a working-directory. Vacío con project vacío = autodetectar."
+    required: false
+    default: ""
+  project:
+    description: "Ruta al .xcodeproj relativa a working-directory (excluyente con workspace)."
+    required: false
+    default: ""
+  archive-path:
+    description: "Ruta del .xcarchive a generar. Vacío = <working-directory>/build/<scheme>.xcarchive."
+    required: false
+    default: ""
+  destination:
+    description: "Destino de xcodebuild."
+    required: false
+    default: "generic/platform=iOS"
+  toolchain:
+    description: "Identificador del toolchain (-toolchain), p. ej. com.guardsquare.ixguard. Vacío = el de Xcode."
+    required: false
+    default: ""
+  jobs:
+    description: "Tareas de compilación en paralelo (-jobs). 0 = las que decida Xcode."
+    required: false
+    default: "0"
+  other-swift-flags:
+    description: "Valor de OTHER_SWIFT_FLAGS para esta compilación. Vacío = el del proyecto."
+    required: false
+    default: ""
+  resolve-packages:
+    description: "Resolver los paquetes SPM antes de archivar (true/false)."
+    required: false
+    default: "true"
+  package-authorization-provider:
+    description: "Proveedor de credenciales para paquetes SPM privados (netrc | keychain). Vacío = el de Xcode."
+    required: false
+    default: "netrc"
+
+outputs:
+  archive-path:
+    description: "Ruta absoluta del .xcarchive generado."
+
+runs:
+  using: node24
+  main: dist/index.mjs

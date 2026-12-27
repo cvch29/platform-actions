@@ -9,7 +9,8 @@ packages:
   - 'release/*'
   - 'self-service/*'
   - 'quality/*'
-  - 'domains/mobile/*'
+  - 'domains/mobile/android/*/*'
+  - 'domains/mobile/ios/*/*'
   - 'domains/backend-api/*'
   - 'testing-automation/*'
 

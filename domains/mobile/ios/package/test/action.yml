@@ -1,0 +1,103 @@
+name: mobile-ios-test
+description: >-
+  Verificación de la app iOS en un solo paso visible: setup + pruebas y cobertura (xcodebuild) + Sonar + reporte de
+  pruebas.
+author: DevSecOps
+
+inputs:
+  scheme:
+    description: "Scheme de Xcode con pruebas."
+    required: false
+    default: "App"
+  sources:
+    description: "Carpetas de código para Sonar, separadas por coma."
+    required: false
+    default: "Sources"
+  tests:
+    description: "Carpetas de pruebas para Sonar, separadas por coma."
+    required: false
+    default: "Tests"
+  sonar-host-url:
+    description: "URL https de SonarQube."
+    required: true
+  sonar-allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false)."
+    required: false
+    default: "false"
+  sonar-token:
+    description: "Token de SonarQube."
+    required: true
+  sonar-project-key:
+    description: "Clave del proyecto en SonarQube."
+    required: true
+
+outputs:
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE."
+    value: ${{ steps.sonar.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube."
+    value: ${{ steps.sonar.outputs.dashboard-url }}
+  sonar-summary:
+    description: "JSON con el detalle del análisis de SonarQube."
+    value: ${{ steps.sonar.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate folders
+      shell: bash
+      env:
+        SOURCES: ${{ inputs.sources }}
+        TESTS: ${{ inputs.tests }}
+      run: |
+        set -euo pipefail
+        for pair in "sources=$SOURCES" "tests=$TESTS"; do
+          name="${pair%%=*}"; value="${pair#*=}"
+          [[ "$value" =~ ^[A-Za-z0-9_-][A-Za-z0-9./_-]*(,[A-Za-z0-9_-][A-Za-z0-9./_-]*)*$ ]] || { echo "::error::$name inválido: '$value' (carpetas separadas por coma, sin espacios)"; exit 1; }
+          IFS=, read -r -a dirs <<<"$value"
+          for dir in "${dirs[@]}"; do
+            [[ -d "$dir" ]] || { echo "::error::$name: no existe la carpeta '$dir'; indícala en el workflow del repositorio"; exit 1; }
+          done
+        done
+    - name: Setup iOS
+      uses: cvch29/platform-actions/domains/mobile/ios/config/setup@main
+    - name: Test iOS
+      uses: cvch29/platform-actions/domains/mobile/ios/package/build-test@main
+      with:
+        scheme: ${{ inputs.scheme }}
+    - name: Sonar
+      id: sonar
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+        extra-properties: |
+          sonar.sources=${{ inputs.sources }}
+          sonar.tests=${{ inputs.tests }}
+          sonar.coverageReportPaths=build/sonar-coverage.xml
+        coverage-exclusions: "**/UI/**,**/Screens/**"
+
+    - name: Test report
+      id: tests
+      if: always()
+      uses: cvch29/platform-actions/quality/test-report@main
+      with:
+        title: Pruebas (ios)
+        junit: |
+          **/build/test-results/**/*.xml
+          **/build/junit.xml
+          **/junit*.xml
+        coverage: |
+          **/build/reports/jacoco/**/*.xml
+          **/build/reports/coverage/**/report.xml
+          **/coverage/lcov.info
+    - name: Upload test results
+      if: always() && steps.tests.outputs.results-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ github.run_attempt }}
+        path: ${{ steps.tests.outputs.results-path }}
+        retention-days: 30

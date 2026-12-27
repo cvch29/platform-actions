@@ -1,0 +1,33 @@
+name: mobile-ios-xcode-export
+description: >-
+  Exporta la IPA de un .xcarchive con xcodebuild -exportArchive y un ExportOptions.plist validado con plutil.
+  No pide perfiles a Apple salvo que se habilite allow-provisioning-updates. Publica la ruta y el sha256 de la IPA.
+author: DevSecOps
+
+inputs:
+  archive-path:
+    description: "Ruta al .xcarchive (original o protegido por iXGuard)."
+    required: true
+  export-options-plist:
+    description: "Ruta al ExportOptions.plist."
+    required: true
+  export-path:
+    description: "Carpeta de salida de la IPA. Vacío = <carpeta del archive>/export."
+    required: false
+    default: ""
+  allow-provisioning-updates:
+    description: "Permitir que xcodebuild descargue o actualice perfiles con la cuenta de Xcode (true/false)."
+    required: false
+    default: "false"
+
+outputs:
+  ipa-path:
+    description: "Ruta absoluta de la IPA exportada."
+  ipa-sha256:
+    description: "sha256 de la IPA."
+  export-path:
+    description: "Carpeta de salida."
+
+runs:
+  using: node24
+  main: dist/index.mjs

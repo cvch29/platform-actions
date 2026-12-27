@@ -1,0 +1,18 @@
+{
+  "name": "@platform-actions/ixguard-toolchain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agrega al scheme compartido la post-action de archive del toolchain de iXGuard (idempotente).",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../../../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

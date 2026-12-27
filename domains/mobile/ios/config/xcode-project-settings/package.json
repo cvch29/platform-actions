@@ -1,0 +1,18 @@
+{
+  "name": "@platform-actions/xcode-project-settings",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Actualiza build settings de un target y configuración de un .xcodeproj (gem xcodeproj).",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../../../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@actions/exec": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

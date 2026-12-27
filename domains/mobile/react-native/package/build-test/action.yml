@@ -1,0 +1,70 @@
+name: mobile-react-native-build-test
+description: >-
+  Calidad de la capa JS/TS de una app React Native: type-check, lint, pruebas (jest) con cobertura lcov
+  y verificación de configuración Expo (expo-doctor). Si el script de pruebas ejecuta jest, genera además el reporte
+  de ejecución de pruebas para Sonar (Generic Test Execution) con los archivos bajo tests-dir. Ejecutar después de
+  mobile/react-native/config/setup.
+author: DevSecOps
+
+inputs:
+  working-directory:
+    description: "Directorio de la app."
+    required: false
+    default: "."
+  build-task:
+    description: "Scripts npm de verificación separados por espacio, ya validados con shared/build-task."
+    required: false
+    default: "typecheck lint test:ci"
+  tests-dir:
+    description: "Carpeta de pruebas declarada en sonar.tests; solo sus archivos entran al reporte de ejecución."
+    required: false
+    default: "__tests__"
+
+outputs:
+  test-execution-report:
+    description: "Ruta del reporte de ejecución para Sonar relativa a working-directory (vacío si no se generó)."
+    value: ${{ steps.report.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Lint and test
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TASK: ${{ inputs.build-task }}
+      run: |
+        set -euo pipefail
+        [[ "$TASK" =~ ^[a-z0-9:_-]+(\ [a-z0-9:_-]+)*$ ]] || { echo "::error::build-task debe ser una lista de scripts npm"; exit 1; }
+        read -ra SCRIPTS <<< "$TASK"
+        for s in "${SCRIPTS[@]}"; do
+          if [[ "$s" =~ ^test(:|$) ]] && node "$GITHUB_ACTION_PATH/jest.mjs" is-jest "$s"; then
+            npm run "$s" -- --json --outputFile="$RUNNER_TEMP/jest-results.json"
+          else
+            npm run "$s"
+          fi
+        done
+        npx --yes expo-doctor
+
+    - name: Sonar test execution report
+      id: report
+      if: always()
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TESTS_DIR: ${{ inputs.tests-dir }}
+      run: |
+        set -euo pipefail
+        [[ "$TESTS_DIR" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "$TESTS_DIR" != *..* ]] || { echo "::error::tests-dir inválido"; exit 1; }
+        mkdir -p coverage
+        node "$GITHUB_ACTION_PATH/jest.mjs" convert "$RUNNER_TEMP/jest-results.json" coverage/sonar-test-execution.xml "$TESTS_DIR"
+        [[ -f coverage/sonar-test-execution.xml ]] && echo "path=coverage/sonar-test-execution.xml" >> "$GITHUB_OUTPUT" || true
+
+    - name: Upload reports
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: rn-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ inputs.working-directory }}/coverage/
+        retention-days: 7
+        if-no-files-found: warn

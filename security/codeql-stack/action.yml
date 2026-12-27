@@ -71,10 +71,10 @@ runs:
     - name: Setup Android
       id: android
       if: inputs.stack == 'android'
-      uses: cvch29/platform-actions/domains/mobile/android/setup@main
+      uses: cvch29/platform-actions/domains/mobile/android/config/setup@main
     - name: Setup iOS
       if: inputs.stack == 'ios'
-      uses: cvch29/platform-actions/domains/mobile/ios/setup@main
+      uses: cvch29/platform-actions/domains/mobile/ios/config/setup@main
 
     - name: CodeQL
       uses: cvch29/platform-actions/security/codeql-scan@main

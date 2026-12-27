@@ -1,0 +1,51 @@
+name: mobile-android-dexguard-setup
+description: >-
+  Prepara DexGuard para el build de Gradle. Modo distribution: descarga el zip por HTTPS (TLS verificado), comprueba
+  su sha256, lo extrae en destination y exporta DEXGUARD_HOME. Modo gradle-plugin: escribe las credenciales del Maven
+  de Guardsquare en ~/.gradle/gradle.properties y, si se indica, una llave SSH con known_hosts explícito vía
+  GIT_SSH_COMMAND. Al final del job retira credenciales y llave. La licencia no pasa por esta action: DexGuard la lee
+  de DEXGUARD_LICENSE en el env del step de Gradle.
+author: DevSecOps
+
+inputs:
+  mode:
+    description: "distribution | gradle-plugin."
+    required: true
+  distribution-url:
+    description: "Modo distribution: URL HTTPS del zip de DexGuard (secret si lleva SAS token)."
+    required: false
+    default: ""
+  distribution-sha256:
+    description: "Modo distribution: sha256 esperado del zip."
+    required: false
+    default: ""
+  destination:
+    description: "Modo distribution: carpeta de instalación, relativa al workspace. Su nombre debe contener dexguard."
+    required: false
+    default: "../dexguard"
+  maven-username:
+    description: "Modo gradle-plugin: usuario del Maven de Guardsquare (secret)."
+    required: false
+    default: ""
+  maven-password:
+    description: "Modo gradle-plugin: password del Maven de Guardsquare (secret)."
+    required: false
+    default: ""
+  ssh-key:
+    description: "Modo gradle-plugin: llave SSH privada para repos de Guardsquare (secret). Requiere known-hosts."
+    required: false
+    default: ""
+  known-hosts:
+    description: "Líneas de known_hosts de los hosts a los que se conecta ssh-key (ssh-keyscan revisado, no en runtime)."
+    required: false
+    default: ""
+
+outputs:
+  dexguard-home:
+    description: "Modo distribution: ruta absoluta de DexGuard."
+
+runs:
+  using: node24
+  main: dist/index.mjs
+  post: dist/index.mjs
+  post-if: always()

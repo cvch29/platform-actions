@@ -1,0 +1,24 @@
+name: mobile-ios-xcode-project-settings
+description: >-
+  Escribe build settings en un target y configuración de un .xcodeproj con la gem xcodeproj (incluida en CocoaPods):
+  firma manual, perfil, Team ID, flags. Falla con un mensaje claro si el target o la configuración no existen.
+author: DevSecOps
+
+inputs:
+  project:
+    description: "Ruta al .xcodeproj."
+    required: true
+  target:
+    description: "Nombre del target."
+    required: true
+  configuration:
+    description: "Configuración (Release, Debug, ...)."
+    required: false
+    default: "Release"
+  options:
+    description: "Build settings a escribir, uno por línea: CLAVE=VALOR (el valor puede llevar comas, espacios y =)."
+    required: true
+
+runs:
+  using: node24
+  main: dist/index.mjs

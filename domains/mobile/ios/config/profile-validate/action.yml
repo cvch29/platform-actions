@@ -1,0 +1,44 @@
+name: mobile-ios-profile-validate
+description: >-
+  Valida un perfil .mobileprovision firmado: vigencia (aviso si vence pronto), tipo esperado, bundle id y, con
+  p12-fingerprint, que el perfil incluya el certificado del .p12 (si no, la firma falla en el archive).
+author: DevSecOps
+
+inputs:
+  profile-path:
+    description: "Ruta al .mobileprovision."
+    required: true
+  p12-fingerprint:
+    description: "Huella SHA-1 del certificado de firma (output p12-fingerprint de p12-validate). Vacío = no se valida."
+    required: false
+    default: ""
+  bundle-id:
+    description: "Bundle id que debe cubrir el perfil (acepta el comodín del perfil). Vacío = no se valida."
+    required: false
+    default: ""
+  expected-type:
+    description: "Tipo esperado: app-store | ad-hoc | development | enterprise. Vacío = no se valida."
+    required: false
+    default: ""
+  expiry-warning-days:
+    description: "Días antes del vencimiento a partir de los cuales se emite un aviso."
+    required: false
+    default: "60"
+
+outputs:
+  uuid:
+    description: "UUID del perfil (para PROVISIONING_PROFILE_SPECIFIER)."
+  name:
+    description: "Nombre del perfil."
+  team-id:
+    description: "Team ID del perfil."
+  bundle-id:
+    description: "Bundle id (o patrón) que cubre el perfil."
+  type:
+    description: "app-store | ad-hoc | development | enterprise."
+  expires-at:
+    description: "Fecha de vencimiento en ISO 8601."
+
+runs:
+  using: node24
+  main: dist/index.mjs

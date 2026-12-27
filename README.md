@@ -34,12 +34,21 @@ platform-actions/
     │   └── azure-functions/        deploy · slot-swap · function-key
     ├── backend-api/                contrato y publicación: openapi-lint · breaking-changes · apim-api · apim-publish
     ├── library/build/              librerías maven · gradle · npm: verify (pruebas + Sonar) · publish (GitHub Packages)
-    └── mobile/
-        ├── android/                setup (usa sdk-setup) · sdk-setup · build-test · build-release · crashlytics-symbols · dynatrace-symbols
-        ├── ios/                    setup (usa xcode-select) · xcode-select · build-test · build-release (configuration Release o Chaos) · crashlytics-symbols · dynatrace-symbols
-        ├── react-native/           setup · build-test (el binario lo hacen android/ios tras expo prebuild)
-        ├── distribute/             firebase · kobiton · google-play · app-store
-        └── library-publish/ · library-distribute/   librerías android (AAR) e ios (XCFramework → CocoaPods + SPM) al registro de artefactos
+    └── mobile/                     android · ios · react-native, cada una en config/ · package/ · distribute/
+        ├── android/
+        │   ├── config/             setup (usa sdk-setup) · sdk-setup · dexguard-setup
+        │   ├── package/            test · build-test · build-release · app-size · store-compliance · firebase-test-lab
+        │   └── distribute/         firebase-distribute · kobiton-upload · google-play · crashlytics-symbols · dynatrace-symbols · library-publish
+        ├── ios/
+        │   ├── config/             setup (usa xcode-select) · xcode-select · p12-validate · keychain-import · profile-install · profile-validate
+        │   │                       xcode-build-settings · xcode-project-settings · app-config · ixguard-install · ixguard-toolchain
+        │   ├── package/            test · build-test · build-release (configuration Release o Chaos) · xcode-archive · xcode-export
+        │   │                       ixguard-obfuscate · app-size · store-compliance · firebase-test-lab
+        │   └── distribute/         firebase-distribute · kobiton-upload · app-store · testflight-build-check · crashlytics-symbols
+        │                           dynatrace-symbols · library-publish · library-distribute
+        └── react-native/
+            ├── config/             setup
+            └── package/            test · build-test (el binario lo hacen android/ios tras expo prebuild)
 ```
 
 Cada stack implementa el mismo contrato, así los workflows de plataforma solo eligen el stack:
@@ -163,20 +172,26 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
 | **domains/backend-ms/db-migration** | — | Flyway (`validate` / `info` / `migrate`) o Liquibase (`validate` / `status` / `update`) con las imágenes oficiales fijadas por digest; credenciales solo por variables de entorno del contenedor |
 | **domains/library/build** | — | `mode: verify` (build + pruebas + Sonar con el scanner del stack) · `mode: publish` (fija la versión y publica en GitHub Packages; idempotente en maven y npm) |
-| **domains/mobile/library-publish** | — | Librerías móviles en el registro de artefactos: android publica las `MavenPublication` (AAR) en el Maven hosted con `-Pversion`; ios compila el XCFramework, sube el zip al raw hosted y llama a `library-distribute`. Idempotente |
-| **domains/mobile/library-distribute** | — | iOS binario: podspec en el repo de Specs de CocoaPods y, con https, `Package.swift` con `binaryTarget` + tag en el repo SPM; commits firmados por la App. Una versión publicada no se reemplaza |
-| **domains/mobile/android/crashlytics-symbols** · **domains/mobile/ios/crashlytics-symbols** | — | Símbolos a Firebase Crashlytics: android `mapping.txt` con firebase-tools (`crashlytics:mappingfile:upload --resource-file` con el mapping file id compilado en la app) + `.so` nativas (`crashlytics:symbols:upload`), WIF de GCP · ios dSYM con `upload-symbols` del SDK (CocoaPods o SPM). Cada plataforma recibe solo sus inputs |
-| **domains/mobile/firebase-test-lab** | — | Pruebas en Firebase Test Lab con gcloud (WIF): android `robo` (sin escribir pruebas) o `instrumentation`, ios `xctest`; resultado por dispositivo en el resumen, falla si alguna prueba falla |
-| **domains/mobile/app-size** | — | Tamaño de APK / AAB / IPA en el resumen y presupuesto opcional (`max-mb`, `max-growth-percent` sobre `baseline-bytes`) |
-| **domains/mobile/store-compliance** | — | Antes de las tiendas: android `bundletool validate` + `targetSdkVersion` mínimo + permisos sensibles que exigen declaración en Play Console · ios `PrivacyInfo.xcprivacy` (app y frameworks) + vigencia del perfil embebido. Por defecto solo anota |
-| **domains/mobile/android/dynatrace-symbols** · **domains/mobile/ios/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado). Cada plataforma recibe solo sus inputs |
-| **domains/mobile/distribute** | `firebase` · `kobiton` · `google-play` · `app-store` | App Distribution (WIF) · App Repository de Kobiton (`uploadUrl` → S3 → `POST /apps`; outputs `app`, `version-id`, `app-id`) · fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
+| **domains/mobile/android/package/test** · **ios/package/test** · **react-native/package/test** | — | Verificación en un solo paso: setup + lint/pruebas/cobertura (Gradle · xcodebuild · scripts npm) + Sonar + reporte de pruebas. Cada plataforma recibe solo sus inputs (ios: `scheme`, `sources`, `tests`). En react-native, si el script de pruebas es jest, también envía a Sonar el reporte de ejecución de pruebas (`__tests__/`) |
+| **domains/mobile/android/distribute/library-publish** · **ios/distribute/library-publish** | — | Librerías en el registro de artefactos: android publica las `MavenPublication` (AAR) en el Maven hosted con `-Pversion`; ios compila el XCFramework, sube el zip al raw hosted y llama a `ios/distribute/library-distribute`. Idempotente |
+| **domains/mobile/ios/distribute/library-distribute** | — | iOS binario: podspec en el repo de Specs de CocoaPods y, con https, `Package.swift` con `binaryTarget` + tag en el repo SPM; commits firmados por la App. Una versión publicada no se reemplaza |
+| **domains/mobile/android/distribute/crashlytics-symbols** · **domains/mobile/ios/distribute/crashlytics-symbols** | — | Símbolos a Firebase Crashlytics: android `mapping.txt` con firebase-tools (`crashlytics:mappingfile:upload --resource-file` con el mapping file id compilado en la app) + `.so` nativas (`crashlytics:symbols:upload`), WIF de GCP · ios dSYM con `upload-symbols` del SDK (CocoaPods o SPM). Cada plataforma recibe solo sus inputs |
+| **domains/mobile/android/package/firebase-test-lab** · **ios/package/firebase-test-lab** | — | Pruebas en Firebase Test Lab con gcloud (WIF): android `robo` (sin escribir pruebas) o `instrumentation`, ios XCTest; resultado por dispositivo en el resumen, falla si alguna prueba falla |
+| **domains/mobile/android/package/app-size** · **ios/package/app-size** | — | Tamaño de APK / AAB o de la IPA (también sin comprimir) en el resumen y presupuesto opcional (`max-mb`, `max-growth-percent` sobre `baseline-bytes`) |
+| **domains/mobile/android/package/store-compliance** · **ios/package/store-compliance** | — | Antes de las tiendas: android `bundletool validate` + `targetSdkVersion` mínimo + permisos sensibles que exigen declaración en Play Console · ios `PrivacyInfo.xcprivacy` (app y frameworks) + vigencia del perfil embebido. Por defecto solo anota |
+| **domains/mobile/android/distribute/dynatrace-symbols** · **domains/mobile/ios/distribute/dynatrace-symbols** | — | Símbolos a Dynatrace por versión: android `mapping.txt` por API (`PUT /api/config/v1/symfiles/…`), ios dSYM con DTXDssClient (macOS, sha256 verificado). Cada plataforma recibe solo sus inputs |
+| **domains/mobile/android/distribute/firebase-distribute** · **ios/distribute/firebase-distribute** · **android/distribute/kobiton-upload** · **ios/distribute/kobiton-upload** | — | Firebase App Distribution (WIF) · App Repository de Kobiton (`uploadUrl` → S3 → `POST /apps`; outputs `app`, `version-id`, `app-id`) |
+| **domains/mobile/android/distribute/google-play** · **ios/distribute/app-store** | — | fastlane supply (upload/promote/halt) · fastlane + Spaceship (TestFlight/submit/pause) |
+| **domains/mobile/android/config/dexguard-setup** | — | DexGuard: distribución por HTTPS con sha256 obligatorio (`DEXGUARD_HOME`) o credenciales del plugin Gradle de Guardsquare y llave SSH con `known_hosts` explícito; retira credenciales al final. La licencia la lee DexGuard de `DEXGUARD_LICENSE` |
+| **domains/mobile/ios/config/p12-validate** · **keychain-import** · **profile-install** · **profile-validate** | — | Firma: valida el .p12 (vigencia, identidad, team) · keychain temporal con password aleatorio que se borra al final · instala perfiles por UUID (también para Xcode 16+) · valida perfil contra fingerprint, bundle id, tipo y vencimiento |
+| **domains/mobile/ios/config/xcode-build-settings** · **xcode-project-settings** · **app-config** · **xcode-archive** · **xcode-export** | — | Build granular (modelo NCD): lee build settings del target de aplicación · escribe build settings con la gem xcodeproj · placeholders, versión y build number · archive con DerivedData aislado y toolchain opcional · export con sha256 de la IPA |
+| **domains/mobile/ios/config/ixguard-install** · **ixguard-toolchain** · **ixguard-obfuscate** · **testflight-build-check** | — | iXGuard: instala el .pkg verificando sha256 · post-action de archive idempotente + `TOOLCHAINS` · protege el .xcarchive · App Store Connect: falla si el build number ya existe para la versión |
 
 ## Convenciones
 
-- Actions de terceros **solo oficiales** (GitHub o el fabricante de la herramienta: `actions`, `github`, `azure`, `docker`, `hashicorp`, `google-github-actions`, `aquasecurity`, `SonarSource`, `gradle`, `anchore`, `sigstore`, `port-labs`, `zaproxy`, `pnpm`, `ruby`, `hadolint`, `oasdiff`, `fortify`), fijadas por SHA de 40 caracteres con la versión en comentario; internas por tag inmutable. Si no hay una oficial, se crea una action propia (p. ej. `ios/xcode-select`, `android/sdk-setup`, `commit-lint`). `ci-lint.yml` y `workflow-lint` lo verifican.
+- Actions de terceros **solo oficiales** (GitHub o el fabricante de la herramienta: `actions`, `github`, `azure`, `docker`, `hashicorp`, `google-github-actions`, `aquasecurity`, `SonarSource`, `gradle`, `anchore`, `sigstore`, `port-labs`, `zaproxy`, `pnpm`, `ruby`, `hadolint`, `oasdiff`, `fortify`), fijadas por SHA de 40 caracteres con la versión en comentario; internas por tag inmutable. Si no hay una oficial, se crea una action propia (p. ej. `ios/config/xcode-select`, `android/config/sdk-setup`, `commit-lint`). `ci-lint.yml` y `workflow-lint` lo verifican.
 - Cada input con `description` y `required`; el primer step valida formato/rango (los `action.yml` no soportan `type`).
-- Datos controlables por usuarios solo vía `env:`; nunca se escribe en `GITHUB_ENV`/`GITHUB_PATH` (se usan outputs de step), salvo rutas de herramientas validadas que los pasos siguientes necesitan como entorno (`shared/github-api`, `android/sdk-setup`).
+- Datos controlables por usuarios solo vía `env:`; nunca se escribe en `GITHUB_ENV`/`GITHUB_PATH` (se usan outputs de step), salvo rutas de herramientas validadas que los pasos siguientes necesitan como entorno (`shared/github-api`, `android/config/sdk-setup`).
 - `ci-lint.yml` exige la estructura `<dominio>/<action>/action.yml`, inputs documentados y usados, y pinning; y para las actions JavaScript, formato + typecheck + tests + build (pnpm).
 - `domains/` agrupa las actions específicas de un tipo de componente; el resto de dominios son transversales a todos los stacks.
 - SemVer: mover o renombrar una action = MAJOR (v2 → v3 al crear `domains/` y mover `setup-java-maven`, `maven-verify` y `java-app-dist`).
