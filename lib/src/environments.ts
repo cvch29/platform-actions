@@ -2,16 +2,20 @@ import * as core from '@actions/core';
 
 import { fail } from './action.js';
 import { orNull, type GitHub } from './github.js';
+import { repoOwnership } from './ownership.js';
 
 export const ENVIRONMENTS = ['dev', 'qa', 'release-approval', 'prod', 'prod-approval'] as const;
 export type Env = (typeof ENVIRONMENTS)[number];
 
-export function deploymentRefs(env: Env, branching: 'tbd' | 'gitflow'): string[] {
+export const FEATURE_REFS = ['branch:feat/*', 'branch:feature/*', 'branch:fix/*'];
+
+export function deploymentRefs(env: Env, branching: 'tbd' | 'gitflow', dominio = ''): string[] {
+  const feature = dominio === 'mobile' ? FEATURE_REFS : [];
   switch (env) {
     case 'dev':
-      return [branching === 'tbd' ? 'branch:main' : 'branch:develop'];
+      return [branching === 'tbd' ? 'branch:main' : 'branch:develop', ...feature];
     case 'qa':
-      return ['branch:main', 'branch:develop', 'branch:release/*', 'branch:hotfix/*', 'tag:v*'];
+      return ['branch:main', 'branch:develop', 'branch:release/*', 'branch:hotfix/*', 'tag:v*', ...feature];
     case 'release-approval':
       return ['branch:release/*', 'branch:hotfix/*', 'tag:v*'];
     case 'prod':
@@ -76,6 +80,7 @@ export interface ApplyEnvironments {
   org: string;
   repo: string;
   branching: 'tbd' | 'gitflow';
+  dominio?: string;
   environments: Env[];
   releaseTeam: string;
   prodTeam: string;
@@ -84,13 +89,14 @@ export interface ApplyEnvironments {
 
 export async function applyEnvironments(gh: GitHub, o: ApplyEnvironments): Promise<void> {
   const extra = o.platformTeam ? [o.platformTeam] : [];
+  const dominio = o.dominio ?? (await repoOwnership(gh, o.org, o.repo)).dominio;
   const rows: string[][] = [];
   const wanted = o.environments.includes('prod') ? [...o.environments, 'prod-approval'] : o.environments;
   for (const env of ENVIRONMENTS) {
     if (!wanted.includes(env)) continue;
     const reviewers =
       env === 'release-approval' ? [o.releaseTeam, ...extra] : env === 'prod-approval' ? [o.prodTeam, ...extra] : [];
-    const refs = deploymentRefs(env, o.branching);
+    const refs = deploymentRefs(env, o.branching, dominio);
     await putEnvironment(gh, o.org, o.repo, env, { reviewers, refs });
     rows.push([`<code>${env}</code>`, reviewers.join(', ') || '—', refs.join(' ')]);
   }

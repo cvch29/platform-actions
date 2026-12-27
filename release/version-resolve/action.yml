@@ -3,6 +3,7 @@ description: >-
   Calcula la versión desde el primer encabezado versionado de CHANGELOG.md (## [X.Y.Z]).
   dev   -> vX.Y.Z-dev.<run_number> (si X.Y.Z ya fue liberada, la siguiente según los commits desde su tag:
            ! o BREAKING CHANGE = major, feat = minor, resto = patch, igual que release-cut). Sin tag Git.
+  feat  -> vX.Y.Z-feat.<run_number>, misma versión que dev, para builds de ramas feat/feature/fix. Sin tag Git.
   rc    -> siguiente vX.Y.Z-rc.N.
   final -> vX.Y.Z y el último rc que se promoverá.
   Requiere checkout con fetch-depth 0 (tags).
@@ -10,7 +11,7 @@ author: DevSecOps
 
 inputs:
   mode:
-    description: "Tipo de versión. Valores permitidos: dev | rc | final."
+    description: "Tipo de versión. Valores permitidos: dev | feat | rc | final."
     required: true
   expected-version:
     description: "GitFlow: versión X.Y.Z que exige el nombre de la rama release/X.Y.Z o hotfix/X.Y.Z (vacío = no validar)."
@@ -26,7 +27,7 @@ outputs:
     description: "Versión SemVer sin prefijo (X.Y.Z)."
     value: ${{ steps.calc.outputs.version }}
   tag:
-    description: "Tag calculado (vX.Y.Z-dev.N, vX.Y.Z-rc.N o vX.Y.Z)."
+    description: "Tag calculado (vX.Y.Z-dev.N, vX.Y.Z-feat.N, vX.Y.Z-rc.N o vX.Y.Z)."
     value: ${{ steps.calc.outputs.tag }}
   rc-tag:
     description: "En mode final: último rc de la versión (fuente de la promoción)."
@@ -48,7 +49,7 @@ runs:
         RUN_NUMBER: ${{ github.run_number }}
       run: |
         set -euo pipefail
-        [[ "$MODE" =~ ^(dev|rc|final)$ ]] || { echo "::error::mode debe ser dev|rc|final"; exit 1; }
+        [[ "$MODE" =~ ^(dev|feat|rc|final)$ ]] || { echo "::error::mode debe ser dev|feat|rc|final"; exit 1; }
         [[ -z "$EXPECTED" || "$EXPECTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::expected-version debe ser X.Y.Z"; exit 1; }
         [[ -f "$CHANGELOG" ]] || { echo "::error::No existe $CHANGELOG"; exit 1; }
         VERSION=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$CHANGELOG" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
@@ -58,7 +59,7 @@ runs:
         git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && RELEASED=true
         RC_TAG=""
         case "$MODE" in
-          dev)
+          dev|feat)
             if $RELEASED; then
               IFS=. read -r MA MI PA <<<"$VERSION"
               LOG=$(git log --format='%s%n%b' "v$VERSION..HEAD")
@@ -67,7 +68,7 @@ runs:
               else VERSION="$MA.$MI.$((PA + 1))"; BUMP="patch"; fi
               echo "::notice::v$MA.$MI.$PA ya certificada: próxima versión $VERSION ($BUMP según los commits desde el tag)"
             fi
-            TAG="v$VERSION-dev.$RUN_NUMBER" ;;
+            TAG="v$VERSION-$MODE.$RUN_NUMBER" ;;
           rc|final)
             if [[ -n "$EXPECTED" && "$EXPECTED" != "$VERSION" ]]; then
               echo "::error::La rama indica $EXPECTED pero CHANGELOG.md declara $VERSION"; exit 1
