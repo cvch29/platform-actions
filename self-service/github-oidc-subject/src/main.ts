@@ -30,17 +30,26 @@ async function main(): Promise<void> {
   const tribu = str('tribu', { required: true, pattern: NAME });
   const squad = str('squad', { required: true, pattern: NAME });
   const dominio = str('dominio', { required: true, pattern: NAME });
+  const stack = str('stack', { pattern: NAME });
   const dry = bool('dry-run');
   const listOnly = bool('list-only');
   const gh = client(str('token', { required: true }));
 
   const items = (await gh.paginate('GET /orgs/{org}/properties/values', {
     org,
-    repository_query: `props.tribu:${tribu} props.squad:${squad} props.dominio:${dominio}`,
+    repository_query: [
+      `props.tribu:${tribu}`,
+      `props.squad:${squad}`,
+      `props.dominio:${dominio}`,
+      stack && `props.stack:${stack}`,
+    ]
+      .filter(Boolean)
+      .join(' '),
     per_page: 100,
   })) as { repository_name: string }[];
   const repos = items.map((i) => i.repository_name).sort();
-  if (!repos.length) fail(`Ningún repo tiene tribu=${tribu}, squad=${squad}, dominio=${dominio}`);
+  if (!repos.length)
+    fail(`Ningún repo tiene tribu=${tribu}, squad=${squad}, dominio=${dominio}${stack ? `, stack=${stack}` : ''}`);
   core.setOutput('repositories', repos.join(','));
   if (listOnly) return core.info(`Repos: ${repos.join(', ')}`);
 
@@ -70,7 +79,10 @@ async function main(): Promise<void> {
   }
 
   await core.summary
-    .addHeading(`Subject OIDC · ${tribu}/${squad}/${dominio}${dry ? ' (dry-run)' : ''}`, 3)
+    .addHeading(
+      `Subject OIDC · ${[tribu, squad, dominio, stack].filter(Boolean).join('/')}${dry ? ' (dry-run)' : ''}`,
+      3,
+    )
     .addRaw(`Plantilla: <code>${desired().include_claim_keys!.join(', ')}</code>`, true)
     .addTable([['Repo', 'Plantilla actual', 'Acción'].map((data) => ({ data, header: true })), ...rows])
     .write();

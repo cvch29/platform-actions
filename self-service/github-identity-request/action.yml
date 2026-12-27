@@ -1,10 +1,11 @@
 name: github-identity-request
 description: >-
   Alta o baja de la identidad de Azure que usan los pipelines de los repos con una combinación de custom properties tribu +
-  squad + dominio. Valida la combinación contra el catálogo de platform-infrastructure (catalog/tribus.json y
-  catalog/dominios.json) y los valores permitidos de dominio en la organización, lista los repos que la tienen y abre un PR
-  con environments/<ambiente>/tribus/registro.json. La baja de la última identidad de una tribu en un ambiente se rechaza:
-  dejaría su Key Vault sin uso y el stack lo protege con prevent_destroy.
+  squad + dominio (+ stack en los dominios con una identidad por stack). Valida la combinación contra el catálogo de
+  platform-infrastructure (catalog/tribus.json y catalog/dominios.json) y los valores permitidos de dominio en la
+  organización, lista los repos que la tienen y abre un PR con environments/<ambiente>/tribus/registro.json. La baja de la
+  última identidad de una tribu en un ambiente se rechaza: dejaría su Key Vault sin uso y el stack lo protege con
+  prevent_destroy.
 author: DevSecOps
 
 inputs:
@@ -30,6 +31,10 @@ inputs:
   dominio:
     description: "Dominio (catalog/dominios.json y custom property dominio)."
     required: true
+  stack:
+    description: "Stack (custom property stack). Solo en dominios con una identidad por stack (key_vault_por_stack en catalog/dominios.json, ej. mobile: android | ios); vacío en los demás: su identidad cubre todos sus stacks."
+    required: false
+    default: ""
   environments:
     description: "Ambientes separados por coma: dev, qa, prod."
     required: true

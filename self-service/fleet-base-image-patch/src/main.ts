@@ -12,8 +12,8 @@ import { nextPatch } from '@platform-actions/lib/semver';
 
 import { pinDigest } from './dockerfile.js';
 
-async function selectRepos(gh: GitHub, org: string, family: string, stack: string): Promise<string[]> {
-  const q = [family && `props.family:${family}`, stack && `props.stack:${stack}`].filter(Boolean).join(' ');
+async function selectRepos(gh: GitHub, org: string, dominio: string, stack: string): Promise<string[]> {
+  const q = [dominio && `props.dominio:${dominio}`, stack && `props.stack:${stack}`].filter(Boolean).join(' ');
   const byProps = await tolerant(
     gh
       .paginate('GET /orgs/{org}/properties/values', { org, repository_query: q, per_page: 100 })
@@ -21,7 +21,7 @@ async function selectRepos(gh: GitHub, org: string, family: string, stack: strin
     [] as string[],
   );
   if (byProps.length) return byProps;
-  const s = [`org:${org}`, 'archived:false', family && `topic:family-${family}`, stack && `topic:stack-${stack}`]
+  const s = [`org:${org}`, 'archived:false', dominio && `topic:dominio-${dominio}`, stack && `topic:stack-${stack}`]
     .filter(Boolean)
     .join(' ');
   return (await gh.paginate(gh.rest.search.repos, { q: s, per_page: 100 })).map((r) => r.name);
@@ -54,8 +54,8 @@ async function main(): Promise<void> {
     pattern: /^[A-Za-z0-9 ._:/#()-]{3,120}$/,
     message: 'reason: 3-120 caracteres (letras, números, espacios y . _ : / # ( ) -)',
   });
-  const family = str('family', { pattern: /^[a-z0-9-]{1,30}$/, message: 'family/stack inválidos' });
-  const stack = str('stack', { pattern: /^[a-z0-9-]{1,30}$/, message: 'family/stack inválidos' });
+  const dominio = str('dominio', { pattern: /^[a-z0-9-]{1,30}$/, message: 'dominio/stack inválidos' });
+  const stack = str('stack', { pattern: /^[a-z0-9-]{1,30}$/, message: 'dominio/stack inválidos' });
   const explicit = list(
     str('repositories', { pattern: /^[A-Za-z0-9_.,\s-]*$/, message: 'repositories/exclude inválidos' }),
   );
@@ -68,12 +68,12 @@ async function main(): Promise<void> {
   const limit = int('limit', 1, 100);
   const dry = bool('dry-run');
   const platform = str('platform-reviewers-team', { pattern: RX.team });
-  if (!explicit.length && !family && !stack)
-    fail('Indica repositories o al menos un selector (family / stack): no se recorre toda la organización a ciegas');
+  if (!explicit.length && !dominio && !stack)
+    fail('Indica repositories o al menos un selector (dominio / stack): no se recorre toda la organización a ciegas');
   const gh = client(str('token', { required: true }));
   const platformId = platform && !dry ? await teamId(gh, org, platform) : null;
 
-  const selected = [...new Set(explicit.length ? explicit : await selectRepos(gh, org, family, stack))]
+  const selected = [...new Set(explicit.length ? explicit : await selectRepos(gh, org, dominio, stack))]
     .filter((r) => !exclude.includes(r))
     .sort();
   if (!selected.length) fail('Ningún repositorio coincide con la selección');

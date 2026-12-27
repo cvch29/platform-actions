@@ -20,7 +20,7 @@ describe('plan de custom properties', () => {
   });
   it('tipo distinto = conflicto', () => {
     expect(
-      plan([{ property_name: 'family', value_type: 'string' }]).find((p) => p.want.property_name === 'family')!.action,
+      plan([{ property_name: 'stack', value_type: 'string' }]).find((p) => p.want.property_name === 'stack')!.action,
     ).toBe('conflicto');
   });
 });

@@ -45,7 +45,7 @@ inputs:
     description: "Subscription ID."
     required: true
   identities:
-    description: "Variable AZURE_GH_IDENTITIES: identidad y Key Vault de la tribu según tribu, squad, dominio y environment del token (ver shared/azure-login). Vacío = azure-client-id y el Key Vault de los archivos."
+    description: "Variable AZURE_GH_IDENTITIES: identidad y Key Vault de la tribu según tribu, squad, dominio, stack y environment del token (ver shared/azure-login). Vacío = azure-client-id y el Key Vault de los archivos."
     required: false
     default: ""
   working-directory:

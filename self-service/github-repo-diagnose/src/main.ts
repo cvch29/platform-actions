@@ -62,9 +62,9 @@ async function main(): Promise<void> {
     (await orNull(gh.rest.repos.get(R))) ?? fail(`No existe ${org}/${name} o la App no está instalada en él`);
 
   const props = await repoProperties(gh, org, name);
-  for (const p of ['tribu', 'squad', 'family', 'stack', 'branching'])
+  for (const p of ['tribu', 'squad', 'dominio', 'stack', 'branching'])
     props[p] ? ok(`property \`${p}\``, props[p]!) : bad(`property \`${p}\``, 'sin valor (github-repo-create la fija)');
-  const family = props.family ?? '',
+  const dominio = props.dominio ?? '',
     branching = props.branching ?? '';
 
   if (info.allow_auto_merge) ok('Allow auto-merge', 'activo');
@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     'PLATFORM_APP_PRIVATE_KEY',
     'SONAR_TOKEN',
     'AZURE_TENANT_ID',
-    ...(family === 'mobile'
+    ...(['mobile', 'library'].includes(dominio)
       ? []
       : ['AZURE_SUBSCRIPTION_ID_NONPROD', 'AZURE_CLIENT_ID_CI', 'AZURE_CLIENT_ID_DEV', 'AZURE_CLIENT_ID_QA']),
   ];
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
     secrets.has(s)
       ? ok(`secret \`${s}\``, 'disponible')
       : bad(`secret \`${s}\``, 'falta (repo u org con el repo habilitado)');
-  for (const s of ['PORT_CLIENT_ID', 'PORT_CLIENT_SECRET', 'ARTIFACT_USERNAME', 'ARTIFACT_PASSWORD'])
+  for (const s of ['ARTIFACT_USERNAME', 'ARTIFACT_PASSWORD'])
     secrets.has(s) ? ok(`secret \`${s}\``, 'disponible') : warn(`secret \`${s}\``, 'no disponible (opcional)');
 
   const vars = new Map<string, string>();
@@ -111,10 +111,6 @@ async function main(): Promise<void> {
       `formato inválido (${clientId.length} caracteres): debe ser el Client ID (Iv…)`,
     );
   else bad('var `PLATFORM_APP_CLIENT_ID`', 'falta');
-  const pe = vars.get('PORT_ENABLED') ?? '';
-  ['', 'true', 'false'].includes(pe)
-    ? ok('var `PORT_ENABLED`', pe || 'true (default)')
-    : bad('var `PORT_ENABLED`', `'${pe}' (true | false)`);
   for (const [v, repo, def] of [
     ['PLATFORM_CHARTS_REF', 'platform-charts', 'v2.2.0'],
     ['PLATFORM_TESTING_REF', 'platform-testing-automation', 'v3.0.0'],
@@ -301,7 +297,7 @@ async function main(): Promise<void> {
   ])
     wf.has(w)
       ? ok(`workflow \`${w}\``, 'existe')
-      : (w === 'workflow-dev.yml' || (w === 'workflow-rollback.yml' && family === 'library') ? warn : bad)(
+      : (w === 'workflow-dev.yml' || (w === 'workflow-rollback.yml' && dominio === 'library') ? warn : bad)(
           `workflow \`${w}\``,
           'falta',
         );
@@ -322,7 +318,7 @@ async function main(): Promise<void> {
   await core.summary
     .addHeading(`Diagnóstico de <code>${org}/${name}</code>`, 3)
     .addRaw(
-      `Familia: <code>${family || '?'}</code> · ramas: <code>${branching || '?'}</code> · errores: <b>${errors}</b> · avisos: ${warnings}`,
+      `Dominio: <code>${dominio || '?'}</code> · ramas: <code>${branching || '?'}</code> · errores: <b>${errors}</b> · avisos: ${warnings}`,
       true,
     )
     .addTable([['', 'Revisión', 'Resultado'].map((data) => ({ data, header: true })), ...rows])

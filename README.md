@@ -4,7 +4,7 @@ Actions organizadas **por dominio**, una responsabilidad por action: **composite
 
 ```yaml
 uses: cvch29/platform-actions/<dominio>/<action>@main
-uses: cvch29/platform-actions/domains/<familia>/<stack>/<action>@main
+uses: cvch29/platform-actions/domains/<dominio>/<stack>/<action>@main
 ```
 
 ```
@@ -62,7 +62,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **shared** | `github-api` | Deja `lib/github-api.sh` disponible para los scripts inline de un workflow (exporta `GITHUB_API_SH`). **No se usa GitHub CLI (`gh`)**: REST / GraphQL con el token del paso (`GH_TOKEN`), con `--paginate`, `--jq`, `-f`/`-F` y `release` (view, finals, download, create). Las actions no lo usan: la lógica de API va en actions JavaScript |
 | | `pr-gate` | Gate final del pipeline de PR (`PR / PR gate`): aprueba o bloquea según el resultado de cada job y deja un resumen con contexto del PR, estado, duración y enlace por job, pasos que fallaron o avisaron, motivo de los jobs omitidos, Quality Gate de SonarQube con enlace al análisis y tablas de condiciones y métricas, más el enlace al artifact `sonar-report` (outputs `sonar-quality-gate` / `sonar-dashboard-url` / `sonar-summary` de quality; si faltan, arma el enlace con `sonar-host-url` y `sonar-project-key`) y qué revisar. Publica el mismo resumen como comentario del PR, que se actualiza en cada run (`comment`). Lee los jobs del run con `actions: read` (sin él, solo el resultado por job) y comenta con `pull-requests: write` |
 | | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la tribu dueña (`<tribu>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
-| | `repo-properties` | Lee las custom properties del repo (tribu, squad, dominio, family, stack, branching y las demás), las publica en el summary y las expone como outputs; falla si no puede leerlas |
+| | `repo-properties` | Lee las custom properties del repo (tribu, squad, dominio, stack, branching y las demás) agrupadas en Ownership, Componente, Flujo, Calidad y Otras, las publica en el summary y las expone como outputs; falla si no puede leerlas |
 | | `build-task` | Permite o rechaza el task que envía la app, en el PR y en el build, según `allowlist.yml` (mantenida por DevSecOps): `stacks.<stack>.default` (`pr` y `build`) y `tasks[]` con `task` y `environments` (`pr \| desarrollo \| calidad \| produccion`) obligatorios, `tribus` y `repos` opcionales (sin ellos vale para todos). La tribu sale de la custom property; coincidencia exacta. En `produccion` exige el task registrado en el Release del rc (`certified-tag`, `certified-file`). `src/lint.ts` revisa la lista en las pruebas del PR |
 | | `dependency-cache` | Caché de npm, Go o pip en modo `read`, `write` (solo en `main` o `develop`) o `none`; en un tag siempre `none`. La usan los `setup` de cada stack |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
@@ -135,7 +135,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<tribu>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Tribu/squad (custom properties/topics del repo) y los equipos por rol de la tribu (`<tribu>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-gitops-aks/envs` |
 | | `fleet-base-image-patch` | Rama de parche por repo desde la versión en prod con el digest nuevo de la imagen base (sin checkout, commit firmado por la App); agrega al equipo de plataforma como reviewer de `release-approval` y `prod-approval` (`platform-reviewers-team`); reporte de flota por estado |
-| | `github-org-custom-properties` | Esquema de custom properties de la organización (tribu, squad, family, stack, branching, dominio): plan + aplicación idempotente sin quitar valores |
+| | `github-org-custom-properties` | Esquema de custom properties de la organización (tribu, squad, dominio, stack, branching): plan + aplicación idempotente sin quitar valores |
 | | `github-identity-request` | Alta o baja de la identidad de Azure de una combinación tribu + squad + dominio: valida contra `platform-infrastructure/catalog` y abre un PR con `environments/<ambiente>/tribus/registro.json` |
 | | `github-identity-publish` | Publica el client ID y el Key Vault de cada identidad de un ambiente en la variable de organización `AZURE_GH_IDENTITIES` |
 | | `github-oidc-subject` | Plantilla del subject OIDC (`repository_owner_id`, `repo_property_tribu`, `repo_property_squad`, `repo_property_dominio`, `environment`) en los repos de una combinación; `dry-run` por defecto |

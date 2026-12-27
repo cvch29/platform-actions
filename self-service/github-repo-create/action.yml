@@ -1,7 +1,7 @@
 name: github-repo-create
 description: >-
   Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su tribu/squad:
-  custom properties tribu, squad, family, stack, branching; topics para Port; permisos por rol (<tribu>-dev, <tribu>-dev-lt,
+  custom properties tribu, squad, dominio, stack, branching; topics; permisos por rol (<tribu>-dev, <tribu>-dev-lt,
   <tribu>-qa y seguridad write, operación read, plataforma admin; retira los equipos jerárquicos tribu-*/squad-*); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
   y CODEOWNERS generado (* → <tribu>-dev-lt). Reejecutable: si el repo ya existe y pertenece al mismo squad, reconcilia la configuración.
   adopt: regulariza un repo EXISTENTE creado fuera del self-service y sin dueño (sin custom property ni topic de squad):
@@ -40,11 +40,11 @@ inputs:
   squad:
     description: "Squad dueño."
     required: true
-  family:
-    description: "Familia. Valores permitidos: backend-ms | backend-fun | mobile | library | infra."
+  dominio:
+    description: "Dominio. Valores permitidos: backend-ms | backend-fun | backend-api | mobile | library | infra."
     required: true
   stack:
-    description: "Stack. Valores permitidos: java | nodejs | golang | python | android | ios | react-native | terraform | none."
+    description: "Stack del dominio. backend-ms: java | nodejs | golang · backend-fun: python · backend-api: openapi · mobile: android | ios | react-native · library: maven | gradle | npm | android | ios · infra: terraform | none."
     required: true
   branching-strategy:
     description: "Estrategia de ramas. Valores permitidos: tbd | gitflow."

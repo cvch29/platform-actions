@@ -1,4 +1,11 @@
-export const KNOWN = ['tribu', 'squad', 'dominio', 'family', 'stack', 'branching'] as const;
+export const KNOWN = ['tribu', 'squad', 'dominio', 'stack', 'branching'] as const;
+
+const GROUPS: [string, (name: string) => boolean][] = [
+  ['Ownership', (n) => n === 'tribu' || n === 'squad'],
+  ['Componente', (n) => n === 'dominio' || n === 'stack'],
+  ['Flujo', (n) => n === 'branching'],
+  ['Calidad', (n) => n.includes('quality')],
+];
 
 export type Properties = Record<string, string>;
 
@@ -11,7 +18,14 @@ export function normalize(values: { property_name: string; value: unknown }[]): 
   return out;
 }
 
+export const label = (name: string): string => name.replace(/^property_/, '');
+
 export function rows(props: Properties): string[][] {
   const names = [...new Set([...KNOWN, ...Object.keys(props).sort()])];
-  return names.map((n) => [n, props[n] ?? '—']);
+  const group = (n: string) => GROUPS.find(([, match]) => match(n))?.[0] ?? 'Otras';
+  const order = [...GROUPS.map(([g]) => g), 'Otras'];
+  const sorted = names
+    .map((n, i) => ({ n, g: group(n), i }))
+    .sort((a, b) => order.indexOf(a.g) - order.indexOf(b.g) || a.i - b.i);
+  return sorted.map(({ n, g }, k) => [k > 0 && sorted[k - 1]!.g === g ? '' : g, label(n), props[n] ?? '—']);
 }

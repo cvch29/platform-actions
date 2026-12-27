@@ -4,7 +4,20 @@ import { fail, run } from '@platform-actions/lib/action';
 import { footer, gitopsRepo, ok, openPr, read, type GitopsRepo } from '@platform-actions/lib/gitops';
 import { choice, list, RX, str } from '@platform-actions/lib/inputs';
 
-import { apply, key, NAME, parse, query, serialize, TRIBU, validate, type Catalog, type Entry } from './registro.js';
+import {
+  apply,
+  entry,
+  key,
+  NAME,
+  parse,
+  query,
+  serialize,
+  stacksOf,
+  TRIBU,
+  validate,
+  type Catalog,
+  type Entry,
+} from './registro.js';
 
 const ENVS = ['dev', 'qa', 'prod'];
 
@@ -42,15 +55,12 @@ async function repositories(r: GitopsRepo, org: string, e: Entry): Promise<strin
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
   const r = gitopsRepo(core.getInput('token'), core.getInput('infra-repository'), core.getInput('infra-ref') || 'main');
-  const e: Entry = {
-    tribu: str('tribu', {
-      required: true,
-      pattern: TRIBU,
-      message: 'tribu: minúscula, sin guiones, 2 a 13 caracteres',
-    }),
-    squad: str('squad', { required: true, pattern: NAME, message: 'squad: kebab-case, 2 a 40 caracteres' }),
-    dominio: str('dominio', { required: true, pattern: NAME, message: 'dominio: kebab-case, 2 a 40 caracteres' }),
-  };
+  const e: Entry = entry(
+    str('tribu', { required: true, pattern: TRIBU, message: 'tribu: minúscula, sin guiones, 2 a 13 caracteres' }),
+    str('squad', { required: true, pattern: NAME, message: 'squad: kebab-case, 2 a 40 caracteres' }),
+    str('dominio', { required: true, pattern: NAME, message: 'dominio: kebab-case, 2 a 40 caracteres' }),
+    str('stack', { pattern: NAME, message: 'stack: kebab-case, 2 a 40 caracteres' }),
+  );
   const accion = choice('action', ['alta', 'baja'] as const);
   const envs = list(core.getInput('environments'));
   if (!envs.length || envs.some((x) => !ENVS.includes(x))) fail('environments: dev, qa, prod');
@@ -92,7 +102,14 @@ async function main(): Promise<void> {
   if (!done.length) fail(`Sin cambios: ${key(e)} ${accion === 'alta' ? 'ya está' : 'no está'} en ${envs.join(', ')}`);
 
   const verb = accion === 'alta' ? 'alta' : 'baja';
-  const slug = `${e.tribu}-${e.squad}-${e.dominio}`;
+  const slug = key(e).split('/').join('-');
+  const dominio = catalog.dominios[e.dominio]!;
+  const subjects = stacksOf(dominio, e)
+    .map(
+      (s) =>
+        `- \`repository_owner_id:<org>:repo_property_tribu:${e.tribu}:repo_property_squad:${e.squad}:repo_property_dominio:${e.dominio}:repo_property_stack:${s}:environment:<ambiente>\``,
+    )
+    .join('\n');
   const reposText = repos.length
     ? repos.map((n) => `- \`${n}\``).join('\n')
     : '_Ningún repo tiene hoy esta combinación de custom properties._';
@@ -108,8 +125,8 @@ async function main(): Promise<void> {
     `selfservice/github-identity-${verb}-${slug}`,
     `feat(tribus): ${verb} de identidad ${key(e)} en ${done.join(', ')}`,
     `${verb[0]!.toUpperCase()}${verb.slice(1)} de la identidad de GitHub Actions para \`${key(e)}\` en ${done.join(', ')}.\n\n` +
-      `Subject: \`repository_owner_id:<org>:repo_property_tribu:${e.tribu}:repo_property_squad:${e.squad}:repo_property_dominio:${e.dominio}:environment:<ambiente>\`\n\n` +
-      `Permisos del dominio \`${e.dominio}\`: ${catalog.dominios[e.dominio]!.grants.map((g) => `\`${g}\``).join(', ')}.\n\n` +
+      `Subjects (uno por stack):\n\n${subjects}\n\n` +
+      `Permisos del dominio \`${e.dominio}\`: ${dominio.grants.map((g) => `\`${g}\``).join(', ')}.\n\n` +
       `Repos con esta combinación hoy:\n\n${reposText}\n\n${next}` +
       footer(core.getInput('requester')),
     additions,

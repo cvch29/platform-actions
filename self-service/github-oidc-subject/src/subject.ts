@@ -3,6 +3,7 @@ export const CLAIM_KEYS = [
   'repo_property_tribu',
   'repo_property_squad',
   'repo_property_dominio',
+  'repo_property_stack',
   'environment',
 ] as const;
 

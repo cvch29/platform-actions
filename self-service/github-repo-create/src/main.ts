@@ -6,6 +6,15 @@ import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
 import { tribuTeams } from '@platform-actions/lib/teams';
 
+const STACKS = {
+  'backend-ms': ['java', 'nodejs', 'golang'],
+  'backend-fun': ['python'],
+  'backend-api': ['openapi'],
+  mobile: ['android', 'ios', 'react-native'],
+  library: ['maven', 'gradle', 'npm', 'android', 'ios'],
+  infra: ['terraform', 'none'],
+} as const;
+
 async function main(): Promise<void> {
   const adopt = bool('adopt');
   const org = str('organization', { required: true, pattern: RX.org });
@@ -24,18 +33,8 @@ async function main(): Promise<void> {
   const template = str('template-repository', { pattern: RX.repoFull });
   const tribu = str('tribu', { required: true, pattern: RX.kebab, message: 'tribu/squad inválidos' });
   const squad = str('squad', { required: true, pattern: RX.kebab, message: 'tribu/squad inválidos' });
-  const family = choice('family', ['backend-ms', 'backend-fun', 'mobile', 'library', 'infra'] as const);
-  const stack = choice('stack', [
-    'java',
-    'nodejs',
-    'golang',
-    'python',
-    'android',
-    'ios',
-    'react-native',
-    'terraform',
-    'none',
-  ] as const);
+  const dominio = choice('dominio', Object.keys(STACKS) as (keyof typeof STACKS)[]);
+  const stack = choice('stack', STACKS[dominio]);
   const branching = choice('branching-strategy', ['tbd', 'gitflow'] as const);
   const admin = str('admin-team', { required: true, pattern: RX.team });
   const security = str('security-team', { required: true, pattern: RX.team });
@@ -116,7 +115,7 @@ async function main(): Promise<void> {
     .enableVulnerabilityAlerts({ owner: org, repo })
     .catch(() => core.warning('No se pudieron activar las alertas de Dependabot'));
 
-  const props = { tribu, squad, family, stack, branching };
+  const props = { tribu, squad, dominio, stack, branching };
   try {
     await gh.request('PATCH /repos/{owner}/{repo}/properties/values', {
       owner: org,
@@ -125,13 +124,13 @@ async function main(): Promise<void> {
     } as never);
   } catch (e) {
     fail(
-      `No se pudieron fijar las custom properties (definirlas en la organización: tribu, squad, family, stack, branching): ${message(e)}`,
+      `No se pudieron fijar las custom properties (definirlas en la organización: tribu, squad, dominio, stack, branching): ${message(e)}`,
     );
   }
   await gh.rest.repos.replaceAllTopics({
     owner: org,
     repo,
-    names: [`tribu-${tribu}`, `squad-${squad}`, `family-${family}`, `stack-${stack}`, `branching-${branching}`],
+    names: [`tribu-${tribu}`, `squad-${squad}`, `dominio-${dominio}`, `stack-${stack}`, `branching-${branching}`],
   });
 
   const t = tribuTeams(tribu);

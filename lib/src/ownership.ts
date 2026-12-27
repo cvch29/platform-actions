@@ -27,7 +27,7 @@ export interface Ownership {
   tribu: string;
   squad: string;
   branching: string;
-  family: string;
+  dominio: string;
   stack: string;
   source: 'properties' | 'topics' | 'none';
 }
@@ -51,7 +51,7 @@ export async function repoOwnership(gh: GitHub, owner: string, repo: string): Pr
     squad = '';
     source = 'none';
   }
-  return { tribu, squad, branching, family: props.family ?? '', stack: props.stack ?? '', source };
+  return { tribu, squad, branching, dominio: props.dominio ?? '', stack: props.stack ?? '', source };
 }
 
 export async function teamRole(

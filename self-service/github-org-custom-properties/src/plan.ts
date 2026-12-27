@@ -26,15 +26,16 @@ export const DESIRED: Property[] = [
     description: 'Squad dueño (kebab-case). La fija platform-selfservice.',
   },
   {
-    property_name: 'family',
+    property_name: 'dominio',
     value_type: 'single_select',
-    description: 'Familia del componente.',
+    description:
+      'Dominio del componente (= carpetas domains/ de platform-actions): orquestador, validaciones e identidad de Azure junto con tribu, squad y stack (platform-infrastructure/catalog/dominios.json).',
     allowed_values: ['backend-ms', 'backend-fun', 'backend-api', 'mobile', 'library', 'infra'],
   },
   {
     property_name: 'stack',
     value_type: 'single_select',
-    description: 'Stack del componente.',
+    description: 'Stack (tecnología) del componente dentro de su dominio.',
     allowed_values: [
       'java',
       'nodejs',
@@ -56,13 +57,6 @@ export const DESIRED: Property[] = [
     value_type: 'single_select',
     description: 'Estrategia de ramas.',
     allowed_values: ['tbd', 'gitflow'],
-  },
-  {
-    property_name: 'dominio',
-    value_type: 'single_select',
-    description:
-      'Dominio del componente: elige la identidad de Azure del pipeline junto con tribu y squad (platform-infrastructure/catalog/dominios.json).',
-    allowed_values: ['mobile-android', 'mobile-ios', 'backend-ms', 'backend-api', 'backend-fun'],
   },
 ].map((p) => ({ ...p, ...editable }));
 

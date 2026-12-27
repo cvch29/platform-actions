@@ -4,7 +4,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, orNull } from '@platform-actions/lib/github';
 import { choice, RX, str } from '@platform-actions/lib/inputs';
 
-import { merge, parseCurrent, parseFound, type Found } from './merge.js';
+import { keys, merge, parseCurrent, parseFound, type Found } from './merge.js';
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     .addHeading(`${name} · ${env}`, 3)
     .addTable([
       ['Clave', 'Client ID', 'Key Vault'].map((data) => ({ data, header: true })),
-      ...found.map((f) => [`<code>${f.tribu}/${f.squad}/${f.dominio}/${env}</code>`, f.client_id, f.key_vault]),
+      ...found.flatMap((f) => keys(f, env).map((k) => [`<code>${k}</code>`, f.client_id, f.key_vault])),
     ])
     .write();
 

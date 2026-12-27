@@ -2,7 +2,7 @@ name: github-repo-diagnose
 description: >-
   Diagnóstico de la configuración de plataforma de un repositorio de componente, sin leer valores de secretos:
   custom properties, auto-merge, secretos requeridos (por nombre: repo, organización visible y environments),
-  variables y sus valores (PLATFORM_APP_CLIENT_ID, PORT_ENABLED, PLATFORM_*_REF contra las refs reales), environments,
+  variables y sus valores (PLATFORM_APP_CLIENT_ID, PLATFORM_*_REF contra las refs reales), environments,
   rulesets de plataforma (el bypass de release/* para las Apps indicadas, el bypass por equipo, bypass no declarado y las aprobaciones por equipo), labels del flujo TBD, rama develop (GitFlow) y workflows esperados.
   No detecta colisiones de valores de secretos (ej. un secreto con valor "v" que GitHub enmascara en los outputs):
   eso solo es visible desde un workflow del propio repo.

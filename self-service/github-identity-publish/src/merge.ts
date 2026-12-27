@@ -6,6 +6,7 @@ export interface Found extends Published {
   tribu: string;
   squad: string;
   dominio: string;
+  stacks: string[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,10 +20,19 @@ export function parseFound(text: string): Found[] {
     const f = x as Partial<Found>;
     for (const k of ['tribu', 'squad', 'dominio'] as const)
       if (typeof f[k] !== 'string' || !PART.test(f[k])) throw new Error(`identities: ${k} inválido (${String(f[k])})`);
+    if (!Array.isArray(f.stacks) || !f.stacks.length || f.stacks.some((s) => typeof s !== 'string' || !PART.test(s)))
+      throw new Error(`identities: stacks inválido en ${f.tribu}/${f.squad}/${f.dominio}`);
     if (typeof f.client_id !== 'string' || !UUID.test(f.client_id))
       throw new Error('identities: client_id debe ser UUID');
     if (typeof f.key_vault !== 'string' || !KV.test(f.key_vault)) throw new Error('identities: key_vault inválido');
-    return { tribu: f.tribu!, squad: f.squad!, dominio: f.dominio!, client_id: f.client_id, key_vault: f.key_vault };
+    return {
+      tribu: f.tribu!,
+      squad: f.squad!,
+      dominio: f.dominio!,
+      stacks: f.stacks,
+      client_id: f.client_id,
+      key_vault: f.key_vault,
+    };
   });
 }
 
@@ -34,10 +44,12 @@ export function parseCurrent(text: string | null): Record<string, Published> {
   return data as Record<string, Published>;
 }
 
+export const keys = (f: Found, env: string): string[] =>
+  f.stacks.map((s) => `${f.tribu}/${f.squad}/${f.dominio}/${s}/${env}`);
+
 export function merge(current: Record<string, Published>, env: string, found: Found[]): Record<string, Published> {
   const out: Record<string, Published> = {};
   for (const [k, v] of Object.entries(current)) if (!k.endsWith(`/${env}`)) out[k] = v;
-  for (const f of found)
-    out[`${f.tribu}/${f.squad}/${f.dominio}/${env}`] = { client_id: f.client_id, key_vault: f.key_vault };
+  for (const f of found) for (const k of keys(f, env)) out[k] = { client_id: f.client_id, key_vault: f.key_vault };
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

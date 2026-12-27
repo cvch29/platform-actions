@@ -29,8 +29,8 @@ inputs:
   reason:
     description: "Motivo (CVE / ticket) para el CHANGELOG y el commit (3-120 caracteres)."
     required: true
-  family:
-    description: "Selector por custom property family (vacío = cualquiera)."
+  dominio:
+    description: "Selector por custom property dominio (vacío = cualquiera)."
     required: false
     default: ""
   stack:
@@ -38,7 +38,7 @@ inputs:
     required: false
     default: ""
   repositories:
-    description: "Lista explícita de repos (separados por coma). Si se indica, reemplaza al selector family/stack."
+    description: "Lista explícita de repos (separados por coma). Si se indica, reemplaza al selector dominio/stack."
     required: false
     default: ""
   exclude:
