@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changelogBase, destinations, lastReserved, nextBuild } from '../src/build-number.js';
+import { changelogBase, destinations, lastReserved, nextBuild, olderThan } from '../src/build-number.js';
 
 describe('changelogBase', () => {
   it('lee ## [N] versionCode', () => {
@@ -54,5 +54,21 @@ describe('destinations', () => {
   });
   it('sin contexto vacío', () => {
     expect(destinations('', '')).toEqual([]);
+  });
+});
+
+describe('olderThan', () => {
+  it('solo los build/N menores al reservado, ordenados', () => {
+    const refs = [
+      'refs/tags/build/12',
+      'refs/tags/build/3',
+      'refs/tags/build/15',
+      'refs/tags/build/x',
+      'refs/tags/v1.0.0',
+    ];
+    expect(olderThan([...refs, 'refs/tags/build/14'], 14)).toEqual([3, 12]);
+  });
+  it('nunca incluye el propio ni mayores', () => {
+    expect(olderThan(['refs/tags/build/20', 'refs/tags/build/21'], 20)).toEqual([]);
   });
 });

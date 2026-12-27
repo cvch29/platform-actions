@@ -11,7 +11,7 @@ inputs:
     description: "Token del repositorio: contents read para consultar; contents write para reservar (token de la App de plataforma)."
     required: true
   reserve:
-    description: "Consumir el número creando el tag build/N (builds que suben a Play o TestFlight). Valores: true | false."
+    description: "Consumir el número creando el tag build/N (builds que suben a Play o TestFlight). Valores: true | false. Al reservar borra los build/N anteriores (queda solo el último)."
     required: false
     default: "false"
   workflow:

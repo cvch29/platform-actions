@@ -34,6 +34,15 @@ export function destinations(workflow: string, stack: string): string[] {
   return out;
 }
 
+export function olderThan(refs: readonly string[], build: number): number[] {
+  const out: number[] = [];
+  for (const r of refs) {
+    const m = /^refs\/tags\/build\/(\d+)$/.exec(r);
+    if (m && Number(m[1]) < build) out.push(Number(m[1]));
+  }
+  return out.sort((a, b) => a - b);
+}
+
 export function nextBuild(refs: readonly string[], base: number): number {
   return Math.max(lastReserved(refs), base) + 1;
 }
