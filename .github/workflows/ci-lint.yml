@@ -21,15 +21,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: Estructura de dominios
         run: |
           set -euo pipefail
           DOMAINS='^((shared|quality|security|testing-automation|chaos-engineering|platform-engineering|iac|delivery|change-management|observability|release|self-service)/[a-z0-9-]+|domains/(backend-ms(/(java|nodejs|golang))?|backend-fun/(python|azure-functions)|backend-api|library|mobile/(android|ios|react-native)/(config|package|distribute))/[a-z0-9-]+)/action\.yml$'
           BAD=$(find . -name 'action.y*ml' -not -path './.github/*' -not -path '*/node_modules/*' | sed 's#^\./##' | grep -vE "$DOMAINS" || true)
           [[ -z "$BAD" ]] || { echo "::error::Actions fuera de un dominio válido:"; echo "$BAD"; exit 1; }
+
       - name: yamllint
         run: |
           yamllint -d '{extends: relaxed, rules: {line-length: disable}}' $(find . -name action.yml -not -path './.github/*' -not -path '*/node_modules/*')
+
       - name: Inputs documentados y usados
         shell: python
         run: |
@@ -54,6 +57,7 @@ jobs:
                       errors.append(f'{path}: output {name}: en actions JavaScript los outputs no llevan value')
           print('\n'.join(errors) or 'OK')
           sys.exit(1 if errors else 0)
+
       - name: Pinning por SHA
         run: |
           set -euo pipefail
@@ -79,14 +83,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+
       - name: Install
         run: pnpm install --frozen-lockfile
+
       - name: Check allowlist
         run: pnpm --filter @platform-actions/build-task run test
 
@@ -99,11 +107,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: Build
         uses: ./platform-engineering/js-actions-build
         with:
           check: "true"
           cache: "true"
+
       - name: Paquetes del workspace
         run: |
           set -euo pipefail

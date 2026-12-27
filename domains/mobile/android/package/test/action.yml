@@ -40,12 +40,14 @@ runs:
     - name: Setup Android
       id: android
       uses: cvch29/platform-actions/domains/mobile/android/config/setup@main
+
     - name: Lint and test
       id: test
       uses: cvch29/platform-actions/domains/mobile/android/package/build-test@main
       with:
         gradle: ${{ steps.android.outputs.gradle }}
         build-task: ${{ inputs.build-task || ':app:lintDebug :app:testDebugUnitTest :app:jacocoTestReport :app:assembleDebug' }}
+
     - name: Sonar
       id: sonar
       uses: cvch29/platform-actions/quality/sonar-scan@main
@@ -75,6 +77,7 @@ runs:
           **/build/reports/jacoco/**/*.xml
           **/build/reports/coverage/**/report.xml
           **/coverage/lcov.info
+
     - name: Upload test results
       if: always() && steps.tests.outputs.results-path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

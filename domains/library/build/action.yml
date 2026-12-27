@@ -118,6 +118,7 @@ runs:
       with:
         cache: ${{ inputs.cache }}
         java-version: ${{ inputs.java-version }}
+
     - name: Setup Java (Gradle)
       if: inputs.stack == 'gradle'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -128,6 +129,7 @@ runs:
         cache: ${{ inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && 'gradle' || '' }}
         cache-jdk: "false"
         cache-read-only: ${{ inputs.cache != 'write' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
+
     - name: Setup Node.js
       if: inputs.stack == 'npm'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
@@ -142,6 +144,7 @@ runs:
       with:
         build-task: ${{ inputs.build-task || 'clean verify' }}
         working-directory: ${{ inputs.working-directory }}
+
     - name: Build and test
       if: inputs.mode == 'verify' && inputs.stack == 'gradle'
       shell: bash
@@ -153,12 +156,14 @@ runs:
         [[ "$TASK" =~ ^[a-zA-Z0-9:._=,/-]+(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle"; exit 1; }
         read -ra ARGS <<< "$TASK"
         ./gradlew --no-daemon "${ARGS[@]}"
+
     - name: Build and test
       if: inputs.mode == 'verify' && inputs.stack == 'npm'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
         build-task: ${{ inputs.build-task || 'lint test:ci build' }}
         working-directory: ${{ inputs.working-directory }}
+
     - name: Test report
       id: tests
       if: always() && inputs.mode == 'verify'
@@ -174,6 +179,7 @@ runs:
           **/target/site/jacoco/jacoco.xml
           **/build/reports/jacoco/**/*.xml
           **/coverage/lcov.info
+
     - name: Upload test results
       if: always() && inputs.mode == 'verify' && steps.tests.outputs.results-path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -181,6 +187,7 @@ runs:
         name: test-results-${{ github.run_attempt }}
         path: ${{ steps.tests.outputs.results-path }}
         retention-days: 30
+
     - name: Sonar
       id: sonar-jvm
       if: inputs.mode == 'verify' && inputs.stack != 'npm'
@@ -193,6 +200,7 @@ runs:
         allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
         project-key: ${{ inputs.sonar-project-key }}
+
     - name: Sonar
       id: sonar-npm
       if: inputs.mode == 'verify' && inputs.stack == 'npm'

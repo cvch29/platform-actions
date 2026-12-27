@@ -21,6 +21,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: platform-config
         id: vars
         uses: ./shared/platform-config
@@ -29,6 +30,7 @@ jobs:
           environment: desarrollo
           platform-client-id: unused
           private-key: unused
+
       - name: platform-secrets-hv
         id: hv
         uses: ./shared/platform-secrets-hv
@@ -40,6 +42,7 @@ jobs:
           vault-url: https://vault.invalid
           vault-role-id: unused
           vault-secret-id: unused
+
       - name: platform-secrets-kv
         id: kv
         uses: ./shared/platform-secrets-kv
@@ -51,6 +54,7 @@ jobs:
           azure-client-id: unused
           azure-tenant-id: unused
           azure-subscription-id: unused
+
       - name: Assert
         env:
           VARS: ${{ steps.vars.outputs.loaded }}
@@ -69,6 +73,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: Fixture
         run: |
           set -euo pipefail
@@ -82,11 +87,13 @@ jobs:
           EOF
           printf 'registry=https://registry.npmjs.org/\n' > fixture/.npmrc
           printf '{"name":"fixture","version":"1.0.0"}\n' > fixture/package.json
+
       - name: provider none
         id: none
         uses: ./shared/artifact-registry
         with:
           provider: none
+
       - name: nexus · maven npm
         id: nexus
         uses: ./shared/artifact-registry
@@ -99,6 +106,7 @@ jobs:
           repository: "{type}-group"
           technology: maven npm
           working-directory: fixture
+
       - name: Sin credenciales falla
         id: nocreds
         continue-on-error: true
@@ -109,6 +117,7 @@ jobs:
           repository: libs
           technology: npm
           working-directory: fixture
+
       - name: Assert
         env:
           NONE: ${{ steps.none.outputs.configured }}
@@ -140,12 +149,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: dast-zap · URL con path
         id: zap
         continue-on-error: true
         uses: ./security/dast-zap
         with:
           target-url: https://qa.example.com/api
+
       - name: dast-fortify-sc · sin token
         id: sc
         continue-on-error: true
@@ -155,6 +166,7 @@ jobs:
           ssc-url: https://ssc.example.com
           ssc-token: ""
           settings: abc-123
+
       - name: dast-fortify-fod · release inválido
         id: fod
         continue-on-error: true
@@ -165,6 +177,7 @@ jobs:
           client-id: 12345678-abcd
           client-secret: unused
           release: "bad;release"
+
       - name: ivanti-change-approval · change-id inválido
         id: ivanti
         continue-on-error: true
@@ -173,6 +186,7 @@ jobs:
           base-url: https://tenant.example.com
           api-key: unused
           change-id: not-a-recid
+
       - name: Assert
         env:
           ZAP: ${{ steps.zap.outcome }}
