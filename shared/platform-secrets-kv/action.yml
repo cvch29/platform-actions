@@ -18,10 +18,14 @@ inputs:
     required: true
   platform-client-id:
     description: "Client ID de la GitHub App de plataforma (lee platform-workflows)."
-    required: true
+    required: false
   private-key:
     description: "Llave privada de la GitHub App de plataforma."
-    required: true
+    required: false
+  github-token:
+    description: "Token de GitHub con lectura de platform-workflows (reemplazo temporal de la GitHub App)."
+    required: false
+    default: ""
   config-ref:
     description: "Rama o tag de platform-workflows con la configuración."
     required: false
@@ -80,16 +84,24 @@ runs:
         [[ "$ENVIRONMENT" =~ ^(desarrollo|calidad|produccion)$ ]] || { echo "::error::environment debe ser desarrollo | calidad | produccion"; exit 1; }
         [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::config-ref inválido"; exit 1; }
 
+    # - name: Token · platform config
+    #   id: token
+    #   if: inputs.app-config != ''
+    #   uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+    #   with:
+    #     client-id: ${{ inputs.platform-client-id }}
+    #     private-key: ${{ inputs.private-key }}
+    #     owner: ${{ github.repository_owner }}
+    #     repositories: platform-workflows
+    #     permission-contents: read
+
     - name: Token · platform config
       id: token
       if: inputs.app-config != ''
-      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-      with:
-        client-id: ${{ inputs.platform-client-id }}
-        private-key: ${{ inputs.private-key }}
-        owner: ${{ github.repository_owner }}
-        repositories: platform-workflows
-        permission-contents: read
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: echo "token=$GH_TOKEN" >> "$GITHUB_OUTPUT"
 
     - name: Checkout platform config
       if: inputs.app-config != ''

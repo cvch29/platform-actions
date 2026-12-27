@@ -30,6 +30,7 @@ jobs:
           environment: desarrollo
           platform-client-id: unused
           private-key: unused
+          github-token: unused
 
       - name: platform-secrets-hv
         id: hv
@@ -39,6 +40,7 @@ jobs:
           environment: desarrollo
           platform-client-id: unused
           private-key: unused
+          github-token: unused
           vault-url: https://vault.invalid
           vault-role-id: unused
           vault-secret-id: unused
@@ -51,6 +53,7 @@ jobs:
           environment: desarrollo
           platform-client-id: unused
           private-key: unused
+          github-token: unused
           azure-client-id: unused
           azure-tenant-id: unused
           azure-subscription-id: unused
