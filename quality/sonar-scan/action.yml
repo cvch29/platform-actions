@@ -114,7 +114,7 @@ outputs:
     description: "URL del análisis en SonarQube."
     value: ${{ steps.result.outputs.dashboard-url }}
   summary:
-    description: "JSON con condiciones del Quality Gate, métricas, issues y hotspots (para shared/pr-gate)."
+    description: "JSON con condiciones del Quality Gate, métricas, issues y hotspots (para quality/pr-gate)."
     value: ${{ steps.result.outputs.summary }}
   coverage-reports:
     description: "Reportes JaCoCo XML encontrados (separados por coma)."

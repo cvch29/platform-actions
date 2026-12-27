@@ -1,5 +1,5 @@
 name: iac-scan
-description: Buenas prácticas de Dockerfile (Hadolint con la configuración de plataforma de shared/hadolint-config) y misconfiguraciones IaC/Kubernetes (Trivy config) sobre manifiestos renderizados.
+description: Buenas prácticas de Dockerfile (Hadolint con la configuración de plataforma de security/hadolint-config) y misconfiguraciones IaC/Kubernetes (Trivy config) sobre manifiestos renderizados.
 author: DevSecOps
 
 inputs:
@@ -34,7 +34,7 @@ runs:
         [[ "$SEVERITY" =~ ^(CRITICAL|CRITICAL,HIGH|CRITICAL,HIGH,MEDIUM)$ ]] || { echo "::error::severity inválido"; exit 1; }
 
     - name: Hadolint config
-      uses: cvch29/platform-actions/shared/hadolint-config@main
+      uses: cvch29/platform-actions/security/hadolint-config@main
 
     - name: Hadolint
       uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0

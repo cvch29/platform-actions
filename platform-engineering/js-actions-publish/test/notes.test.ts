@@ -6,11 +6,11 @@ describe('js-actions-publish', () => {
   it('actionsOf agrupa por action', () => {
     expect(
       actionsOf([
-        'shared/release-tag/dist/index.mjs',
-        'shared/release-tag/dist/x.map',
+        'release/release-tag/dist/index.mjs',
+        'release/release-tag/dist/x.map',
         'self-service/authorize/dist/index.mjs',
       ]),
-    ).toEqual(['self-service/authorize', 'shared/release-tag']);
+    ).toEqual(['release/release-tag', 'self-service/authorize']);
   });
 
   it('nextVersion: inicial sin tags; bump convencional con tags', () => {

@@ -6,6 +6,7 @@ packages:
   - 'delivery/*'
   - 'change-management/*'
   - 'observability/*'
+  - 'release/*'
   - 'self-service/*'
   - 'quality/*'
   - 'domains/mobile/*'
