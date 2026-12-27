@@ -63,34 +63,26 @@ async function main(): Promise<void> {
   if (!reserve && build > MAX_BUILD) fail(`build-number ${build} supera el máximo de versionCode (${MAX_BUILD})`);
 
   core.setOutput('build-number', String(build));
-  const origin = last ? `último tag build/${last} + 1` : 'primer build: el repo no tiene tags build/N';
-  const dest = destinations(workflow, stack);
-  const rows: [string, string][] = [
-    ['Build number', `<b>${build}</b>`],
-    ['Estado', reserve ? `Reservado: tag <code>build/${build}</code>` : 'Sin reservar (no sube a Play ni TestFlight)'],
-    ['Cálculo', first === build ? origin : `${origin} = ${first}; ocupado por otra ejecución, se usó ${build}`],
-    ['Último tag build/N', last ? String(last) : '—'],
-    [
-      'Tags anteriores borrados',
-      reserve ? (deleted.length ? deleted.map((n) => `build/${n}`).join(', ') : 'ninguno') : '— (sin reservar)',
-    ],
-    ['Pipeline', [workflow, stack].filter(Boolean).join(' · ') || '—'],
-    ['Destino', dest.length ? dest.join('<br>') : '—'],
-    ['Commit', `<code>${sha.slice(0, 7)}</code>`],
-  ];
+  const tag = reserve
+    ? [
+        `<code>build/${build}</code>`,
+        deleted.length ? `reemplaza ${deleted.map((n) => `build/${n}`).join(', ')}` : '',
+        first !== build ? `${first} lo tomó otra ejecución` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : `sin reservar (último build/${last || '—'})`;
+  const dest = destinations(workflow, stack).join(', ') || '—';
   await core.summary
     .addHeading('Build number', 3)
     .addTable([
       [
-        { data: 'Dato', header: true },
-        { data: 'Valor', header: true },
+        { data: 'Build', header: true },
+        { data: 'Tag', header: true },
+        { data: 'Destino', header: true },
       ],
-      ...rows,
+      [`<b>${build}</b>`, tag, dest],
     ])
-    .addRaw(
-      'Se usa como versionCode (Android) y CFBundleVersion (iOS). Lo consumen solo los builds que suben a Play o TestFlight; el siguiente será el último tag build/N + 1. Al reservar se borran los build/N anteriores: en el repo queda solo el último.',
-      true,
-    )
     .write();
 }
 
