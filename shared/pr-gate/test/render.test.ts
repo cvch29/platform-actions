@@ -31,7 +31,7 @@ const JOBS: Job[] = [
     ['Check commits', 'failure'],
   ]),
   job('PR / Quality / Quality', 'success', '00:20', '07:41', [['Sonar', 'failure']]),
-  job('PR / Quality / IaC', 'success', '00:20', '08:02'),
+  job('PR / Quality / Helm', 'success', '00:20', '08:02'),
   { ...job('PR / PR gate', 'success', '09:00', '09:00'), status: 'in_progress', conclusion: null },
 ];
 
