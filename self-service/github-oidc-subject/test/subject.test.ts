@@ -11,7 +11,7 @@ suite('plantilla del subject OIDC', () => {
     expect(
       compliant({
         use_default: false,
-        include_claim_keys: ['repository_owner_id', 'repo_property_tribu', 'environment'],
+        include_claim_keys: ['repository_owner_id', 'repo_property_unidad', 'environment'],
       }),
     ).toBe(false);
   });

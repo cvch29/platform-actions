@@ -1,7 +1,7 @@
 export const CLAIM_KEYS = [
   'repository_owner_id',
-  'repo_property_tribu',
-  'repo_property_squad',
+  'repo_property_unidad',
+  'repo_property_equipo',
   'repo_property_dominio',
   'repo_property_stack',
   'environment',
