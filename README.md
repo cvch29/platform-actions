@@ -17,7 +17,11 @@ platform-actions/
 ├── security/                       SAST, SCA, secretos, IaC, imagen, supply chain, DAST, SAST móvil
 ├── testing-automation/             Karate, k6, Appium en Kobiton, E2E con mocks
 ├── chaos-engineering/              Litmus
-├── platform-engineering/           imagen, GitOps, despliegue, contrato Helm, release readiness, Port
+├── iac/                            Terraform y Terragrunt: plan/apply, validación, políticas y costo
+├── delivery/                       imagen, contrato Helm, GitOps, despliegue, freeze y release readiness
+├── change-management/              cambios en Ivanti (apertura, aprobación, cierre)
+├── observability/                  eventos de deploy en Dynatrace y métricas DORA
+├── platform-engineering/           herramientas de la plataforma: build/publicación de las actions JavaScript, Port
 ├── self-service/                   autoservicio (platform-selfservice): equipos unidad/equipo, repos, acceso, AKS, Functions
 └── domains/
     ├── backend-ms/                 microservicios en AKS (contenedor) · build: un solo paso que ejecuta setup · build-test · Sonar · dist del stack
@@ -111,26 +115,26 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `contract-deploy` | Pact: `can-i-deploy` (antes de prod) o `record-deployment` (después); la versión vX.Y.Z se resuelve al commit del PR que la originó |
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
 | | `mobile-experiment` | Resuelve el experimento con el Policy Engine de `platform-chaos-engineering` y lo corre en Kobiton con la suite `chaos`: blackbox con comandos de dispositivo, whitebox con política firmada para el Chaos SDK (`kobiton-app-chaos` + `sdk-key`). Exige verdict `Pass`; `Skipped` si no aplica a la plataforma o falta el build de testing |
-| **platform-engineering** | `container-build` | Imagen solo runtime con el binario ya construido en el runner |
-| | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
-| | `helm-deploy` | Despliegue con `helm upgrade` desde el pipeline para servicios con `deployer: helm` en su `app.yaml` (sin Argo CD): mismos values que el ApplicationSet, namespace etiquetado, toma la propiedad de recursos de Argo CD y vuelve a la revisión anterior si falla |
-| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
-| | `release-readiness` | prod: versión certificada `vX.Y.Z` (tag + Release pre-release creados por la App en el sign-off de QA), rc de origen, integrada en la rama; publicada = se niega (usar rollback) |
-| | `port-report` | UPSERT en Port sin bloquear |
-| | `js-actions-build` · `js-actions-publish` | Compila las actions JavaScript del workspace pnpm (lockfile congelado, formato, typecheck, tests, esbuild) y devuelve los `dist/` cambiados · los commitea firmados por la App y publica tag `vX.Y.Z` + Release |
-| | `terraform` | Root module con state en Azure Storage (Entra ID, sin llaves): init (`-lockfile=readonly`) → validate → plan (resumen en el job) → apply/destroy del mismo plan · `command: output` devuelve los outputs del state. Opcional: varios `var-file`, módulos privados (`modules-token`) y `expected-plan-hash` (aplica solo si el plan es el revisado) |
+| **iac** | `terraform` | Root module con state en Azure Storage (Entra ID, sin llaves): init (`-lockfile=readonly`) → validate → plan (resumen en el job) → apply/destroy del mismo plan · `command: output` devuelve los outputs del state. Opcional: varios `var-file`, módulos privados (`modules-token`) y `expected-plan-hash` (aplica solo si el plan es el revisado) |
 | | `terragrunt` · `terragrunt-validate` · `terragrunt-setup` | Plan / apply de una unidad de Terragrunt (mismo resumen y `plan-hash` que `terraform`; `module-dir` para las siguientes) · formato + validate de todas las unidades sin credenciales · instalación |
 | | `terraform-cost-comment` | Un comentario en el PR con el costo mensual de todos los planes (Infracost) |
 | | `terraform-validate` | fmt + validate + `terraform test` de cada módulo o stack de una carpeta, sin credenciales |
 | | `terraform-policy` · `terraform-cost` | Sobre el `tfplan` de `terraform` (command `plan`): políticas Rego con Conftest (binario verificado por SHA256; deny falla, warn anota; `*_test.rego` se verifican antes) · costo mensual y diferencia con Infracost (`max-monthly-increase` opcional) |
-| | `ivanti-change-open` | Ivanti Neurons for ITSM (OData + REST API key): abre el cambio con las evidencias del pipeline; campos configurables por tenant con `fields-json` |
-| | `ivanti-change-approval` | Espera la aprobación del cambio (CAB): rechazo o plazo vencido = no se despliega |
-| | `ivanti-change-close` | Cierra el cambio con el resultado del deploy (éxito / fallo / cancelado) y su estado |
-| | `dynatrace-deployment` | Evento `CUSTOM_DEPLOYMENT` (Events API v2) sobre las entidades del servicio; con `verify-minutes` revisa los problemas que Davis abrió desde el despliegue (`fail-on-problems` para cortar) |
+| **delivery** | `container-build` | Imagen solo runtime con el binario ya construido en el runner |
+| | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
+| | `helm-deploy` | Despliegue con `helm upgrade` desde el pipeline para servicios con `deployer: helm` en su `app.yaml` (sin Argo CD): mismos values que el ApplicationSet, namespace etiquetado, toma la propiedad de recursos de Argo CD y vuelve a la revisión anterior si falla |
+| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
+| | `release-readiness` | prod: versión certificada `vX.Y.Z` (tag + Release pre-release creados por la App en el sign-off de QA), rc de origen, integrada en la rama; publicada = se niega (usar rollback) |
 | | `gitops-diff` | En un PR de `platform-gitops-aks`: render Helm (chart desde un checkout de `platform-charts`) de cada `envs/<env>/<servicio>` afectado en base y head (chart en `chartRevision` + values del servicio en `sourceRevision` + values GitOps) y diff en un comentario fijo (Secrets redactados) |
 | | `deploy-freeze-check` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): corta el pipeline con una ventana vigente sin excepción para el repo (un JSON inválido también) |
 | | `deploy-freeze-window` | Administra las ventanas de `DEPLOY_FREEZE`: `enable` / `except` / `disable` |
+| **change-management** | `ivanti-change-open` | Ivanti Neurons for ITSM (OData + REST API key): abre el cambio con las evidencias del pipeline; campos configurables por tenant con `fields-json` |
+| | `ivanti-change-approval` | Espera la aprobación del cambio (CAB): rechazo o plazo vencido = no se despliega |
+| | `ivanti-change-close` | Cierra el cambio con el resultado del deploy (éxito / fallo / cancelado) y su estado |
+| **observability** | `dynatrace-deployment` | Evento `CUSTOM_DEPLOYMENT` (Events API v2) sobre las entidades del servicio; con `verify-minutes` revisa los problemas que Davis abrió desde el despliegue (`fail-on-problems` para cortar) |
 | | `dora-metrics` | Frecuencia (deployments exitosos en prod), lead time, tasa de fallos y recuperación por repo, y despliegues exitosos, fallidos y rollbacks por ambiente desde la API de Deployments; lead time, fallos y recuperación salen de los runs de `workflow-prod.yml` y `workflow-rollback.yml` |
+| **platform-engineering** | `port-report` | UPSERT en Port sin bloquear |
+| | `js-actions-build` · `js-actions-publish` | Compila las actions JavaScript del workspace pnpm (lockfile congelado, formato, typecheck, tests, esbuild) y devuelve los `dist/` cambiados · los commitea firmados por la App y publica tag `vX.Y.Z` + Release |
 | **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<unidad>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
 | | `ownership-resolve` · `service-resolve` | Unidad/equipo (custom properties/topics del repo) y los equipos por rol de la unidad (`<unidad>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-gitops-aks/envs` |
 | | `fleet-base-image-patch` | Rama de parche por repo desde la versión en prod con el digest nuevo de la imagen base (sin checkout, commit firmado por la App); agrega al equipo de plataforma como reviewer de `release-approval` y `prod-approval` (`platform-reviewers-team`); reporte de flota por estado |
@@ -200,7 +204,8 @@ platform-actions/
 ```
 quality/               commit-lint
 shared/                actor-validate · repo-properties · build-task · pr-gate · release-tag · release-publish · release-cut · gitflow-backmerge · tbd-cherry-pick
-platform-engineering/  release-readiness · gitops-history · js-actions-publish
+delivery/              release-readiness · gitops-history
+platform-engineering/  js-actions-publish
 self-service/          authorize · ownership-resolve · service-resolve · github-repo-create · github-repo-protect
                        github-repo-environments · github-repo-diagnose · github-org-custom-properties
                        github-identity-request · github-identity-publish · github-oidc-subject

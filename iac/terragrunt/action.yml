@@ -64,7 +64,7 @@ runs:
         [[ "$CMD" == plan || -z "${INFRA_MOCKS:-}" ]] || { echo "::error::INFRA_MOCKS no se admite con command=apply"; exit 1; }
 
     - name: Install
-      uses: cvch29/platform-actions/platform-engineering/terragrunt-setup@main
+      uses: cvch29/platform-actions/iac/terragrunt-setup@main
       with:
         terraform-version: ${{ inputs.terraform-version }}
 

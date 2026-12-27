@@ -168,7 +168,7 @@ jobs:
       - name: ivanti-change-approval · change-id inválido
         id: ivanti
         continue-on-error: true
-        uses: ./platform-engineering/ivanti-change-approval
+        uses: ./change-management/ivanti-change-approval
         with:
           base-url: https://tenant.example.com
           api-key: unused

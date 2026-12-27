@@ -18,7 +18,7 @@ runs:
   using: composite
   steps:
     - name: Install
-      uses: cvch29/platform-actions/platform-engineering/terragrunt-setup@main
+      uses: cvch29/platform-actions/iac/terragrunt-setup@main
 
     - name: Validate
       shell: bash

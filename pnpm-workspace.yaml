@@ -2,6 +2,10 @@ packages:
   - lib
   - 'shared/*'
   - 'platform-engineering/*'
+  - 'iac/*'
+  - 'delivery/*'
+  - 'change-management/*'
+  - 'observability/*'
   - 'self-service/*'
   - 'quality/*'
   - 'domains/mobile/*'
