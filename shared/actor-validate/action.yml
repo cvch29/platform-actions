@@ -2,7 +2,7 @@ name: actor-validate
 description: >-
   Valida a quien ejecuta el pipeline. schedule: sistema · bots: solo los de confianza (nunca en prod/rollback) ·
   personas: write/maintain/admin en el repo. Ejecuciones manuales (workflow_dispatch), prod y rollback exigen además
-  pertenecer a un equipo de la tribu dueña del repo (<tribu>-dev, -dev-lt o -qa; input tribu),
+  pertenecer a un equipo de la unidad dueña del repo (<unidad>-dev, -dev-lt o -qa; input unidad),
   al equipo de operación o al de plataforma; si el repo aún no declara dueño, se exige maintain/admin y se avisa.
 author: DevSecOps
 
@@ -11,11 +11,11 @@ inputs:
     description: "Token del workflow (github.token) para consultar el permiso del actor en el repo."
     required: true
   app-token:
-    description: "Token de GitHub App con members read. Vacío con require-squad=true: se exige maintain/admin (cuentas personales o instalación sin ese permiso)."
+    description: "Token de GitHub App con members read. Vacío con require-owner=true: se exige maintain/admin (cuentas personales o instalación sin ese permiso)."
     required: false
     default: ""
-  tribu:
-    description: "Tribu dueña del repo (custom property tribu, leída por shared/repo-properties). Vacío con require-squad=true: se exige maintain/admin."
+  unidad:
+    description: "Unidad dueña del repo (custom property unidad, leída por shared/repo-properties). Vacío con require-owner=true: se exige maintain/admin."
     required: false
     default: ""
   actor:
@@ -24,8 +24,8 @@ inputs:
   event:
     description: "Evento del run (github.event_name)."
     required: true
-  require-squad:
-    description: "Exigir pertenencia a la tribu dueña, a operación o a plataforma (true | false)."
+  require-owner:
+    description: "Exigir pertenencia a la unidad dueña, a operación o a plataforma (true | false)."
     required: true
   allow-bots:
     description: "Permitir bots de confianza en este job (true | false)."
@@ -48,7 +48,7 @@ outputs:
   requester:
     description: "Identidad registrada para auditoría."
   mode:
-    description: "Cómo se autorizó: system | bot | repo | squad | admin | maintainer."
+    description: "Cómo se autorizó: system | bot | repo | unidad | admin | maintainer."
 
 runs:
   using: node24

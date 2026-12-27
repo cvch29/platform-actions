@@ -65,7 +65,7 @@ async function main(): Promise<void> {
   const owners = new Map(
     props.map((p) => {
       const get = (k: string): string => String(p.properties.find((x) => x.property_name === k)?.value ?? '');
-      return [p.repository_name, get('tribu') && get('squad') ? `${get('tribu')}/${get('squad')}` : ''];
+      return [p.repository_name, get('unidad') && get('equipo') ? `${get('unidad')}/${get('equipo')}` : ''];
     }),
   );
   const rows = bySquad(alerts, (r) => owners.get(r) || '(sin dueño)', sla, now);
@@ -79,13 +79,13 @@ async function main(): Promise<void> {
   );
   await writeFile(path, ['dueño,repositorio,tipo,severidad,creada,fuera_de_sla,url', ...csv].join('\n') + '\n');
 
-  const s = core.summary.addHeading('Alertas de seguridad por squad', 3);
+  const s = core.summary.addHeading('Alertas de seguridad por equipo', 3);
   if (failed.length) s.addRaw(`⚠️ Reporte parcial: sin datos de ${failed.join(', ')}.`, true);
   s.addRaw(
     `SLA en días: crítica ${sla.critical} · alta ${sla.high} · media ${sla.medium} · baja ${sla.low}`,
     true,
   ).addTable([
-    ['Tribu / squad', 'Abiertas', 'Críticas', 'Altas', 'Secretos', 'Fuera de SLA'].map((data) => ({
+    ['Unidad / equipo', 'Abiertas', 'Críticas', 'Altas', 'Secretos', 'Fuera de SLA'].map((data) => ({
       data,
       header: true,
     })),

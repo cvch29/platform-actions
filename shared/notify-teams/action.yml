@@ -35,7 +35,7 @@ inputs:
     required: false
     default: "true"
   mentions:
-    description: "UPN / correos a mencionar (separados por coma), p. ej. el aprobador o el squad on-call."
+    description: "UPN / correos a mencionar (separados por coma), p. ej. el aprobador o el equipo on-call."
     required: false
     default: ""
 

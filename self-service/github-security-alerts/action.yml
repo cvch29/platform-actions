@@ -1,6 +1,6 @@
 name: github-security-alerts
 description: >-
-  Alertas abiertas de Code scanning, Dependabot y Secret scanning de la organización por squad dueño, con SLA por
+  Alertas abiertas de Code scanning, Dependabot y Secret scanning de la organización por equipo dueño, con SLA por
   severidad: resumen del job, CSV con el detalle y datos para Teams. Si una fuente no se puede leer, lo indica.
 author: DevSecOps
 

@@ -1,7 +1,7 @@
 name: github-identity-publish
 description: >-
   Publica en una variable de la organización (por defecto AZURE_GH_IDENTITIES, visible para todos los repos) el client ID y
-  el Key Vault de cada identidad de GitHub Actions de un ambiente, con clave <tribu>/<squad>/<dominio>/<stack>/<ambiente> (una por cada stack que cubre la identidad). Reemplaza
+  el Key Vault de cada identidad de GitHub Actions de un ambiente, con clave <unidad>/<equipo>/<dominio>/<stack>/<ambiente> (una por cada stack que cubre la identidad). Reemplaza
   todas las claves de ese ambiente y conserva las de los demás. shared/azure-login la usa para elegir la identidad según los
   claims del token OIDC. Los client IDs no son secretos.
 author: DevSecOps
@@ -17,7 +17,7 @@ inputs:
     description: "Ambiente: dev | qa | prod."
     required: true
   identities:
-    description: 'JSON: lista de {"tribu", "squad", "dominio", "stacks": [...], "client_id", "key_vault"} de las identidades del ambiente (de los tags en rg-tribus-<ambiente>).'
+    description: 'JSON: lista de {"unidad", "equipo", "dominio", "stacks": [...], "client_id", "key_vault"} de las identidades del ambiente (de los tags en rg-tribus-<ambiente>).'
     required: true
   variable:
     description: "Variable de la organización."

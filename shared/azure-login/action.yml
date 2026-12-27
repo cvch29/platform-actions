@@ -2,8 +2,8 @@ name: azure-login
 description: >-
   Login a Azure con OIDC (federated credential, sin secreto; requiere permissions id-token write en el job) o con service
   principal y client secret. El modo lo elige auth-type. Con identities (variable de organización AZURE_GH_IDENTITIES) y
-  OIDC, la identidad sale de los claims del token: repo_property_tribu, repo_property_squad, repo_property_dominio,
-  repo_property_stack y environment forman la clave <tribu>/<squad>/<dominio>/<stack>/<ambiente>. Si el repo no tiene esas
+  OIDC, la identidad sale de los claims del token: repo_property_unidad, repo_property_equipo, repo_property_dominio,
+  repo_property_stack y environment forman la clave <unidad>/<equipo>/<dominio>/<stack>/<ambiente>. Si el repo no tiene esas
   custom properties o la clave no existe, usa client-id.
 author: DevSecOps
 
@@ -27,7 +27,7 @@ inputs:
     description: "Subscription ID objetivo."
     required: true
   identities:
-    description: 'JSON {"<tribu>/<squad>/<dominio>/<stack>/<ambiente>": {"client_id", "key_vault"}} (variable AZURE_GH_IDENTITIES, la publica platform-infrastructure). Vacío = usa client-id.'
+    description: 'JSON {"<unidad>/<equipo>/<dominio>/<stack>/<ambiente>": {"client_id", "key_vault"}} (variable AZURE_GH_IDENTITIES, la publica platform-infrastructure). Vacío = usa client-id.'
     required: false
     default: ""
 
@@ -36,10 +36,10 @@ outputs:
     description: "Client ID con el que se hizo el login."
     value: ${{ steps.resolve.outputs.client-id }}
   identity:
-    description: "Clave <tribu>/<squad>/<dominio>/<stack>/<ambiente> de la identidad resuelta (vacío = client-id)."
+    description: "Clave <unidad>/<equipo>/<dominio>/<stack>/<ambiente> de la identidad resuelta (vacío = client-id)."
     value: ${{ steps.resolve.outputs.identity }}
   key-vault:
-    description: "Key Vault de la tribu de la identidad resuelta (vacío = client-id)."
+    description: "Key Vault de la unidad de la identidad resuelta (vacío = client-id)."
     value: ${{ steps.resolve.outputs.key-vault }}
 
 runs:
@@ -63,10 +63,10 @@ runs:
           echo "::add-mask::$TOKEN"
           KEY=$(jq -Rr 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/")
             | (if length % 4 == 0 then . else . + ("=" * (4 - length % 4)) end) | @base64d | fromjson
-            | [.repo_property_tribu, .repo_property_squad, .repo_property_dominio, .repo_property_stack, .environment]
+            | [.repo_property_unidad, .repo_property_equipo, .repo_property_dominio, .repo_property_stack, .environment]
             | if any(. == null or . == "") then "" else join("/") end' <<< "$TOKEN")
           if [[ -z "$KEY" ]]; then
-            echo "::notice::El token no trae tribu, squad, dominio, stack y environment: se usa client-id"
+            echo "::notice::El token no trae unidad, equipo, dominio, stack y environment: se usa client-id"
           elif FOUND=$(jq -ce --arg k "$KEY" '.[$k] // empty' <<< "$IDENTITIES"); then
             CLIENT=$(jq -r '.client_id' <<< "$FOUND"); KV=$(jq -r '.key_vault // ""' <<< "$FOUND")
             echo "Azure login · identidad $KEY"

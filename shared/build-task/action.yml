@@ -1,13 +1,13 @@
 name: build-task
 description: >-
   Permite o rechaza el task de build que envía una app según allowlist.yml, que mantiene DevSecOps: stack, ambiente,
-  tribu dueña (custom property tribu) y repositorio. Un task que no está en la lista no se ejecuta. En produccion
+  unidad dueña (custom property unidad) y repositorio. Un task que no está en la lista no se ejecuta. En produccion
   exige además el mismo task con el que QA certificó el rc.
 author: DevSecOps
 
 inputs:
   github-token:
-    description: "Token del workflow (github.token) para leer la custom property tribu del repo."
+    description: "Token del workflow (github.token) para leer la custom property unidad del repo."
     required: true
   stack:
     description: "Stack de allowlist.yml: android | ios | react-native | java | nodejs | golang | python | maven | gradle | npm (los tres últimos, librerías)."

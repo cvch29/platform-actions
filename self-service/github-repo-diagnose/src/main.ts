@@ -62,7 +62,7 @@ async function main(): Promise<void> {
     (await orNull(gh.rest.repos.get(R))) ?? fail(`No existe ${org}/${name} o la App no está instalada en él`);
 
   const props = await repoProperties(gh, org, name);
-  for (const p of ['tribu', 'squad', 'dominio', 'stack', 'branching'])
+  for (const p of ['unidad', 'equipo', 'dominio', 'stack', 'branching'])
     props[p] ? ok(`property \`${p}\``, props[p]!) : bad(`property \`${p}\``, 'sin valor (github-repo-create la fija)');
   const dominio = props.dominio ?? '',
     branching = props.branching ?? '';
@@ -235,8 +235,8 @@ async function main(): Promise<void> {
       );
   }
   const integrationId = rulesets.get('platform-integration');
-  const reviewerPolicies = props.tribu ? expandReviewers(reviewerInput, props.tribu) : [];
-  if (reviewerInput.length && !props.tribu) warn('aprobaciones por equipo', 'sin tribu declarada: no se comprueban');
+  const reviewerPolicies = props.unidad ? expandReviewers(reviewerInput, props.unidad) : [];
+  if (reviewerInput.length && !props.unidad) warn('aprobaciones por equipo', 'sin unidad declarada: no se comprueban');
   if (integrationId && reviewerPolicies.length) {
     type Required = { file_patterns: string[]; minimum_approvals: number; reviewer: { id: number } };
     const current = await tolerant(

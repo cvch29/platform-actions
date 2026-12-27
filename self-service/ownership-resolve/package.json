@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Resuelve la propiedad tribu / squad y los slugs de sus equipos (tribu-<tribu>, squad-<tribu>-<squad>). Desde inputs (alta de equipos y repos) o desde un repositorio existente (custom properties…",
+  "description": "Resuelve la propiedad unidad / equipo y los slugs de sus equipos (unidad-<unidad>, equipo-<unidad>-<equipo>). Desde inputs (alta de equipos y repos) o desde un repositorio existente (custom properties…",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

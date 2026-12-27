@@ -24,8 +24,8 @@ const fromTopics = (topics: string[], prefix: string) =>
   topics.find((t) => t.startsWith(`${prefix}-`))?.slice(prefix.length + 1) ?? '';
 
 export interface Ownership {
-  tribu: string;
-  squad: string;
+  unidad: string;
+  equipo: string;
   branching: string;
   dominio: string;
   stack: string;
@@ -34,24 +34,24 @@ export interface Ownership {
 
 export async function repoOwnership(gh: GitHub, owner: string, repo: string): Promise<Ownership> {
   const props = await repoProperties(gh, owner, repo);
-  let tribu = props.tribu ?? '',
-    squad = props.squad ?? '',
+  let unidad = props.unidad ?? '',
+    equipo = props.equipo ?? '',
     branching = props.branching ?? '';
   let source: Ownership['source'] = 'properties';
   let topics: string[] | null = null;
-  if (!tribu || !squad) {
+  if (!unidad || !equipo) {
     topics = await repoTopics(gh, owner, repo);
-    tribu = fromTopics(topics, 'tribu');
-    squad = fromTopics(topics, 'squad');
+    unidad = fromTopics(topics, 'unidad');
+    equipo = fromTopics(topics, 'equipo');
     source = 'topics';
   }
   if (!branching) branching = fromTopics(topics ?? (await repoTopics(gh, owner, repo)), 'branching');
-  if (!RX.kebab.test(tribu) || !RX.kebab.test(squad)) {
-    tribu = '';
-    squad = '';
+  if (!RX.kebab.test(unidad) || !RX.kebab.test(equipo)) {
+    unidad = '';
+    equipo = '';
     source = 'none';
   }
-  return { tribu, squad, branching, dominio: props.dominio ?? '', stack: props.stack ?? '', source };
+  return { unidad, equipo, branching, dominio: props.dominio ?? '', stack: props.stack ?? '', source };
 }
 
 export async function teamRole(

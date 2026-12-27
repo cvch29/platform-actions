@@ -1,11 +1,11 @@
 name: github-repo-create
 description: >-
-  Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su tribu/squad:
-  custom properties tribu, squad, dominio, stack, branching; topics; permisos por rol (<tribu>-dev, <tribu>-dev-lt,
-  <tribu>-qa y seguridad write, operación read, plataforma admin; retira los equipos jerárquicos tribu-*/squad-*); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
-  y CODEOWNERS generado (* → <tribu>-dev-lt). Reejecutable: si el repo ya existe y pertenece al mismo squad, reconcilia la configuración.
-  adopt: regulariza un repo EXISTENTE creado fuera del self-service y sin dueño (sin custom property ni topic de squad):
-  le aplica la misma configuración sin crearlo. Nunca reasigna un repo que ya es de otro squad.
+  Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su unidad/equipo:
+  custom properties unidad, equipo, dominio, stack, branching; topics; permisos por rol (<unidad>-dev, <unidad>-dev-lt,
+  <unidad>-qa y seguridad write, operación read, plataforma admin; retira los equipos jerárquicos tribu-*/squad-*); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
+  y CODEOWNERS generado (* → <unidad>-dev-lt). Reejecutable: si el repo ya existe y pertenece al mismo equipo, reconcilia la configuración.
+  adopt: regulariza un repo EXISTENTE creado fuera del self-service y sin dueño (sin custom property ni topic de equipo):
+  le aplica la misma configuración sin crearlo. Nunca reasigna un repo que ya es de otro equipo.
 author: DevSecOps
 
 inputs:
@@ -34,12 +34,16 @@ inputs:
     description: "Template owner/nombre del golden path. Vacío = repositorio vacío con README."
     required: false
     default: ""
-  tribu:
-    description: "Tribu dueña."
+  unidad:
+    description: "Unidad dueña: tribu o CoE (custom property unidad, lista cerrada)."
     required: true
-  squad:
-    description: "Squad dueño."
+  equipo:
+    description: "Equipo dueño dentro de la unidad (squad o equipo del CoE)."
     required: true
+  proyecto:
+    description: "Proyecto (opcional, informativo; kebab-case). Vacío = sin proyecto."
+    required: false
+    default: ""
   dominio:
     description: "Dominio. Valores permitidos: backend-ms | backend-fun | backend-api | mobile | library | infra."
     required: true

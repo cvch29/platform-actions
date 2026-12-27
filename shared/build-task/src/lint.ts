@@ -32,9 +32,9 @@ const FORMATS: Record<string, { pr?: (task: string) => boolean; build?: (task: s
 const overlap = (a: string[] | undefined, b: string[] | undefined) => !a || !b || a.some((x) => b.includes(x));
 const covers = (wide: string[] | undefined, narrow: string[] | undefined) =>
   !wide || (!!narrow && narrow.every((x) => wide.includes(x)));
-const sameScope = (a: Rule, b: Rule) => overlap(a.tribus, b.tribus) && overlap(a.repos, b.repos);
+const sameScope = (a: Rule, b: Rule) => overlap(a.unidades, b.unidades) && overlap(a.repos, b.repos);
 const contains = (a: Rule, b: Rule) =>
-  covers(a.tribus, b.tribus) && covers(a.repos, b.repos) && b.environments.every((e) => a.environments.includes(e));
+  covers(a.unidades, b.unidades) && covers(a.repos, b.repos) && b.environments.every((e) => a.environments.includes(e));
 
 export function lint(stacks: Record<string, Stack>): string[] {
   const problems: string[] = [];

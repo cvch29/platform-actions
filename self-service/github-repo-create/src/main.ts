@@ -4,7 +4,7 @@ import { fail, run, sleep } from '@platform-actions/lib/action';
 import { client, exists, fileAt, message, orNull } from '@platform-actions/lib/github';
 import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
-import { tribuTeams } from '@platform-actions/lib/teams';
+import { unidadTeams } from '@platform-actions/lib/teams';
 
 const STACKS = {
   'backend-ms': ['java', 'nodejs', 'golang'],
@@ -31,8 +31,9 @@ async function main(): Promise<void> {
   if (!['internal', 'private'].includes(visibility) && !(adopt && !visibility))
     fail('visibility debe ser internal|private');
   const template = str('template-repository', { pattern: RX.repoFull });
-  const tribu = str('tribu', { required: true, pattern: RX.kebab, message: 'tribu/squad inválidos' });
-  const squad = str('squad', { required: true, pattern: RX.kebab, message: 'tribu/squad inválidos' });
+  const unidad = str('unidad', { required: true, pattern: RX.kebab, message: 'unidad/equipo inválidos' });
+  const equipo = str('equipo', { required: true, pattern: RX.kebab, message: 'unidad/equipo inválidos' });
+  const proyecto = str('proyecto', { pattern: RX.kebab, message: 'proyecto inválido (kebab-case)' });
   const dominio = choice('dominio', Object.keys(STACKS) as (keyof typeof STACKS)[]);
   const stack = choice('stack', STACKS[dominio]);
   const branching = choice('branching-strategy', ['tbd', 'gitflow'] as const);
@@ -43,15 +44,14 @@ async function main(): Promise<void> {
 
   let created = false;
   if (await exists(gh.rest.repos.get({ owner: org, repo }))) {
-    const ownerSquad = (await repoOwnership(gh, org, repo)).squad;
-    if (ownerSquad === squad) core.notice(`${repo} ya existe y es del squad ${squad}: se reconcilia la configuración`);
-    else if (!ownerSquad && adopt) core.notice(`${repo} no declaraba dueño: se adopta para el squad ${squad}`);
-    else if (!ownerSquad)
+    const own = await repoOwnership(gh, org, repo);
+    const owner = own.unidad && own.equipo ? `${own.unidad}/${own.equipo}` : '';
+    const mine = `${unidad}/${equipo}`;
+    if (owner === mine) core.notice(`${repo} ya existe y es de ${mine}: se reconcilia la configuración`);
+    else if (!owner && adopt) core.notice(`${repo} no declaraba dueño: se adopta para ${mine}`);
+    else if (!owner)
       fail(`${org}/${repo} ya existe y no tiene dueño: regularízalo con github-repo-adopt (equipo de plataforma)`);
-    else
-      fail(
-        `${org}/${repo} ya existe y pertenece al squad ${ownerSquad}, no a ${squad} (la reasignación no es self-service)`,
-      );
+    else fail(`${org}/${repo} ya existe y pertenece a ${owner}, no a ${mine} (la reasignación no es self-service)`);
   } else if (adopt) fail(`adopt: no existe ${org}/${repo}`);
   else if (template) {
     const [tOwner, tRepo] = template.split('/') as [string, string];
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
     .enableVulnerabilityAlerts({ owner: org, repo })
     .catch(() => core.warning('No se pudieron activar las alertas de Dependabot'));
 
-  const props = { tribu, squad, dominio, stack, branching };
+  const props = { unidad, equipo, proyecto: proyecto || null, dominio, stack, branching };
   try {
     await gh.request('PATCH /repos/{owner}/{repo}/properties/values', {
       owner: org,
@@ -124,16 +124,16 @@ async function main(): Promise<void> {
     } as never);
   } catch (e) {
     fail(
-      `No se pudieron fijar las custom properties (definirlas en la organización: tribu, squad, dominio, stack, branching): ${message(e)}`,
+      `No se pudieron fijar las custom properties (definirlas en la organización: unidad, equipo, proyecto, dominio, stack, branching): ${message(e)}`,
     );
   }
   await gh.rest.repos.replaceAllTopics({
     owner: org,
     repo,
-    names: [`tribu-${tribu}`, `squad-${squad}`, `dominio-${dominio}`, `stack-${stack}`, `branching-${branching}`],
+    names: [`unidad-${unidad}`, `equipo-${equipo}`, `dominio-${dominio}`, `stack-${stack}`, `branching-${branching}`],
   });
 
-  const t = tribuTeams(tribu);
+  const t = unidadTeams(unidad);
   const access = [
     [t.dev, 'push'],
     [t.lt, 'push'],
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
   ] as const;
   for (const [team, permission] of access) {
     if (!(await exists(gh.rest.teams.getByName({ org, team_slug: team }))))
-      fail(`No existe el equipo ${team} (crear los equipos de la tribu con github-team-create)`);
+      fail(`No existe el equipo ${team} (crear los equipos de la unidad con github-team-create)`);
     await gh.rest.teams.addOrUpdateRepoPermissionsInOrg({ org, team_slug: team, owner: org, repo, permission });
   }
   for (const legacy of await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo, per_page: 100 }))
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   const sq = `@${org}/${t.lt}`,
     pl = `@${org}/${admin}`;
   const content = [
-    `# Generado por platform-selfservice (tribu ${tribu} · squad ${squad}). Cambios vía PR con aprobación de plataforma.`,
+    `# Generado por platform-selfservice (unidad ${unidad} · equipo ${equipo}). Cambios vía PR con aprobación de plataforma.`,
     `*                   ${sq}`,
     `/.github/           ${pl}`,
     `/renovate.json      ${pl}`,

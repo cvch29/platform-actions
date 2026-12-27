@@ -1,7 +1,9 @@
-export const KNOWN = ['tribu', 'squad', 'dominio', 'stack', 'branching'] as const;
+export const KNOWN = ['unidad', 'equipo', 'proyecto', 'dominio', 'stack', 'branching'] as const;
+
+const OPTIONAL = new Set(['proyecto']);
 
 const GROUPS: [string, (name: string) => boolean][] = [
-  ['Ownership', (n) => n === 'tribu' || n === 'squad'],
+  ['Ownership', (n) => n === 'unidad' || n === 'equipo' || n === 'proyecto'],
   ['Componente', (n) => n === 'dominio' || n === 'stack'],
   ['Flujo', (n) => n === 'branching'],
   ['Calidad', (n) => n.includes('quality')],
@@ -21,7 +23,7 @@ export function normalize(values: { property_name: string; value: unknown }[]): 
 export const label = (name: string): string => name.replace(/^property_/, '');
 
 export function rows(props: Properties): string[][] {
-  const names = [...new Set([...KNOWN, ...Object.keys(props).sort()])];
+  const names = [...new Set([...KNOWN.filter((n) => !OPTIONAL.has(n) || props[n]), ...Object.keys(props).sort()])];
   const group = (n: string) => GROUPS.find(([, match]) => match(n))?.[0] ?? 'Otras';
   const order = [...GROUPS.map(([g]) => g), 'Otras'];
   const sorted = names

@@ -1,8 +1,8 @@
 name: github-oidc-subject
 description: >-
-  Configura la plantilla del subject del token OIDC (repository_owner_id, repo_property_tribu, repo_property_squad,
-  repo_property_dominio, repo_property_stack, environment, en ese orden) en los repos que tienen una combinación tribu +
-  squad + dominio (+ stack), para que coincida con la federated credential de su identidad (stack tribus). Cambia el login a Azure de esos repos: las
+  Configura la plantilla del subject del token OIDC (repository_owner_id, repo_property_unidad, repo_property_equipo,
+  repo_property_dominio, repo_property_stack, environment, en ese orden) en los repos que tienen una combinación unidad +
+  equipo + dominio (+ stack), para que coincida con la federated credential de su identidad (stack tribus). Cambia el login a Azure de esos repos: las
   credenciales con el subject por defecto (repo:<org>/<repo>:...) dejan de servirles. dry-run muestra el plan sin aplicar.
 author: DevSecOps
 
@@ -13,11 +13,11 @@ inputs:
   organization:
     description: "Organización de GitHub."
     required: true
-  tribu:
-    description: "Tribu."
+  unidad:
+    description: "Unidad."
     required: true
-  squad:
-    description: "Squad."
+  equipo:
+    description: "Equipo."
     required: true
   dominio:
     description: "Dominio."
@@ -37,7 +37,7 @@ inputs:
 
 outputs:
   repositories:
-    description: "Repos con la combinación tribu + squad + dominio (+ stack), separados por coma."
+    description: "Repos con la combinación unidad + equipo + dominio (+ stack), separados por coma."
   changed:
     description: "Repos configurados (o que se configurarían con dry-run), separados por coma."
 

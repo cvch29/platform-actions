@@ -1,7 +1,7 @@
 name: github-access-review
 description: >-
   Revisión de accesos de la organización (solo lectura) para auditoría: owners, colaboradores externos, accesos directos
-  a repos, equipos con escritura en repos de otro squad y miembros sin contribuciones. Resumen y CSV.
+  a repos, equipos con escritura en repos de otro equipo y miembros sin contribuciones. Resumen y CSV.
 author: DevSecOps
 
 inputs:

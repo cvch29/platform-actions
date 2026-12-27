@@ -172,7 +172,7 @@ async function main(): Promise<void> {
     if (platformId)
       for (const e of ['release-approval', 'prod-approval'])
         if (!(await tolerant(addReviewer(gh, org, r, e, platformId), false)))
-          note += ` · ⚠️ sin ${platform} en <code>${e}</code> (lo aprueba solo el squad)`;
+          note += ` · ⚠️ sin ${platform} en <code>${e}</code> (lo aprueba solo el equipo)`;
 
     const changelog = await fileAt(gh, org, r, 'CHANGELOG.md', last);
     if (!changelog || !/^## \[\d+\.\d+\.\d+\]/m.test(changelog)) {

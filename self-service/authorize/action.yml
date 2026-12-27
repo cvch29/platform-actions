@@ -1,7 +1,7 @@
 name: authorize
 description: >-
   Autoriza una operación de autoservicio: quien ejecuta el workflow debe pertenecer (con el rol pedido) a alguno de los
-  equipos dueños (squad / tribu) o al equipo administrador de plataforma. Si el workflow lo dispara un dispatcher de
+  equipos dueños (equipo / unidad) o al equipo administrador de plataforma. Si el workflow lo dispara un dispatcher de
   confianza (ej. el bot de Port), la autorización ya la hizo el portal y se registra el solicitante informado.
 author: DevSecOps
 
@@ -16,7 +16,7 @@ inputs:
     description: "Login que disparó el workflow (github.actor)."
     required: true
   teams:
-    description: "Slugs de equipos autorizados, separados por coma (ej. squad-pagos-checkout,tribu-pagos)."
+    description: "Slugs de equipos autorizados, separados por coma (ej. canales-digitales-dev-lt,coe-ingenieria-dev)."
     required: true
   role:
     description: "Rol mínimo en esos equipos. Valores permitidos: member | maintainer."

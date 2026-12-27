@@ -10,7 +10,7 @@ inputs:
     description: "Directorio del root module."
     required: true
   backend-key:
-    description: "Clave del state en el contenedor (ej. selfservice/github/teams/squad-pagos-checkout.tfstate)."
+    description: "Clave del state en el contenedor (ej. selfservice/github/teams/canales-digitales-dev.tfstate)."
     required: true
   state-resource-group:
     description: "Resource group de la Storage Account de estado."

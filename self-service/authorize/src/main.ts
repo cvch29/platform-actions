@@ -40,7 +40,7 @@ async function main(): Promise<void> {
     if (r && (role === 'member' || r === 'maintainer')) return allow('team', actor);
   }
   fail(
-    `${actor} no es ${role} de ${teams.join(' ni ')} (ni del equipo administrador). Solicita acceso a un maintainer del squad.`,
+    `${actor} no es ${role} de ${teams.join(' ni ')} (ni del equipo administrador). Solicita acceso a un maintainer del equipo.`,
   );
 }
 

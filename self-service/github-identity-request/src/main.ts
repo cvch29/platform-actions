@@ -13,7 +13,6 @@ import {
   query,
   serialize,
   stacksOf,
-  TRIBU,
   validate,
   type Catalog,
   type Entry,
@@ -27,20 +26,22 @@ async function json<T>(r: GitopsRepo, path: string): Promise<T> {
   return ok(() => JSON.parse(text) as T);
 }
 
-async function checkDominio(r: GitopsRepo, org: string, dominio: string): Promise<void> {
+async function checkAllowed(r: GitopsRepo, org: string, values: Record<string, string>): Promise<void> {
   let schema: { property_name: string; allowed_values?: string[] | null }[];
   try {
     schema = (await r.gh.request('GET /orgs/{org}/properties/schema', { org })).data as typeof schema;
   } catch {
     fail('No se pudo leer el esquema de custom properties (la App necesita organization custom properties: read)');
   }
-  const prop = schema.find((p) => p.property_name === 'dominio');
-  if (!prop)
-    fail(
-      'La organización no tiene la custom property dominio: ejecutar workflows-self-service-github-org-custom-properties',
-    );
-  if (prop.allowed_values && !prop.allowed_values.includes(dominio))
-    fail(`${dominio} no es un valor permitido de la custom property dominio (${prop.allowed_values.join(', ')})`);
+  for (const [name, value] of Object.entries(values)) {
+    const prop = schema.find((p) => p.property_name === name);
+    if (!prop)
+      fail(
+        `La organización no tiene la custom property ${name}: ejecutar workflows-self-service-github-org-custom-properties`,
+      );
+    if (prop.allowed_values && !prop.allowed_values.includes(value))
+      fail(`${value} no es un valor permitido de la custom property ${name} (${prop.allowed_values.join(', ')})`);
+  }
 }
 
 async function repositories(r: GitopsRepo, org: string, e: Entry): Promise<string[]> {
@@ -56,8 +57,8 @@ async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
   const r = gitopsRepo(core.getInput('token'), core.getInput('infra-repository'), core.getInput('infra-ref') || 'main');
   const e: Entry = entry(
-    str('tribu', { required: true, pattern: TRIBU, message: 'tribu: minúscula, sin guiones, 2 a 13 caracteres' }),
-    str('squad', { required: true, pattern: NAME, message: 'squad: kebab-case, 2 a 40 caracteres' }),
+    str('unidad', { required: true, pattern: NAME, message: 'unidad: kebab-case, 2 a 40 caracteres' }),
+    str('equipo', { required: true, pattern: NAME, message: 'equipo: kebab-case, 2 a 40 caracteres' }),
     str('dominio', { required: true, pattern: NAME, message: 'dominio: kebab-case, 2 a 40 caracteres' }),
     str('stack', { pattern: NAME, message: 'stack: kebab-case, 2 a 40 caracteres' }),
   );
@@ -66,12 +67,12 @@ async function main(): Promise<void> {
   if (!envs.length || envs.some((x) => !ENVS.includes(x))) fail('environments: dev, qa, prod');
 
   const catalog: Catalog = {
-    tribus: await json(r, 'catalog/tribus.json'),
+    unidades: await json(r, 'catalog/unidades.json'),
     dominios: await json(r, 'catalog/dominios.json'),
   };
   const errors = validate(catalog, e);
   if (errors.length) fail(errors.join('\n'));
-  if (accion === 'alta') await checkDominio(r, org, e.dominio);
+  if (accion === 'alta') await checkAllowed(r, org, { unidad: e.unidad, dominio: e.dominio });
 
   const repos = await repositories(r, org, e);
   core.setOutput('repositories', repos.join(','));
@@ -107,7 +108,7 @@ async function main(): Promise<void> {
   const subjects = stacksOf(dominio, e)
     .map(
       (s) =>
-        `- \`repository_owner_id:<org>:repo_property_tribu:${e.tribu}:repo_property_squad:${e.squad}:repo_property_dominio:${e.dominio}:repo_property_stack:${s}:environment:<ambiente>\``,
+        `- \`repository_owner_id:<org>:repo_property_unidad:${e.unidad}:repo_property_equipo:${e.equipo}:repo_property_dominio:${e.dominio}:repo_property_stack:${s}:environment:<ambiente>\``,
     )
     .join('\n');
   const reposText = repos.length
@@ -117,7 +118,7 @@ async function main(): Promise<void> {
     accion === 'alta'
       ? 'Al hacer merge, `infra-<ambiente>` crea la identidad `id-gh-' +
         `${slug}-<ambiente>\`` +
-        ' (y el Key Vault de la tribu si es la primera) y publica su client ID en la variable `AZURE_GH_IDENTITIES`. ' +
+        ' (y el Key Vault de la unidad si es la primera) y publica su client ID en la variable `AZURE_GH_IDENTITIES`. ' +
         'Después, `github-oidc-subject` configura la plantilla del subject en los repos (cambia su login a Azure: hacerlo cuando el repo ya use la identidad nueva).'
       : 'Al hacer merge, `infra-<ambiente>` elimina la identidad y su client ID sale de `AZURE_GH_IDENTITIES`.';
   await openPr(

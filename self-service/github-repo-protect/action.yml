@@ -49,8 +49,8 @@ inputs:
   required-reviewers:
     description: >-
       Aprobaciones por equipo en los PRs (regla required reviewers del ruleset), adicionales a required-approvals:
-      equipo:mínimo:patrón,patrón separados por ; ({tribu} = tribu del repo; patrones fnmatch, ! para excluir; ej.
-      {tribu}-dev-lt:1:**/*;{tribu}-qa:1:**/*;security-glb:1:**/*;devsecops-glb:1:.github/**/*,Dockerfile,helm/**/*).
+      equipo:mínimo:patrón,patrón separados por ; ({unidad} = unidad del repo; patrones fnmatch, ! para excluir; ej.
+      {unidad}-dev-lt:1:**/*;{unidad}-qa:1:**/*;security-glb:1:**/*;devsecops-glb:1:.github/**/*,Dockerfile,helm/**/*).
       Cada equipo necesita acceso write al repo. Vacío = sin aprobaciones por equipo.
     required: false
     default: ""
@@ -61,7 +61,7 @@ inputs:
     description: "Slug del equipo que aprueba el environment prod-approval (aprobación de prod)."
     required: true
   platform-reviewers-team:
-    description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el squad."
+    description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el equipo."
     required: false
     default: ""
 

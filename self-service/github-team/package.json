@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Equipo de tribu por rol (<tribu>-dev, -dev-lt, -qa) y sus miembros por la API de GitHub, sin Terraform.",
+  "description": "Equipo de unidad por rol (<unidad>-dev, -dev-lt, -qa) y sus miembros por la API de GitHub, sin Terraform.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

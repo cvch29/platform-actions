@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Permite o rechaza el task de build de una app según allowlist.yml (stack, ambiente, tribu y repositorio).",
+  "description": "Permite o rechaza el task de build de una app según allowlist.yml (stack, ambiente, unidad y repositorio).",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

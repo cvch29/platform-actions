@@ -8,7 +8,7 @@ description: >-
   ahí llega el mismo digest por Renovate. Idempotente: un repo ya parchado o con el parche en curso se reporta y no se
   repite; cada ejecución es una ola de hasta "limit" repos nuevos. Con platform-reviewers-team, antes de crear la
   rama agrega ese equipo como reviewer adicional de los environments release-approval y prod-approval (conserva los reviewers del
-  squad, wait timer y deployment refs) para que plataforma pueda aprobar la ola en lote (scripts/fleet-approve.sh).
+  equipo, wait timer y deployment refs) para que plataforma pueda aprobar la ola en lote (scripts/fleet-approve.sh).
 author: DevSecOps
 
 inputs:

@@ -31,7 +31,7 @@ inputs:
     description: "Slug del equipo que aprueba el environment prod-approval (aprobación de prod)."
     required: true
   platform-reviewers-team:
-    description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el squad."
+    description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el equipo."
     required: false
     default: ""
 

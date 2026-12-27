@@ -10,7 +10,7 @@ describe('github-security-alerts', () => {
     expect([severity('error'), severity('moderate'), severity(null)]).toEqual(['high', 'medium', 'low']);
   });
 
-  it('agrupa por squad y ordena por vencidas', () => {
+  it('agrupa por equipo y ordena por vencidas', () => {
     const a = (repo: string, sev: Alert['severity'], created: string, type: Alert['type'] = 'code'): Alert => ({
       repo,
       type,

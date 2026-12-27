@@ -51,9 +51,9 @@ async function main(): Promise<void> {
         ),
       );
       const own = props.get(r.name);
-      if (own?.tribu) {
+      if (own?.unidad) {
         const teams = await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo: r.name, per_page: 100 });
-        findings.push(...reviewTeams(r.name, teams, own.tribu, [admin, security].filter(Boolean)));
+        findings.push(...reviewTeams(r.name, teams, own.unidad, [admin, security].filter(Boolean)));
       }
     } catch (e) {
       unread.push(r.name);

@@ -1,6 +1,6 @@
 name: github-team
 description: >-
-  Equipo de tribu por rol (<tribu>-dev, <tribu>-dev-lt o <tribu>-qa) y sus miembros, directo por la API de GitHub (sin
+  Equipo por rol de una unidad (<unidad>-dev, <unidad>-dev-lt o <unidad>-qa) y sus miembros, directo por la API de GitHub (sin
   Terraform ni state). create: crea el equipo (visible, sin padre) o lo regulariza si ya existe, y agrega a los usuarios.
   add / remove: alta o baja de usuarios. Solo usuarios que ya son miembros de la organización; siempre con rol member.
   Idempotente.
@@ -13,11 +13,11 @@ inputs:
   organization:
     description: "Organización de GitHub."
     required: true
-  tribu:
-    description: "Tribu (kebab-case, 3-30)."
+  unidad:
+    description: "Unidad (kebab-case, 3-30)."
     required: true
   team-role:
-    description: "Rol del equipo en la tribu. Valores permitidos: dev | dev-lt | qa."
+    description: "Rol del equipo en la unidad. Valores permitidos: dev | dev-lt | qa."
     required: true
   operation:
     description: "Operación. Valores permitidos: create | add | remove."

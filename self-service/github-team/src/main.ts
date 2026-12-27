@@ -3,7 +3,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, type GitHub } from '@platform-actions/lib/github';
 import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
-import { TRIBU_ROLES } from '@platform-actions/lib/teams';
+import { UNIDAD_ROLES } from '@platform-actions/lib/teams';
 
 import { plan } from './plan.js';
 
@@ -12,8 +12,8 @@ const isOrgMember = (gh: GitHub, org: string, username: string) =>
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
-  const tribu = str('tribu', { required: true, pattern: RX.kebab, message: 'tribu inválida (kebab-case, 3-30)' });
-  const role = choice('team-role', TRIBU_ROLES);
+  const unidad = str('unidad', { required: true, pattern: RX.kebab, message: 'unidad inválida (kebab-case, 3-30)' });
+  const role = choice('team-role', UNIDAD_ROLES);
   const op = choice('operation', ['create', 'add', 'remove'] as const);
   const users = [
     ...new Set(
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     fail('description entre 10 y 150 caracteres');
   const dryRun = bool('dry-run');
   const gh = client(str('token', { required: true }));
-  const slug = `${tribu}-${role}`;
+  const slug = `${unidad}-${role}`;
   core.setOutput('team-slug', slug);
 
   let team = await orNull(gh.rest.teams.getByName({ org, team_slug: slug }));
@@ -40,7 +40,7 @@ async function main(): Promise<void> {
     fail(`No son miembros de ${org} (el alta en la organización la hace el IdP): ${notMembers.join(', ')}`);
 
   const notes: string[] = [];
-  const desc = description || team?.description || `Equipo ${role} de la tribu ${tribu}`;
+  const desc = description || team?.description || `Equipo ${role} de la unidad ${unidad}`;
   if (!team) {
     notes.push(`equipo ${slug} creado (visible, sin padre)`);
     if (!dryRun)

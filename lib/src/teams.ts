@@ -1,12 +1,12 @@
-export const TRIBU_ROLES = ['dev', 'dev-lt', 'qa'] as const;
-export type TribuRole = (typeof TRIBU_ROLES)[number];
+export const UNIDAD_ROLES = ['dev', 'dev-lt', 'qa'] as const;
+export type UnidadRole = (typeof UNIDAD_ROLES)[number];
 
-export interface TribuTeams {
+export interface UnidadTeams {
   dev: string;
   lt: string;
   qa: string;
 }
 
-export function tribuTeams(tribu: string): TribuTeams {
-  return { dev: `${tribu}-dev`, lt: `${tribu}-dev-lt`, qa: `${tribu}-qa` };
+export function unidadTeams(unidad: string): UnidadTeams {
+  return { dev: `${unidad}-dev`, lt: `${unidad}-dev-lt`, qa: `${unidad}-qa` };
 }

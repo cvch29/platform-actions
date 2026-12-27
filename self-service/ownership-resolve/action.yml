@@ -1,8 +1,8 @@
 name: ownership-resolve
 description: >-
-  Resuelve la propiedad tribu / squad y los equipos por rol de la tribu (<tribu>-dev, <tribu>-dev-lt, <tribu>-qa; sin
-  jerarquía: el squad es solo una custom property, para reportes). Desde inputs (alta de repos) o desde un repositorio
-  existente (custom properties tribu/squad; si faltan, topics tribu-* / squad-*). Opcionalmente exige que los equipos existan.
+  Resuelve la propiedad unidad / equipo y los equipos por rol de la unidad (<unidad>-dev, <unidad>-dev-lt, <unidad>-qa; sin
+  jerarquía: el equipo es solo una custom property, para reportes). Desde inputs (alta de repos) o desde un repositorio
+  existente (custom properties unidad/equipo; si faltan, topics unidad-* / equipo-*). Opcionalmente exige que los equipos existan.
 author: DevSecOps
 
 inputs:
@@ -12,16 +12,16 @@ inputs:
   organization:
     description: "Organización de GitHub."
     required: true
-  tribu:
-    description: "Tribu (kebab-case, 3-30). Vacío si se resuelve desde repository."
+  unidad:
+    description: "Unidad (kebab-case, 3-30). Vacío si se resuelve desde repository."
     required: false
     default: ""
-  squad:
-    description: "Squad (kebab-case, 3-30). Vacío = solo tribu, o si se resuelve desde repository."
+  equipo:
+    description: "Equipo (kebab-case, 3-30). Vacío = solo unidad, o si se resuelve desde repository."
     required: false
     default: ""
   repository:
-    description: "Repositorio (nombre, sin owner) del que leer la propiedad. Vacío = usar tribu/squad."
+    description: "Repositorio (nombre, sin owner) del que leer la propiedad. Vacío = usar unidad/equipo."
     required: false
     default: ""
   require-teams:
@@ -30,16 +30,16 @@ inputs:
     default: "true"
 
 outputs:
-  tribu:
-    description: "Tribu."
-  squad:
-    description: "Squad (vacío si solo tribu)."
+  unidad:
+    description: "Unidad."
+  equipo:
+    description: "Equipo (vacío si solo unidad)."
   dev-team:
-    description: "Equipo de developers de la tribu (<tribu>-dev)."
+    description: "Equipo de developers de la unidad (<unidad>-dev)."
   lt-team:
-    description: "Equipo de líderes técnicos de la tribu (<tribu>-dev-lt): aprueban PRs."
+    description: "Equipo de líderes técnicos de la unidad (<unidad>-dev-lt): aprueban PRs."
   qa-team:
-    description: "Equipo de QA de la tribu (<tribu>-qa): aprueba PRs y el environment release-approval."
+    description: "Equipo de QA de la unidad (<unidad>-qa): aprueba PRs y el environment release-approval."
 
 runs:
   using: node24

@@ -4,16 +4,16 @@ import { keys, merge, parseCurrent, parseFound } from '../src/merge.js';
 
 const id = '11111111-2222-3333-4444-555555555555';
 const mobile = {
-  tribu: 'canales',
-  squad: 'pagos',
+  unidad: 'canales',
+  equipo: 'pagos',
   dominio: 'mobile',
   stacks: ['android'],
   client_id: id,
   key_vault: 'kv-canales-android-dev',
 };
 const ms = {
-  tribu: 'canales',
-  squad: 'pagos',
+  unidad: 'canales',
+  equipo: 'pagos',
   dominio: 'backend-ms',
   stacks: ['java', 'nodejs'],
   client_id: id,
@@ -43,7 +43,7 @@ describe('publicación de identidades', () => {
   it('valida lo que publica', () => {
     expect(parseFound(JSON.stringify([mobile]))).toEqual([mobile]);
     expect(() => parseFound(JSON.stringify([{ ...mobile, client_id: 'x' }]))).toThrow('UUID');
-    expect(() => parseFound(JSON.stringify([{ ...mobile, squad: 'Pagos' }]))).toThrow('squad');
+    expect(() => parseFound(JSON.stringify([{ ...mobile, equipo: 'Pagos' }]))).toThrow('equipo');
     expect(() => parseFound(JSON.stringify([{ ...mobile, stacks: [] }]))).toThrow('stacks');
     expect(() => parseFound('{}')).toThrow('lista');
   });

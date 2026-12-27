@@ -1,7 +1,7 @@
 name: github-repo-access
 description: >-
   Otorga o revoca el acceso de otro equipo a un repositorio por la API de GitHub, sin Terraform. admin nunca por
-  autoservicio; los equipos dueños (<tribu>-dev/-dev-lt/-qa) y los globales de plataforma no se tocan. Idempotente.
+  autoservicio; los equipos dueños (<unidad>-dev/-dev-lt/-qa) y los globales de plataforma no se tocan. Idempotente.
 author: DevSecOps
 
 inputs:
@@ -15,7 +15,7 @@ inputs:
     description: "Repositorio (sin owner)."
     required: true
   team-slug:
-    description: "Equipo que recibe o pierde el acceso (ej. otra-tribu-dev)."
+    description: "Equipo que recibe o pierde el acceso (ej. otra-unidad-dev)."
     required: true
   permission:
     description: "Permiso al otorgar. Valores permitidos: pull | triage | push | maintain."

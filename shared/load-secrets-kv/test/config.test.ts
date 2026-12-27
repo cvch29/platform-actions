@@ -42,7 +42,7 @@ describe('load-secrets-kv', () => {
     ]);
   });
 
-  it('el Key Vault de la tribu reemplaza al de los archivos', () => {
+  it('el Key Vault de la unidad reemplaza al de los archivos', () => {
     expect(plan([{ file: 'a', config: base }], 'calidad', 'kv-ncd-canales-qa').vault).toBe('kv-ncd-canales-qa');
     expect(() => plan([{ file: 'a', config: base }], 'desarrollo', 'mal_nombre')).toThrow(/inválido/);
   });

@@ -17,11 +17,11 @@ describe('reviewers', () => {
     );
     expect(parseReviewers('')).toEqual([]);
   });
-  it('{tribu}', () => {
-    const p = parseReviewers('{tribu}-dev-lt:1:**/*;{tribu}-qa:1:**/*;security-glb:1:**/*');
+  it('{unidad}', () => {
+    const p = parseReviewers('{unidad}-dev-lt:1:**/*;{unidad}-qa:1:**/*;security-glb:1:**/*');
     expect(expandReviewers(p, 'canales').map((x) => x.team)).toEqual(['canales-dev-lt', 'canales-qa', 'security-glb']);
     expect(() => expandReviewers(p, '')).toThrow();
-    expect(() => parseReviewers('{squad}-dev:1:**/*')).toThrow();
+    expect(() => parseReviewers('{equipo}-dev:1:**/*')).toThrow();
   });
   it('rechaza entradas inválidas', () => {
     expect(() => parseReviewers('qa:1')).toThrow();

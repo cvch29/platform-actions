@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Publica en una variable de la organización el client ID y el Key Vault de cada identidad tribu + squad + dominio de un ambiente.",
+  "description": "Publica en una variable de la organización el client ID y el Key Vault de cada identidad unidad + equipo + dominio de un ambiente.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

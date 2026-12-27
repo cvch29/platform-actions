@@ -20,11 +20,11 @@ async function main(): Promise<void> {
 
   const { owner, repo } = splitRepo(workflowRepo());
   const gh = client(str('github-token', { required: true }));
-  const tribu = (await repoProperties(gh, owner, repo)).tribu ?? '';
+  const unidad = (await repoProperties(gh, owner, repo)).unidad ?? '';
   const fallback = defaultTask(stack, environment);
   const task = input || fallback;
   if (!task) fail(`allowlist.yml no define un task por defecto de ${name} para ${environment}`);
-  const reason = rejection(stack.tasks, { task, environment, tribu, repo });
+  const reason = rejection(stack.tasks, { task, environment, unidad, repo });
   const shown = JSON.stringify(task);
   if (reason)
     fail(
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   }
 
   core.setOutput('task', task);
-  core.info(`build-task permitido: ${shown} · ${environment} · tribu ${tribu || 'sin definir'} · ${repo}`);
+  core.info(`build-task permitido: ${shown} · ${environment} · unidad ${unidad || 'sin definir'} · ${repo}`);
   await core.summary
     .addRaw(
       `build-task permitido en ${environment}: \`${task}\`${input ? '' : ' (por defecto, la app no envió ninguno)'}`,

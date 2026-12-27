@@ -15,7 +15,7 @@ export interface RequiredReviewer {
 }
 
 const PATTERN = /^!?[A-Za-z0-9._*?/[\]{}-]{1,200}$/;
-const TEAM = /^(\{tribu\}-)?[a-z0-9][a-z0-9-]*$/;
+const TEAM = /^(\{unidad\}-)?[a-z0-9][a-z0-9-]*$/;
 
 export function parseReviewers(value: string, source = 'required-reviewers'): ReviewerPolicy[] {
   const policies: ReviewerPolicy[] = [];
@@ -42,14 +42,14 @@ export function parseReviewers(value: string, source = 'required-reviewers'): Re
   return policies;
 }
 
-export function expandReviewers(policies: ReviewerPolicy[], tribu: string): ReviewerPolicy[] {
+export function expandReviewers(policies: ReviewerPolicy[], unidad: string): ReviewerPolicy[] {
   const out = policies.map((p) => {
-    if (!p.team.startsWith('{tribu}-')) return p;
-    if (!RX.kebab.test(tribu)) fail(`required-reviewers usa {tribu} pero el repo no declara una tribu válida`);
-    return { ...p, team: p.team.replace('{tribu}', tribu) };
+    if (!p.team.startsWith('{unidad}-')) return p;
+    if (!RX.kebab.test(unidad)) fail(`required-reviewers usa {unidad} pero el repo no declara una unidad válida`);
+    return { ...p, team: p.team.replace('{unidad}', unidad) };
   });
   if (new Set(out.map((p) => p.team)).size !== out.length)
-    fail('required-reviewers: equipos repetidos tras resolver {tribu}');
+    fail('required-reviewers: equipos repetidos tras resolver {unidad}');
   return out;
 }
 

@@ -4,12 +4,12 @@ import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, splitRepo, tolerant } from '@platform-actions/lib/github';
 import { bool, list, RX, str } from '@platform-actions/lib/inputs';
 import { teamRole } from '@platform-actions/lib/ownership';
-import { tribuTeams } from '@platform-actions/lib/teams';
+import { unidadTeams } from '@platform-actions/lib/teams';
 
 async function main(): Promise<void> {
   const actor = str('actor', { required: true, pattern: RX.login });
   const event = str('event', { required: true, pattern: /^[a-z_]{1,40}$/ });
-  const requireSquad = bool('require-squad');
+  const requireOwner = bool('require-owner');
   const allowBots = bool('allow-bots');
   const trusted = list(
     str('trusted-bots', {
@@ -20,7 +20,10 @@ async function main(): Promise<void> {
   const admin = str('admin-team', { required: true, pattern: RX.team });
   const operator = str('operator-team', { pattern: RX.team });
   const appToken = core.getInput('app-token');
-  const tribu = str('tribu', { pattern: RX.kebab, message: 'tribu inválida (custom property tribu en kebab-case)' });
+  const unidad = str('unidad', {
+    pattern: RX.kebab,
+    message: 'unidad inválida (custom property unidad en kebab-case)',
+  });
   const full = workflowRepo();
   const { owner, repo } = splitRepo(full);
 
@@ -44,12 +47,12 @@ async function main(): Promise<void> {
   );
   if (!['admin', 'maintain', 'write'].includes(perm))
     fail(`${actor} no tiene permiso de escritura en ${full} (permiso: ${perm || 'ninguno'})`);
-  if (!requireSquad) return ok('repo', actor);
+  if (!requireOwner) return ok('repo', actor);
 
   const maintainer = perm === 'admin' || perm === 'maintain';
   if (!appToken) {
     core.warning(
-      'Sin token de la App (cuenta personal, o la instalación no tiene Members read): no se puede comprobar la tribu; se exige maintain/admin',
+      'Sin token de la App (cuenta personal, o la instalación no tiene Members read): no se puede comprobar la unidad; se exige maintain/admin',
     );
     if (!maintainer) fail(`${actor} necesita maintain/admin en ${full} para ejecutar este job (tiene ${perm})`);
     return ok('maintainer', actor);
@@ -58,16 +61,16 @@ async function main(): Promise<void> {
   if (await tolerant(teamRole(app, owner, admin, actor), null)) return ok('admin', actor);
   if (operator && (await tolerant(teamRole(app, owner, operator, actor), null)))
     return ok('operator', `${actor} (${operator})`);
-  if (tribu) {
-    const teams = Object.values(tribuTeams(tribu));
+  if (unidad) {
+    const teams = Object.values(unidadTeams(unidad));
     for (const team of teams)
-      if (await tolerant(teamRole(app, owner, team, actor), null)) return ok('tribu', `${actor} (${team})`);
+      if (await tolerant(teamRole(app, owner, team, actor), null)) return ok('unidad', `${actor} (${team})`);
     fail(
-      `${actor} no pertenece a los equipos de la tribu dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar este job manualmente`,
+      `${actor} no pertenece a los equipos de la unidad dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar este job manualmente`,
     );
   }
-  core.warning(`${full} no declara la custom property tribu: se exige maintain/admin`);
-  if (!maintainer) fail(`Sin tribu dueña declarada, ${actor} necesita maintain/admin (tiene ${perm})`);
+  core.warning(`${full} no declara la custom property unidad: se exige maintain/admin`);
+  if (!maintainer) fail(`Sin unidad dueña declarada, ${actor} necesita maintain/admin (tiene ${perm})`);
   return ok('maintainer', actor);
 }
 

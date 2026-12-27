@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Alta o baja de una identidad de Azure para GitHub Actions por tribu + squad + dominio: valida contra el catálogo y abre un PR con registro.json en platform-infrastructure.",
+  "description": "Alta o baja de una identidad de Azure para GitHub Actions por unidad + equipo + dominio: valida contra el catálogo y abre un PR con registro.json en platform-infrastructure.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

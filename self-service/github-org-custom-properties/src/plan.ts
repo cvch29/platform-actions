@@ -16,20 +16,27 @@ export interface PlanItem {
 const editable = { required: false, values_editable_by: 'org_actors' };
 export const DESIRED: Property[] = [
   {
-    property_name: 'tribu',
-    value_type: 'string',
-    description: 'Tribu dueña (kebab-case). La fija platform-selfservice.',
+    property_name: 'unidad',
+    value_type: 'single_select',
+    description:
+      'Unidad dueña: tribu de negocio o CoE (platform-infrastructure/catalog/unidades.json). La fija platform-selfservice.',
+    allowed_values: ['canales-digitales', 'canales-tradicionales', 'coe-ingenieria'],
   },
   {
-    property_name: 'squad',
+    property_name: 'equipo',
     value_type: 'string',
-    description: 'Squad dueño (kebab-case). La fija platform-selfservice.',
+    description: 'Equipo dueño dentro de la unidad: squad o equipo del CoE (kebab-case). La fija platform-selfservice.',
+  },
+  {
+    property_name: 'proyecto',
+    value_type: 'string',
+    description: 'Proyecto (opcional, informativo): no interviene en identidades ni permisos.',
   },
   {
     property_name: 'dominio',
     value_type: 'single_select',
     description:
-      'Dominio del componente (= carpetas domains/ de platform-actions): orquestador, validaciones e identidad de Azure junto con tribu, squad y stack (platform-infrastructure/catalog/dominios.json).',
+      'Dominio del componente (= carpetas domains/ de platform-actions): orquestador, validaciones e identidad de Azure junto con unidad, equipo y stack (platform-infrastructure/catalog/dominios.json).',
     allowed_values: ['backend-ms', 'backend-fun', 'backend-api', 'mobile', 'library', 'infra'],
   },
   {

@@ -27,8 +27,8 @@ async function permitted<T>(repo: string, p: Promise<T>): Promise<T> {
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
-  const tribu = str('tribu', { required: true, pattern: NAME });
-  const squad = str('squad', { required: true, pattern: NAME });
+  const unidad = str('unidad', { required: true, pattern: NAME });
+  const equipo = str('equipo', { required: true, pattern: NAME });
   const dominio = str('dominio', { required: true, pattern: NAME });
   const stack = str('stack', { pattern: NAME });
   const dry = bool('dry-run');
@@ -38,8 +38,8 @@ async function main(): Promise<void> {
   const items = (await gh.paginate('GET /orgs/{org}/properties/values', {
     org,
     repository_query: [
-      `props.tribu:${tribu}`,
-      `props.squad:${squad}`,
+      `props.unidad:${unidad}`,
+      `props.equipo:${equipo}`,
       `props.dominio:${dominio}`,
       stack && `props.stack:${stack}`,
     ]
@@ -49,7 +49,7 @@ async function main(): Promise<void> {
   })) as { repository_name: string }[];
   const repos = items.map((i) => i.repository_name).sort();
   if (!repos.length)
-    fail(`Ningún repo tiene tribu=${tribu}, squad=${squad}, dominio=${dominio}${stack ? `, stack=${stack}` : ''}`);
+    fail(`Ningún repo tiene unidad=${unidad}, equipo=${equipo}, dominio=${dominio}${stack ? `, stack=${stack}` : ''}`);
   core.setOutput('repositories', repos.join(','));
   if (listOnly) return core.info(`Repos: ${repos.join(', ')}`);
 
@@ -80,7 +80,7 @@ async function main(): Promise<void> {
 
   await core.summary
     .addHeading(
-      `Subject OIDC · ${[tribu, squad, dominio, stack].filter(Boolean).join('/')}${dry ? ' (dry-run)' : ''}`,
+      `Subject OIDC · ${[unidad, equipo, dominio, stack].filter(Boolean).join('/')}${dry ? ' (dry-run)' : ''}`,
       3,
     )
     .addRaw(`Plantilla: <code>${desired().include_claim_keys!.join(', ')}</code>`, true)
