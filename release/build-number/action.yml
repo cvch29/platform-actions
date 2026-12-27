@@ -1,0 +1,36 @@
+name: build-number
+description: >-
+  Build number móvil secuencial (versionCode Android / CFBundleVersion iOS): último tag build/N del repo + 1, o la base
+  '## [N] versionCode' del CHANGELOG + 1 si es mayor (apps que ya publicaron números manuales). Con reserve=true crea el
+  tag build/N vía API (atómico: dos ejecuciones simultáneas nunca obtienen el mismo número; si existe, prueba el
+  siguiente). Sin reservar devuelve el siguiente disponible sin consumirlo.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token del repositorio: contents read para consultar; contents write para reservar (token de la App de plataforma)."
+    required: true
+  reserve:
+    description: "Consumir el número creando el tag build/N (builds que suben a Play o TestFlight). Valores: true | false."
+    required: false
+    default: "false"
+  workflow:
+    description: "Pipeline (feat | dev | qa | prod), solo para el resumen del job."
+    required: false
+    default: ""
+  stack:
+    description: "Stack móvil (android | ios | react-native), solo para el resumen del job."
+    required: false
+    default: ""
+  changelog:
+    description: "Ruta al CHANGELOG.md (base opcional '## [N] versionCode')."
+    required: false
+    default: "CHANGELOG.md"
+
+outputs:
+  build-number:
+    description: "Build number entero."
+
+runs:
+  using: node24
+  main: dist/index.mjs

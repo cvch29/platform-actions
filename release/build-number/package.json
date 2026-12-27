@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/build-number",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Build number móvil secuencial (versionCode / CFBundleVersion) con tags build/N como contador.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

@@ -180,18 +180,6 @@ importers:
         specifier: workspace:*
         version: link:../../../../../lib
 
-  domains/mobile/ios/package/ixguard-obfuscate:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@actions/exec':
-        specifier: 'catalog:'
-        version: 3.0.0
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../../../../lib
-
   domains/mobile/ios/config/ixguard-toolchain:
     dependencies:
       '@actions/core':
@@ -212,15 +200,6 @@ importers:
       '@actions/exec':
         specifier: 'catalog:'
         version: 3.0.0
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../../../../lib
-
-  domains/mobile/ios/distribute/library-distribute:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
       '@platform-actions/lib':
         specifier: workspace:*
         version: link:../../../../../lib
@@ -252,11 +231,56 @@ importers:
         specifier: 'catalog:'
         version: 5.12.1
 
+  domains/mobile/ios/config/xcode-build-settings:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@actions/exec':
+        specifier: 'catalog:'
+        version: 3.0.0
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../../../../lib
+
+  domains/mobile/ios/config/xcode-project-settings:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@actions/exec':
+        specifier: 'catalog:'
+        version: 3.0.0
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../../../../lib
+
+  domains/mobile/ios/distribute/library-distribute:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../../../../lib
+
   domains/mobile/ios/distribute/testflight-build-check:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'
         version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../../../../lib
+
+  domains/mobile/ios/package/ixguard-obfuscate:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@actions/exec':
+        specifier: 'catalog:'
+        version: 3.0.0
       '@platform-actions/lib':
         specifier: workspace:*
         version: link:../../../../../lib
@@ -273,31 +297,7 @@ importers:
         specifier: workspace:*
         version: link:../../../../../lib
 
-  domains/mobile/ios/config/xcode-build-settings:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@actions/exec':
-        specifier: 'catalog:'
-        version: 3.0.0
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../../../../lib
-
   domains/mobile/ios/package/xcode-export:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@actions/exec':
-        specifier: 'catalog:'
-        version: 3.0.0
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../../../../lib
-
-  domains/mobile/ios/config/xcode-project-settings:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'
@@ -413,6 +413,15 @@ importers:
       fast-xml-parser:
         specifier: 'catalog:'
         version: 5.12.1
+
+  release/build-number:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
 
   release/gitflow-backmerge:
     dependencies:
