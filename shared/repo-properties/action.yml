@@ -1,0 +1,30 @@
+name: repo-properties
+description: >-
+  Lee las custom properties del repositorio (tribu, squad, dominio, family, stack, branching y las que se agreguen), las
+  publica en el summary del job y las entrega como outputs para los pasos siguientes. Falla si no puede leerlas.
+author: DevSecOps
+
+inputs:
+  github-token:
+    description: "Token del workflow (github.token) para leer las custom properties del repo."
+    required: true
+
+outputs:
+  properties:
+    description: "Todas las custom properties del repo como JSON {nombre: valor}."
+  tribu:
+    description: "Custom property tribu (vacío si no está definida)."
+  squad:
+    description: "Custom property squad (vacío si no está definida)."
+  dominio:
+    description: "Custom property dominio (vacío si no está definida)."
+  family:
+    description: "Custom property family (vacío si no está definida)."
+  stack:
+    description: "Custom property stack (vacío si no está definida)."
+  branching:
+    description: "Custom property branching: tbd | gitflow (vacío si no está definida)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

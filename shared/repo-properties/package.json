@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/repo-properties",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lee las custom properties del repositorio, las publica en el summary y las entrega como outputs.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}
