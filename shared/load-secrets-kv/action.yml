@@ -9,7 +9,8 @@ description: >-
   no tiene rutas, keyvault.prefix (o prefix en cada secreto; "" = sin prefijo) separa a quienes comparten un Key Vault:
   el secreto leído es <prefix>--<key> (ej. android--facephi-user). Usa la sesión
   OIDC de azure-login: la identidad necesita el rol Key Vault Secrets User. Los archivos (output.type file) se escriben
-  relativos a working-directory y nunca fuera del workspace.
+  relativos a working-directory y nunca fuera del workspace. Si un Key Vault no existe o la identidad no tiene permiso,
+  avisa con un warning, omite sus secretos y sigue con los demás Key Vaults.
 author: DevSecOps
 
 inputs:
@@ -28,9 +29,9 @@ inputs:
     required: false
     default: ""
   fail-on-missing:
-    description: "Fallar si un secreto declarado no existe en el Key Vault (true | false)."
+    description: "Fallar si un secreto declarado no existe en el Key Vault (true | false). false = avisa y sigue sin él."
     required: false
-    default: "true"
+    default: "false"
 
 outputs:
   names:

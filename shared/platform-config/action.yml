@@ -117,7 +117,15 @@ runs:
         fi
         LAYERS+=("apps/$APP.yml")
         FILES=""
-        for l in "${LAYERS[@]}"; do [[ ! -f "$DIR/$l" ]] || FILES+="$DIR/$l"$'\n'; done
+        ROWS=""
+        for l in "${LAYERS[@]}"; do
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; ROWS+="| \`env-vars/$l\` | se carga |"$'\n'
+          else
+            echo "::warning::No existe env-vars/$l en platform-workflows: se omite esa capa y se continúa con la siguiente."
+            ROWS+="| \`env-vars/$l\` | no existe |"$'\n'
+          fi
+        done
+        { echo "### Variables de plataforma · $APP ($ENVIRONMENT)"; echo "| Archivo | Resultado |"; echo "|---|---|"; printf '%s' "$ROWS"; } >> "$GITHUB_STEP_SUMMARY"
         FILES="${FILES%$'\n'}"
         [[ -n "$FILES" ]] || echo "::notice::Sin variables: no hay ninguno de ${LAYERS[*]/#/env-vars/}"
         D="EOF_$(openssl rand -hex 8)"

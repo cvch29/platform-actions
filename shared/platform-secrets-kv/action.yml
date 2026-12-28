@@ -4,7 +4,7 @@ description: >-
   platform-workflows por capas, de general a específico (si un env se repite, gana la más específica): secrets-kv/<type>.yml,
   secrets-kv/<type>-<unidad>-<stack>.yml (custom properties del repo) y secrets-kv/apps/<app-config>.yml.
   Las que no existen se omiten; cada capa puede declarar su propio Key Vault. Los valores se exportan enmascarados al resto
-  del job.
+  del job. Si un Key Vault no existe o no hay permiso, avisa y sigue con los demás.
 author: DevSecOps
 
 inputs:
@@ -59,9 +59,9 @@ inputs:
     required: false
     default: "."
   fail-on-missing:
-    description: "Fallar si un secreto declarado no existe en el Key Vault (true | false). false = avisa y sigue sin él."
+    description: "Fallar si un secreto declarado no existe en el Key Vault (true | false). false (por defecto) = avisa y sigue sin él."
     required: false
-    default: "true"
+    default: "false"
 
 outputs:
   loaded:
@@ -147,7 +147,15 @@ runs:
         fi
         LAYERS+=("apps/$APP.yml")
         FILES=""
-        for l in "${LAYERS[@]}"; do [[ ! -f "$DIR/$l" ]] || FILES+="$DIR/$l"$'\n'; done
+        ROWS=""
+        for l in "${LAYERS[@]}"; do
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; ROWS+="| \`secrets-kv/$l\` | se carga |"$'\n'
+          else
+            echo "::warning::No existe secrets-kv/$l en platform-workflows: se omite esa capa y se continúa con la siguiente."
+            ROWS+="| \`secrets-kv/$l\` | no existe |"$'\n'
+          fi
+        done
+        { echo "### Secretos de plataforma · Key Vault · $APP ($ENVIRONMENT)"; echo "| Archivo | Resultado |"; echo "|---|---|"; printf '%s' "$ROWS"; } >> "$GITHUB_STEP_SUMMARY"
         FILES="${FILES%$'\n'}"
         [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay ninguno de ${LAYERS[*]/#/secrets-kv/}"
         D="EOF_$(openssl rand -hex 8)"

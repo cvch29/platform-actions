@@ -7,9 +7,11 @@ import { getExecOutput } from '@actions/exec';
 import { fail, run } from '@platform-actions/lib/action';
 import { bool, str } from '@platform-actions/lib/inputs';
 
-import { masks, parseKvFile, plan, render, safePath } from './config.js';
+import { classifyAzError, masks, parseKvFile, plan, render, safePath, type AzError } from './config.js';
 
-async function readSecret(vault: string, name: string): Promise<string | null> {
+type Read = { value: string } | { error: Exclude<AzError, 'other'> };
+
+async function readSecret(vault: string, name: string): Promise<Read> {
   const r = await getExecOutput(
     'az',
     [
@@ -28,8 +30,9 @@ async function readSecret(vault: string, name: string): Promise<string | null> {
     ],
     { silent: true, ignoreReturnCode: true },
   );
-  if (r.exitCode === 0) return JSON.parse(r.stdout) as string;
-  if (/SecretNotFound|not found/i.test(r.stderr)) return null;
+  if (r.exitCode === 0) return { value: JSON.parse(r.stdout) as string };
+  const error = classifyAzError(r.stderr);
+  if (error !== 'other') return { error };
   fail(
     `No se pudo leer ${name} de ${vault}: ${r.stderr.trim().split('\n').pop() || 'error de az'} (¿azure-login y rol Key Vault Secrets User?)`,
   );
@@ -60,14 +63,22 @@ async function main(): Promise<void> {
     fail(e instanceof Error ? e.message : String(e));
   }
 
-  const missing: string[] = [];
+  const missing: { env: string; vault: string; name: string }[] = [];
   const rows: string[][] = [];
+  const skipped = new Map<string, { reason: 'vault-missing' | 'forbidden'; envs: string[] }>();
   for (const s of p.secrets) {
-    const raw = await readSecret(s.vault, s.name);
-    if (raw === null) {
-      missing.push(`${s.env} (${s.vault}/${s.name})`);
+    const skip = skipped.get(s.vault);
+    if (skip) {
+      skip.envs.push(s.env);
       continue;
     }
+    const read = await readSecret(s.vault, s.name);
+    if ('error' in read) {
+      if (read.error === 'secret-missing') missing.push({ env: s.env, vault: s.vault, name: s.name });
+      else skipped.set(s.vault, { reason: read.error, envs: [s.env] });
+      continue;
+    }
+    const raw = read.value;
     for (const m of masks(raw)) core.setSecret(m);
     const value = render(raw, s.output);
     if (s.output?.type === 'file') {
@@ -83,10 +94,32 @@ async function main(): Promise<void> {
       rows.push([s.env, `${s.vault}/${s.name}`, 'texto']);
     }
   }
-  if (missing.length) {
-    const msg = `No existen en Key Vault: ${missing.join(', ')}`;
-    if (failOnMissing) fail(msg);
-    core.warning(msg);
+  if (missing.length && failOnMissing)
+    fail(`No existen en Key Vault: ${missing.map((m) => `${m.env} (${m.vault}/${m.name})`).join(', ')}`);
+  for (const [vault, { reason, envs }] of skipped) {
+    const why =
+      reason === 'vault-missing'
+        ? `El Key Vault ${vault} no existe (su nombre no resuelve en DNS)`
+        : `La identidad no tiene permiso para leer secretos de ${vault} (rol Key Vault Secrets User)`;
+    core.warning(`${why}: no se cargaron ${envs.join(', ')}. Se continúa con el siguiente.`);
+  }
+  for (const m of missing)
+    core.warning(
+      `El secreto ${m.vault}/${m.name} no existe en el Key Vault: no se cargó ${m.env}. Se continúa con el siguiente.`,
+    );
+  if (skipped.size || missing.length) {
+    await core.summary
+      .addHeading(`Secretos de Key Vault sin cargar (${environment})`, 3)
+      .addTable([
+        ['Origen', 'Resultado', 'Variables'].map((data) => ({ data, header: true })),
+        ...[...skipped].map(([v, { reason, envs }]) => [
+          v,
+          reason === 'vault-missing' ? 'Key Vault no existe' : 'sin permiso',
+          envs.join(', '),
+        ]),
+        ...missing.map((m) => [`${m.vault}/${m.name}`, 'secreto no existe', m.env]),
+      ])
+      .write();
   }
   core.setOutput('names', rows.map((r) => r[0]).join(','));
   core.info(`Secretos · ${environment} · Key Vault ${p.vaults.join(', ') || '—'}`);

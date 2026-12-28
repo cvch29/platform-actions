@@ -5,7 +5,8 @@ description: >-
   secrets-hv/<type>-<unidad>-<stack>.yml (custom properties del repo) y secrets-hv/apps/<app-config>.yml.
   Las que no existen se omiten. Cada archivo puede declarar vault.path (los siguientes lo heredan) y cada secreto
   path propio: se hace una lectura por path (máximo 6). Los valores se exportan enmascarados al resto del job. Si un path no
-  se puede leer, sigue con los demás y avisa si no existe (404) o falta permiso (403).
+  se puede leer, sigue con los demás y avisa si no existe (404) o falta permiso (403); también avisa por cada key que
+  no existe en su path.
 author: DevSecOps
 
 inputs:
@@ -131,7 +132,15 @@ runs:
         fi
         LAYERS+=("apps/$APP.yml")
         FILES=""
-        for l in "${LAYERS[@]}"; do [[ ! -f "$DIR/$l" ]] || FILES+="$DIR/$l"$'\n'; done
+        ROWS=""
+        for l in "${LAYERS[@]}"; do
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; ROWS+="| \`secrets-hv/$l\` | se carga |"$'\n'
+          else
+            echo "::warning::No existe secrets-hv/$l en platform-workflows: se omite esa capa y se continúa con la siguiente."
+            ROWS+="| \`secrets-hv/$l\` | no existe |"$'\n'
+          fi
+        done
+        { echo "### Secretos de plataforma · HashiCorp Vault · $APP ($ENVIRONMENT)"; echo "| Archivo | Resultado |"; echo "|---|---|"; printf '%s' "$ROWS"; } >> "$GITHUB_STEP_SUMMARY"
         FILES="${FILES%$'\n'}"
         [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay ninguno de ${LAYERS[*]/#/secrets-hv/}"
         D="EOF_$(openssl rand -hex 8)"
@@ -250,7 +259,20 @@ runs:
           [[ -n "$F" && -f "$F" ]] || continue
           P=$(grep -m1 -o '"path": "[^"]*"' "$F" | cut -d'"' -f4)
           ENVS=$(grep -o '"env": "[^"]*"' "$F" | cut -d'"' -f4 | paste -sd, - | sed 's/,/, /g')
-          if [[ "$O" == "success" ]]; then ROWS+="| \`$P\` | cargado | $ENVS |"$'\n'; continue; fi
+          if [[ "$O" == "success" ]]; then
+            NOKEY=""
+            while read -r E K; do
+              [[ -n "$E" ]] || continue
+              if [[ -z "${!E+x}" ]]; then
+                NOKEY+="${NOKEY:+, }$K"
+                echo "::warning::La key $K no existe en $PREFIX/$P: no se cargó $E. Se continúa con el siguiente."
+              fi
+            done < <(awk -F'"' '/"env":/{e=$4} /"key":/{print e" "$4}' "$F")
+            if [[ -n "$NOKEY" ]]; then
+              FAILED=$((FAILED + 1)); ROWS+="| \`$P\` | cargado; no existen las keys $NOKEY | $ENVS |"$'\n'
+            else ROWS+="| \`$P\` | cargado | $ENVS |"$'\n'; fi
+            continue
+          fi
           FAILED=$((FAILED + 1))
           [[ -n "$TOKEN" ]] || login
           if [[ -z "$TOKEN" ]]; then CODE=auth
@@ -270,7 +292,7 @@ runs:
           echo "|---|---|---|"
           printf '%s' "$ROWS"
         } >> "$GITHUB_STEP_SUMMARY"
-        [[ "$FAILED" -eq 0 ]] || echo "::notice::$FAILED path(s) de Vault sin cargar: el job continúa sin esas variables"
+        [[ "$FAILED" -eq 0 ]] || echo "::notice::$FAILED path(s) de Vault sin cargar completos: el job continúa sin esas variables"
 
     - name: Clean platform config
       if: always() && inputs.app-config != ''

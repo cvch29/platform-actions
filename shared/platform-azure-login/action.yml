@@ -1,0 +1,166 @@
+name: platform-azure-login
+description: >-
+  Login a Azure de los pipelines de apps según el origen de los secretos (variable SECRETS_PROVIDER). hv: service
+  principal con AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID y AZURE_SUBSCRIPTION_ID leídos de HashiCorp Vault
+  (declarados en platform-workflows/secrets-hv por capas; si el job ya los cargó, no se vuelven a leer; tenant y
+  subscription pueden venir de los inputs). kv o none: OIDC con client-id o la identidad de AZURE_GH_IDENTITIES.
+author: DevSecOps
+
+inputs:
+  secrets-provider:
+    description: "Origen de los secretos: hv (service principal desde Vault) | kv | none (OIDC)."
+    required: false
+    default: "hv"
+  app-config:
+    description: "Nombre de la app en platform-workflows (apps/<app-config>.yml). Solo hv."
+    required: false
+    default: ""
+  type:
+    description: "Archivo base de secrets-hv (backend-ms | backend-fun | backend-api). Vacío = la custom property dominio. Solo hv."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente: dev | qa | prod o desarrollo | calidad | produccion. Solo hv."
+    required: false
+    default: ""
+  platform-client-id:
+    description: "Client ID de la GitHub App de plataforma (lee platform-workflows). Solo hv."
+    required: false
+    default: ""
+  private-key:
+    description: "Llave privada de la GitHub App de plataforma. Solo hv."
+    required: false
+    default: ""
+  github-token:
+    description: "Token con lectura de platform-workflows (reemplazo temporal de la GitHub App). Solo hv."
+    required: false
+    default: ""
+  config-ref:
+    description: "Rama o tag de platform-workflows con la configuración. Solo hv."
+    required: false
+    default: "main"
+  vault-url:
+    description: "URL de HashiCorp Vault. Solo hv."
+    required: false
+    default: ""
+  vault-prefix:
+    description: "Mount KV de Vault. Vacío = el ambiente. Solo hv."
+    required: false
+    default: ""
+  vault-role-id:
+    description: "AppRole role_id. Solo hv."
+    required: false
+    default: ""
+  vault-secret-id:
+    description: "AppRole secret_id. Solo hv."
+    required: false
+    default: ""
+  client-id:
+    description: "Client ID de la identidad OIDC. Solo kv/none."
+    required: false
+    default: ""
+  tenant-id:
+    description: "Tenant ID (con hv, solo si Vault no trae AZURE_TENANT_ID)."
+    required: false
+    default: ""
+  subscription-id:
+    description: "Subscription ID (con hv, solo si Vault no trae AZURE_SUBSCRIPTION_ID)."
+    required: false
+    default: ""
+  identities:
+    description: "Variable AZURE_GH_IDENTITIES. Solo kv/none."
+    required: false
+    default: ""
+
+outputs:
+  client-id:
+    description: "Client ID con el que se hizo el login."
+    value: ${{ steps.login.outputs.client-id }}
+  identity:
+    description: "Clave de la identidad resuelta de AZURE_GH_IDENTITIES (vacío con hv o con client-id)."
+    value: ${{ steps.login.outputs.identity }}
+  key-vault:
+    description: "Key Vault de la identidad resuelta (vacío con hv o con client-id)."
+    value: ${{ steps.login.outputs.key-vault }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve · auth
+      id: mode
+      shell: bash
+      env:
+        PROVIDER: ${{ inputs.secrets-provider }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        HAS_SP: ${{ env.AZURE_CLIENT_ID != '' && env.AZURE_CLIENT_SECRET != '' }}
+      run: |
+        set -euo pipefail
+        [[ "$PROVIDER" =~ ^(hv|kv|none)$ ]] || { echo "::error::secrets-provider (variable SECRETS_PROVIDER) debe ser hv | kv | none: '$PROVIDER'"; exit 1; }
+        case "$ENVIRONMENT" in
+          dev|desarrollo) CFG=desarrollo ;;
+          qa|release|calidad) CFG=calidad ;;
+          prod|produccion) CFG=produccion ;;
+          *) CFG="" ;;
+        esac
+        LOAD=false
+        if [[ "$PROVIDER" == "hv" && "$HAS_SP" != "true" ]]; then
+          [[ -n "$CFG" ]] || { echo "::error::environment inválido para leer el service principal de Vault: '$ENVIRONMENT'"; exit 1; }
+          LOAD=true
+        fi
+        { echo "auth=$([[ "$PROVIDER" == "hv" ]] && echo service-principal || echo oidc)"; echo "environment=$CFG"; echo "load=$LOAD"; } >> "$GITHUB_OUTPUT"
+        echo "Azure login · secrets-provider $PROVIDER → $([[ "$PROVIDER" == "hv" ]] && echo 'service principal (Vault)' || echo OIDC)"
+
+    - name: Repo properties
+      id: props
+      if: steps.mode.outputs.load == 'true' && inputs.type == ''
+      uses: cvch29/platform-actions/shared/repo-properties@main
+      with:
+        github-token: ${{ github.token }}
+        summary: "false"
+
+    - name: Service principal · HashiCorp Vault
+      if: steps.mode.outputs.load == 'true'
+      uses: cvch29/platform-actions/shared/platform-secrets-hv@main
+      with:
+        app-config: ${{ inputs.app-config || github.event.repository.name }}
+        type: ${{ inputs.type || steps.props.outputs.dominio }}
+        environment: ${{ steps.mode.outputs.environment }}
+        platform-client-id: ${{ inputs.platform-client-id }}
+        private-key: ${{ inputs.private-key }}
+        github-token: ${{ inputs.github-token }}
+        config-ref: ${{ inputs.config-ref }}
+        vault-url: ${{ inputs.vault-url }}
+        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-role-id: ${{ inputs.vault-role-id }}
+        vault-secret-id: ${{ inputs.vault-secret-id }}
+
+    - name: Check · service principal
+      if: steps.mode.outputs.auth == 'service-principal'
+      shell: bash
+      env:
+        HAS_ID: ${{ env.AZURE_CLIENT_ID != '' }}
+        HAS_SECRET: ${{ env.AZURE_CLIENT_SECRET != '' }}
+        HAS_TENANT: ${{ env.AZURE_TENANT_ID != '' || inputs.tenant-id != '' }}
+        HAS_SUB: ${{ env.AZURE_SUBSCRIPTION_ID != '' || inputs.subscription-id != '' }}
+      run: |
+        set -euo pipefail
+        MISSING=()
+        [[ "$HAS_ID" == "true" ]] || MISSING+=(AZURE_CLIENT_ID)
+        [[ "$HAS_SECRET" == "true" ]] || MISSING+=(AZURE_CLIENT_SECRET)
+        [[ "$HAS_TENANT" == "true" ]] || MISSING+=(AZURE_TENANT_ID)
+        [[ "$HAS_SUB" == "true" ]] || MISSING+=(AZURE_SUBSCRIPTION_ID)
+        if (( ${#MISSING[@]} )); then
+          echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} del service principal. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<unidad>-<stack>.yml o apps/<app>.yml) y créalos en Vault"
+          exit 1
+        fi
+
+    - name: Azure login
+      id: login
+      uses: cvch29/platform-actions/shared/azure-login@main
+      with:
+        auth-type: ${{ steps.mode.outputs.auth }}
+        client-id: ${{ steps.mode.outputs.auth == 'service-principal' && env.AZURE_CLIENT_ID || inputs.client-id }}
+        client-secret: ${{ steps.mode.outputs.auth == 'service-principal' && env.AZURE_CLIENT_SECRET || '' }}
+        tenant-id: ${{ steps.mode.outputs.auth == 'service-principal' && env.AZURE_TENANT_ID || inputs.tenant-id }}
+        subscription-id: ${{ steps.mode.outputs.auth == 'service-principal' && env.AZURE_SUBSCRIPTION_ID || inputs.subscription-id }}
+        identities: ${{ steps.mode.outputs.auth == 'oidc' && inputs.identities || '' }}

@@ -156,3 +156,22 @@ export function masks(value: string): string[] {
   const lines = value.split(/\r?\n/).filter((l) => l.trim().length >= 4);
   return [...new Set([value, JSON.stringify(value).slice(1, -1), ...lines])].filter(Boolean);
 }
+
+export type AzError = 'secret-missing' | 'vault-missing' | 'forbidden' | 'other';
+
+export function classifyAzError(stderr: string): AzError {
+  if (
+    /Failed to resolve|Name or service not known|nodename nor servname|NameResolutionError|getaddrinfo|VaultNotFound/i.test(
+      stderr,
+    )
+  )
+    return 'vault-missing';
+  if (
+    /Forbidden|ForbiddenByRbac|AuthorizationFailed|not authorized|does not have secrets get permission|\(403\)/i.test(
+      stderr,
+    )
+  )
+    return 'forbidden';
+  if (/SecretNotFound|not found/i.test(stderr)) return 'secret-missing';
+  return 'other';
+}

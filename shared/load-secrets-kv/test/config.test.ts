@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAX_VAULTS, parseKvFile, plan, render, safePath } from '../src/config.js';
+import { classifyAzError, MAX_VAULTS, parseKvFile, plan, render, safePath } from '../src/config.js';
 
 const base = parseKvFile(
   `apiVersion: platform/v1
@@ -185,5 +185,28 @@ secrets:
     expect(safePath('/w', 'android', '../dexguard/lib/license.txt')).toBe('/w/dexguard/lib/license.txt');
     expect(() => safePath('/w', '.', '../fuera.txt')).toThrow(/fuera/);
     expect(() => safePath('/w', '.', '/etc/passwd')).toThrow(/fuera/);
+  });
+});
+
+describe('classifyAzError', () => {
+  it('Key Vault inexistente', () => {
+    expect(
+      classifyAzError(
+        "ERROR: HTTPSConnection(host='kv-x.vault.azure.net', port=443): Failed to resolve 'kv-x.vault.azure.net' ([Errno -2] Name or service not known)",
+      ),
+    ).toBe('vault-missing');
+  });
+  it('sin permiso', () => {
+    expect(
+      classifyAzError('ERROR: (Forbidden) Caller is not authorized to perform action on resource. Code: Forbidden'),
+    ).toBe('forbidden');
+  });
+  it('secreto inexistente', () => {
+    expect(classifyAzError('ERROR: (SecretNotFound) A secret with (name/id) x was not found in this key vault.')).toBe(
+      'secret-missing',
+    );
+  });
+  it('otro error', () => {
+    expect(classifyAzError("ERROR: Please run 'az login' to setup account.")).toBe('other');
   });
 });
