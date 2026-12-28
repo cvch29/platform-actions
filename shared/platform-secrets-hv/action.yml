@@ -62,7 +62,7 @@ runs:
         REF: ${{ inputs.config-ref }}
       run: |
         set -euo pipefail
-        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "::error::app-config inválido (kebab-case)"; exit 1; }
+        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "::error::app-config inválido: '$APP'. Debe ser el nombre del archivo env-vars/apps/<app-config>.yml sin extensión ni ruta: solo minúsculas, números y guiones (por defecto, el nombre del repo)"; exit 1; }
         [[ "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::type inválido"; exit 1; }
         [[ "$ENVIRONMENT" =~ ^(desarrollo|calidad|produccion)$ ]] || { echo "::error::environment debe ser desarrollo | calidad | produccion"; exit 1; }
         [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::config-ref inválido"; exit 1; }
