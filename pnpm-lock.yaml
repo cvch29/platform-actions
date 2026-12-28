@@ -711,6 +711,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  self-service/platform-config-register:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   self-service/service-resolve:
     dependencies:
       '@actions/core':

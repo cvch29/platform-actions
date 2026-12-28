@@ -164,6 +164,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `aks-restart-workload` · `aks-diagnostics` | Reinicio de Rollout/Deployment (`kind: auto` detecta cuál) esperando Healthy · diagnóstico de solo lectura |
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | | `credentials-expiry` | Vencimientos de certificados (PEM/DER/P12), perfiles `.mobileprovision`, tokens de SonarQube y Dynatrace y fechas declaradas (`nombre=YYYY-MM-DD`); output `report` para Teams |
+| | `platform-config-register` | PR en `platform-workflows` con `env-vars/apps/<repo>.yml`, `secrets-hv/apps/<repo>.yml` y `secrets-kv/apps/<repo>.yml` vacíos de un repo nuevo o adoptado (solo `backend-ms`, `backend-fun`, `mobile`); omite los que existen y no duplica el PR |
 | | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yaml` y `values.yaml` por ambiente y namespace en el AppProject) |
 | | `gitops-namespace-quota` | Cuota del namespace de un servicio en un ambiente (PR) |
 | | `gitops-preview` | Ambientes efímeros por PR (commit): `create`, `destroy` o `cleanup` (PR cerrados o vencidos) |
@@ -229,7 +230,7 @@ self-service/          authorize · ownership-resolve · service-resolve · gith
                        github-repo-environments · github-repo-diagnose · github-org-custom-properties
                        github-identity-request · github-identity-publish · github-oidc-subject
                        github-workflow-dispatch · github-package-download · fleet-base-image-patch · github-team
-                       github-repo-archive · github-repo-access · jira-config
+                       github-repo-archive · github-repo-access · jira-config · platform-config-register
 ```
 
 - **Dependencias**: cada `package.json` declara solo lo que importa (`@actions/core`, `@actions/github`, `@actions/exec`, `yaml`) con `catalog:` (versión exacta, una sola vez en `pnpm-workspace.yaml`) y `@platform-actions/lib` con `workspace:*`. Las herramientas de desarrollo están en el `package.json` raíz.

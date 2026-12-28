@@ -1,0 +1,39 @@
+name: platform-config-register
+description: >-
+  Abre un PR en platform-workflows con la configuración de plataforma de un repo nuevo o adoptado:
+  env-vars/apps/<repo>.yml, secrets-hv/apps/<repo>.yml y secrets-kv/apps/<repo>.yml, vacíos para que el equipo los
+  complete. Solo para dominios con pipeline que la carga (backend-ms, backend-fun, mobile). Omite los archivos que ya
+  existen y no hace nada si ya hay un PR abierto para el repo.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con contents y pull-requests write en platform-workflows."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Repositorio de la app (= app-config por defecto)."
+    required: true
+  dominio:
+    description: "Dominio del repo: backend-ms | backend-fun | backend-api | mobile | library | infra."
+    required: true
+  config-ref:
+    description: "Rama principal de platform-workflows."
+    required: false
+    default: "main"
+  requester:
+    description: "Solicitante (auditoría)."
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: "URL del PR (vacío si no hubo nada que crear)."
+  files:
+    description: "Archivos agregados en el PR, uno por línea."
+
+runs:
+  using: node24
+  main: dist/index.mjs

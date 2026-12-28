@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/platform-config-register",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Abre un PR en platform-workflows con los archivos apps/<repo>.yml de env-vars, secrets-hv y secrets-kv de un repo nuevo o adoptado.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}
