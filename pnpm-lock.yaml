@@ -827,6 +827,18 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/secrets-hv-plan:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+
   shared/repo-properties:
     dependencies:
       '@actions/core':

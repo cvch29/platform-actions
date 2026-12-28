@@ -1,8 +1,10 @@
 name: platform-secrets-kv
 description: >-
   Carga los secretos de plataforma de una app desde Azure Key Vault (login por OIDC o service principal). Las referencias están en
-  platform-workflows (secrets-kv/<type>.yml y secrets-kv/apps/<app-config>.yml, que lo sobrescribe), y los valores se
-  exportan enmascarados al resto del job.
+  platform-workflows por capas, de general a específico (si un env se repite, gana la más específica): secrets-kv/<type>.yml,
+  secrets-kv/<type>-<unidad>-<stack>.yml (custom properties del repo) y secrets-kv/apps/<app-config>.yml.
+  Las que no existen se omiten; cada capa puede declarar su propio Key Vault. Los valores se exportan enmascarados al resto
+  del job.
 author: DevSecOps
 
 inputs:
@@ -114,24 +116,42 @@ runs:
         persist-credentials: false
         sparse-checkout: secrets-kv
 
+    - name: Repo properties
+      id: props
+      if: inputs.app-config != ''
+      continue-on-error: true
+      uses: cvch29/platform-actions/shared/repo-properties@main
+      with:
+        github-token: ${{ github.token }}
+
     - name: Resolve config files
       id: files
       shell: bash
       env:
         APP: ${{ inputs.app-config }}
         TYPE: ${{ inputs.type }}
+        UNIDAD: ${{ steps.props.outputs.unidad }}
+        STACK: ${{ steps.props.outputs.stack }}
         ENVIRONMENT: ${{ inputs.environment }}
         DIR: .platform-config-secrets-kv/secrets-kv
       run: |
         set -euo pipefail
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        NAME_RX='^[a-z0-9][a-z0-9-]{0,40}$'
+        LAYERS=("$TYPE.yml")
+        if [[ "$UNIDAD" =~ $NAME_RX && "$STACK" =~ $NAME_RX ]]; then
+          LAYERS+=("$TYPE-$UNIDAD-$STACK.yml")
+        elif [[ -n "$UNIDAD$STACK" ]]; then
+          echo "::warning::Custom properties unidad ('$UNIDAD') o stack ('$STACK') vacías o inválidas: se omite $TYPE-<unidad>-<stack>.yml"
+        fi
+        LAYERS+=("apps/$APP.yml")
         FILES=""
-        for f in "$DIR/$TYPE.yml" "$DIR/apps/$APP.yml"; do [[ ! -f "$f" ]] || FILES+="$f"$'\n'; done
+        for l in "${LAYERS[@]}"; do [[ ! -f "$DIR/$l" ]] || FILES+="$DIR/$l"$'\n'; done
         FILES="${FILES%$'\n'}"
-        [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay secrets-kv/$TYPE.yml ni secrets-kv/apps/$APP.yml"
+        [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay ninguno de ${LAYERS[*]/#/secrets-kv/}"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        echo "secrets-kv · $APP · $ENVIRONMENT: ${FILES//$'\n'/, }"
+        echo "secrets-kv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
 
     - name: Azure login · Key Vault
       id: login

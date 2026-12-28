@@ -1,0 +1,32 @@
+name: secrets-hv-plan
+description: >-
+  Resuelve los archivos de secrets-hv en orden (del más general al más específico; si un env se repite, gana el último)
+  y los agrupa por path de HashiCorp Vault. Cada archivo puede declarar vault.path: sus secretos se leen de ese path y los
+  archivos siguientes lo heredan si no declaran otro. Un secreto puede declarar path para leerse de otro path. Genera un
+  archivo por path (máximo 6) con solo los secretos ganadores, para pasarlo a load-secrets.
+author: DevSecOps
+
+inputs:
+  config-files:
+    description: "Archivos YAML de secrets-hv, uno por línea, del más general al más específico."
+    required: true
+
+outputs:
+  paths:
+    description: "Cantidad de paths de Vault resueltos (0 a 6)."
+  file-1:
+    description: "Archivo para load-secrets del primer path (vacío si no hay)."
+  file-2:
+    description: "Archivo para load-secrets del segundo path (vacío si no hay)."
+  file-3:
+    description: "Archivo para load-secrets del tercer path (vacío si no hay)."
+  file-4:
+    description: "Archivo para load-secrets del cuarto path (vacío si no hay)."
+  file-5:
+    description: "Archivo para load-secrets del quinto path (vacío si no hay)."
+  file-6:
+    description: "Archivo para load-secrets del sexto path (vacío si no hay)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,8 +1,9 @@
 name: platform-config
 description: >-
   Carga las variables de plataforma de una app desde platform-workflows (env-vars), versionadas y con historial. Lee el
-  archivo base del tipo (env-vars/<type>.yml, ej. mobile-android, backend-ms, backend-fun) y el de la app
-  (env-vars/apps/<app-config>.yml), que lo sobrescribe, y las exporta al resto del job. Los secretos se cargan con
+  por capas, de general a específico (si una variable se repite, gana la más específica): env-vars/<type>.yml (ej.
+  mobile-android, backend-ms, backend-fun), env-vars/<type>-<unidad>-<stack>.yml (custom properties del repo) y
+  env-vars/apps/<app-config>.yml. Las que no existen se omiten. Las exporta al resto del job. Los secretos se cargan con
   platform-secrets-hv (HashiCorp Vault) o platform-secrets-kv (Azure Key Vault).
 author: DevSecOps
 
@@ -85,24 +86,42 @@ runs:
         persist-credentials: false
         sparse-checkout: env-vars
 
+    - name: Repo properties
+      id: props
+      if: inputs.app-config != ''
+      continue-on-error: true
+      uses: cvch29/platform-actions/shared/repo-properties@main
+      with:
+        github-token: ${{ github.token }}
+
     - name: Resolve config files
       id: files
       shell: bash
       env:
         APP: ${{ inputs.app-config }}
         TYPE: ${{ inputs.type }}
+        UNIDAD: ${{ steps.props.outputs.unidad }}
+        STACK: ${{ steps.props.outputs.stack }}
         ENVIRONMENT: ${{ inputs.environment }}
         DIR: .platform-config-env-vars/env-vars
       run: |
         set -euo pipefail
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        NAME_RX='^[a-z0-9][a-z0-9-]{0,40}$'
+        LAYERS=("$TYPE.yml")
+        if [[ "$UNIDAD" =~ $NAME_RX && "$STACK" =~ $NAME_RX ]]; then
+          LAYERS+=("$TYPE-$UNIDAD-$STACK.yml")
+        elif [[ -n "$UNIDAD$STACK" ]]; then
+          echo "::warning::Custom properties unidad ('$UNIDAD') o stack ('$STACK') vacías o inválidas: se omite $TYPE-<unidad>-<stack>.yml"
+        fi
+        LAYERS+=("apps/$APP.yml")
         FILES=""
-        for f in "$DIR/$TYPE.yml" "$DIR/apps/$APP.yml"; do [[ ! -f "$f" ]] || FILES+="$f"$'\n'; done
+        for l in "${LAYERS[@]}"; do [[ ! -f "$DIR/$l" ]] || FILES+="$DIR/$l"$'\n'; done
         FILES="${FILES%$'\n'}"
-        [[ -n "$FILES" ]] || echo "::notice::Sin variables: no hay env-vars/$TYPE.yml ni env-vars/apps/$APP.yml"
+        [[ -n "$FILES" ]] || echo "::notice::Sin variables: no hay ninguno de ${LAYERS[*]/#/env-vars/}"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        echo "env-vars · $APP · $ENVIRONMENT: ${FILES//$'\n'/, }"
+        echo "env-vars · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
 
     - name: Load vars
       if: steps.files.outputs.loaded == 'true'

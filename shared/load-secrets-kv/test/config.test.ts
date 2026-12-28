@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseKvFile, plan, render, safePath } from '../src/config.js';
+import { MAX_VAULTS, parseKvFile, plan, render, safePath } from '../src/config.js';
 
 const base = parseKvFile(
   `apiVersion: platform/v1
@@ -27,6 +27,41 @@ const app = parseKvFile(
 );
 
 describe('load-secrets-kv', () => {
+  it(`máximo ${MAX_VAULTS} Key Vaults`, () => {
+    const secrets = Array.from(
+      { length: MAX_VAULTS + 1 },
+      (_, i) => `  - env: S${i}\n    key: k\n    keyvault:\n      name: kv-ejemplo-${i}\n`,
+    ).join('');
+    expect(() => plan([{ file: 'x', config: parseKvFile(`secrets:\n${secrets}`, 'x') }], 'calidad')).toThrow(/máximo/);
+  });
+
+  it('un secreto puede leerse de otro Key Vault', () => {
+    const extra = parseKvFile(
+      `secrets:
+  - env: SHARED_CA
+    key: ca-bundle
+    prefix: shared
+    keyvault:
+      names:
+        produccion: kv-ncd-shared-prd
+`,
+      'secrets-kv/apps/loans.yml',
+    );
+    const p = plan(
+      [
+        { file: 'a', config: base },
+        { file: 'b', config: extra },
+      ],
+      'produccion',
+    );
+    expect(p.vaults).toEqual(['kv-ncd-android-prd', 'kv-ncd-shared-prd']);
+    expect(p.secrets.find((s) => s.env === 'SHARED_CA')).toMatchObject({
+      vault: 'kv-ncd-shared-prd',
+      name: 'shared--ca-bundle',
+    });
+    expect(() => plan([{ file: 'b', config: extra }], 'calidad')).toThrow(/keyvault no declara names.calidad/);
+  });
+
   it('Key Vault por ambiente y el último archivo gana', () => {
     const p = plan(
       [
@@ -35,16 +70,59 @@ describe('load-secrets-kv', () => {
       ],
       'produccion',
     );
-    expect(p.vault).toBe('kv-ncd-android-prd');
+    expect(p.vaults).toEqual(['kv-ncd-android-prd']);
     expect(p.secrets.map((s) => [s.env, s.key])).toEqual([
-      ['ANDROID_KEY_ALIAS', 'loans-key-alias'],
       ['ANDROID_STORE_FILE', 'android-release-store-file'],
+      ['ANDROID_KEY_ALIAS', 'loans-key-alias'],
     ]);
   });
 
-  it('el Key Vault de la unidad reemplaza al de los archivos', () => {
-    expect(plan([{ file: 'a', config: base }], 'calidad', 'kv-ncd-canales-qa').vault).toBe('kv-ncd-canales-qa');
+  it('key-vault es el Key Vault por defecto si ningún archivo declara uno', () => {
+    expect(plan([{ file: 'a', config: base }], 'calidad', 'kv-ncd-canales-qa').vaults).toEqual(['kv-ncd-canales-qa']);
+    expect(plan([{ file: 'a', config: base }], 'produccion', 'kv-ncd-canales-qa').vaults).toEqual([
+      'kv-ncd-android-prd',
+    ]);
     expect(() => plan([{ file: 'a', config: base }], 'desarrollo', 'mal_nombre')).toThrow(/inválido/);
+  });
+
+  it('capas: cada una con su Key Vault, hereda el anterior y gana la más específica', () => {
+    const dominio = parseKvFile(
+      `keyvault: { names: { desarrollo: kv-ncd-backend-dev }, prefix: backend }
+secrets:
+  - { env: SONAR_TOKEN, key: sonar-token }
+  - { env: DB_PASSWORD, key: db-password }
+`,
+      'secrets-kv/backend-ms.yml',
+    );
+    const unidad = parseKvFile(
+      `keyvault: { names: { desarrollo: kv-creditos-dev }, prefix: creditos }
+secrets:
+  - { env: DB_PASSWORD, key: db-password }
+  - { env: CORE_API_KEY, key: core-api-key }
+`,
+      'secrets-kv/creditos.yml',
+    );
+    const stack = parseKvFile('secrets:\n  - { env: MAVEN_TOKEN, key: maven-token }', 'secrets-kv/creditos/java.yml');
+    const appFile = parseKvFile(
+      'keyvault: { prefix: ms-loans }\nsecrets:\n  - { env: CORE_API_KEY, key: core-api-key }',
+      'secrets-kv/apps/ms-loans.yml',
+    );
+    const p = plan(
+      [
+        { file: 'd', config: dominio },
+        { file: 'u', config: unidad },
+        { file: 's', config: stack },
+        { file: 'a', config: appFile },
+      ],
+      'desarrollo',
+    );
+    expect(p.vaults).toEqual(['kv-ncd-backend-dev', 'kv-creditos-dev']);
+    expect(p.secrets.map((s) => [s.env, `${s.vault}/${s.name}`])).toEqual([
+      ['SONAR_TOKEN', 'kv-ncd-backend-dev/backend--sonar-token'],
+      ['DB_PASSWORD', 'kv-creditos-dev/creditos--db-password'],
+      ['MAVEN_TOKEN', 'kv-creditos-dev/creditos--maven-token'],
+      ['CORE_API_KEY', 'kv-creditos-dev/ms-loans--core-api-key'],
+    ]);
   });
 
   it('falla sin Key Vault para el ambiente o con nombres inválidos', () => {
@@ -81,7 +159,7 @@ secrets:
       ],
       'desarrollo',
     );
-    expect(p.vault).toBe('kv-ncd-mobile-dev');
+    expect(p.vaults).toEqual(['kv-ncd-mobile-dev']);
     expect(p.secrets.map((s) => [s.env, s.name])).toEqual([
       ['FACEPHI_USER', 'android--facephi-user'],
       ['FIREBASE_PROJECT_ID', 'firebase--project-id'],

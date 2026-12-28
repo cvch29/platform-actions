@@ -13,10 +13,12 @@ export interface SecretEntry {
   env: string;
   key: string;
   prefix?: string;
+  keyvault?: { name?: string; names?: Record<string, string> };
   output?: SecretOutput;
 }
 
 export interface ResolvedSecret extends SecretEntry {
+  vault: string;
   name: string;
 }
 
@@ -28,7 +30,7 @@ export interface KvFile {
 }
 
 export interface KvPlan {
-  vault: string;
+  vaults: string[];
   secrets: ResolvedSecret[];
 }
 
@@ -50,6 +52,7 @@ const KEY = /^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$/;
 const KV_NAME = /^[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]$/;
 const PREFIX = /^[0-9A-Za-z]+(-{1,2}[0-9A-Za-z]+)*$/;
 export const SEPARATOR = '--';
+export const MAX_VAULTS = 6;
 
 export function secretName(prefix: string, key: string): string {
   return prefix ? `${prefix}${SEPARATOR}${key}` : key;
@@ -99,27 +102,39 @@ function checkEntry(s: SecretEntry, file: string): void {
     throw new Error(`${file}: ${s.env}: output.type file requiere filename`);
 }
 
-export function plan(files: { file: string; config: KvFile }[], environment: string, override = ''): KvPlan {
-  let name: string | undefined;
-  let names: Record<string, string> | undefined;
+function checkVault(vault: string, where: string): string {
+  if (!KV_NAME.test(vault)) throw new Error(`${where}: nombre de Key Vault inválido: ${vault}`);
+  return vault;
+}
+
+export function plan(files: { file: string; config: KvFile }[], environment: string, fallback = ''): KvPlan {
+  let inherited = fallback ? checkVault(fallback, 'key-vault') : '';
   let prefix = '';
   const secrets = new Map<string, ResolvedSecret>();
   for (const { file, config } of files) {
-    if (config.keyvault?.name) name = config.keyvault.name;
-    if (config.keyvault?.names) names = { ...names, ...config.keyvault.names };
+    const own = config.keyvault?.names?.[environment] ?? config.keyvault?.name;
+    if (own) inherited = checkVault(own, file);
     if (config.keyvault?.prefix !== undefined) prefix = checkPrefix(config.keyvault.prefix, `${file}: keyvault`);
     for (const s of config.secrets ?? []) {
       checkEntry(s, file);
+      const mine = s.keyvault?.names?.[environment] ?? s.keyvault?.name;
+      if (s.keyvault !== undefined && !mine)
+        throw new Error(`${file}: ${s.env}: keyvault no declara names.${environment} ni name`);
+      const vault = mine ? checkVault(mine, `${file}: ${s.env}`) : inherited;
+      if (!vault)
+        throw new Error(`${file}: ${s.env}: ningún archivo declara keyvault.names.${environment} ni keyvault.name`);
       const p = s.prefix !== undefined ? checkPrefix(s.prefix, `${file}: ${s.env}`) : prefix;
       const full = secretName(p, s.key);
       if (!KV_SECRET.test(full)) throw new Error(`${file}: ${s.env}: ${full} supera 127 caracteres`);
-      secrets.set(s.env, { ...s, name: full });
+      secrets.delete(s.env);
+      secrets.set(s.env, { ...s, name: full, vault });
     }
   }
-  const vault = override || (names?.[environment] ?? name);
-  if (!vault) throw new Error(`Ningún archivo declara keyvault.names.${environment} ni keyvault.name`);
-  if (!KV_NAME.test(vault)) throw new Error(`Nombre de Key Vault inválido: ${vault}`);
-  return { vault, secrets: [...secrets.values()] };
+  const list = [...secrets.values()];
+  const vaults = [...new Set(list.map((s) => s.vault))];
+  if (vaults.length > MAX_VAULTS)
+    throw new Error(`Se resolvieron ${vaults.length} Key Vaults (${vaults.join(', ')}); el máximo es ${MAX_VAULTS}`);
+  return { vaults, secrets: list };
 }
 
 export function render(raw: string, output: SecretOutput | undefined): string | Buffer {

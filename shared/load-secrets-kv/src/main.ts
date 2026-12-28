@@ -63,9 +63,9 @@ async function main(): Promise<void> {
   const missing: string[] = [];
   const rows: string[][] = [];
   for (const s of p.secrets) {
-    const raw = await readSecret(p.vault, s.name);
+    const raw = await readSecret(s.vault, s.name);
     if (raw === null) {
-      missing.push(`${s.env} (${s.name})`);
+      missing.push(`${s.env} (${s.vault}/${s.name})`);
       continue;
     }
     for (const m of masks(raw)) core.setSecret(m);
@@ -75,23 +75,23 @@ async function main(): Promise<void> {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, value, { mode: 0o600 });
       core.exportVariable(s.env, s.output.filename!);
-      rows.push([s.env, s.name, `archivo ${s.output.filename}`]);
+      rows.push([s.env, `${s.vault}/${s.name}`, `archivo ${s.output.filename}`]);
     } else {
       const text = value as string;
       for (const m of masks(text)) core.setSecret(m);
       core.exportVariable(s.env, text);
-      rows.push([s.env, s.name, 'texto']);
+      rows.push([s.env, `${s.vault}/${s.name}`, 'texto']);
     }
   }
   if (missing.length) {
-    const msg = `No existen en ${p.vault}: ${missing.join(', ')}`;
+    const msg = `No existen en Key Vault: ${missing.join(', ')}`;
     if (failOnMissing) fail(msg);
     core.warning(msg);
   }
   core.setOutput('names', rows.map((r) => r[0]).join(','));
-  core.info(`Secretos · ${environment} · Key Vault ${p.vault}`);
+  core.info(`Secretos · ${environment} · Key Vault ${p.vaults.join(', ') || '—'}`);
   for (const [env, name, out] of rows) core.info(`  ${env} ← ${name} (${out})`);
-  core.info(`${rows.length} secreto(s) de ${p.vault} (${environment})`);
+  core.info(`${rows.length} secreto(s) de ${p.vaults.length} Key Vault(s) (${environment})`);
 }
 
 run(main);
