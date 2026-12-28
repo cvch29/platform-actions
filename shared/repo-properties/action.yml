@@ -9,6 +9,10 @@ inputs:
   github-token:
     description: "Token del workflow (github.token) para leer las custom properties del repo."
     required: true
+  summary:
+    description: "Publica la tabla de custom properties en el summary del job (false = solo outputs)."
+    required: false
+    default: "true"
 
 outputs:
   properties:

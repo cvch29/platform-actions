@@ -107,6 +107,7 @@ runs:
       uses: cvch29/platform-actions/shared/repo-properties@main
       with:
         github-token: ${{ github.token }}
+        summary: "false"
 
     - name: Resolve config files
       id: files

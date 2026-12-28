@@ -21,6 +21,7 @@ async function main(): Promise<void> {
 
   core.setOutput('properties', JSON.stringify(props));
   for (const k of KNOWN) core.setOutput(k, props[k] ?? '');
+  if (core.getInput('summary') === 'false') return;
 
   await core.summary
     .addHeading(`Custom properties · ${full}`, 3)
