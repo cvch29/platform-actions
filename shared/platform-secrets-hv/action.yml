@@ -36,7 +36,7 @@ inputs:
     description: "URL de HashiCorp Vault."
     required: true
   vault-prefix:
-    description: "Prefijo de las rutas en Vault."
+    description: "Mount KV de Vault. Vacío = el ambiente (desarrollo | calidad | produccion)."
     required: false
     default: ""
   vault-role-id:
@@ -149,7 +149,7 @@ runs:
       with:
         config-files: ${{ steps.plan.outputs.file-1 }}
         vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
 
@@ -159,7 +159,7 @@ runs:
       with:
         config-files: ${{ steps.plan.outputs.file-2 }}
         vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
 
@@ -169,7 +169,7 @@ runs:
       with:
         config-files: ${{ steps.plan.outputs.file-3 }}
         vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
 
@@ -179,7 +179,7 @@ runs:
       with:
         config-files: ${{ steps.plan.outputs.file-4 }}
         vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
 
@@ -189,7 +189,7 @@ runs:
       with:
         config-files: ${{ steps.plan.outputs.file-5 }}
         vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
 
@@ -199,7 +199,7 @@ runs:
       with:
         config-files: ${{ steps.plan.outputs.file-6 }}
         vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
+        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
 
