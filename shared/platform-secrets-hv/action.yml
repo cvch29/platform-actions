@@ -270,6 +270,9 @@ runs:
             AUTH_ERR="Vault no responde en $URL desde este runner (curl $RC: $WHY)"
           elif [[ "$HTTP" != "200" ]]; then
             AUTH_ERR="AppRole rechazado en $URL (HTTP $HTTP: $(grep -o '"errors": *\[[^]]*\]' "$BODY" | sed 's/"errors": *//' | head -c 200))"
+            if [[ "$HTTP" == "400" || "$HTTP" == "403" ]]; then
+              AUTH_ERR+=". Revisa en Vault: secret_id vencido o sin usos (secret_id_ttl / secret_id_num_uses; cada path consume un login), IP del runner fuera de secret_id_bound_cidrs / token_bound_cidrs, VAULT_ROLE_ID y VAULT_SECRET_ID de roles distintos o AppRole no montado en approle/"
+            fi
           else
             TOKEN=$(grep -o '"client_token": *"[^"]*"' "$BODY" | cut -d'"' -f4 || true)
             [[ -n "$TOKEN" ]] || AUTH_ERR="Vault respondió sin client_token"

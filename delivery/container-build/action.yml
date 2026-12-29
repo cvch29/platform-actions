@@ -63,7 +63,8 @@ runs:
         [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?|(pr|nightly|manual)-[0-9]+)$ ]] || { echo "::error::tag '$TAG' inválido: debe ser vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N, pr-N, nightly-N o manual-N"; exit 1; }
         [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: generar el runtime (domains/*/dist) antes del build"; exit 1; }
         if [[ "$PUSH" == "true" ]]; then
-          [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry debe ser un login server de ACR"; exit 1; }
+          [[ -n "$REG" ]] || { echo "::error::registry vacío: el output registry del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': ACR_LOGIN_SERVER debe ser una variable (no un secret) y ningún secret (repo, environment u organización) puede tener un valor contenido en el login server."; exit 1; }
+          [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io)"; exit 1; }
           [[ ! "$TAG" =~ ^(pr|nightly|manual)- ]] || { echo "::error::No se publican imágenes de verificación (pr-N, nightly-N, manual-N)"; exit 1; }
         fi
 
