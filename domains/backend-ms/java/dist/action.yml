@@ -38,11 +38,9 @@ runs:
       shell: bash
       env:
         JAR: ${{ inputs.jar-name }}
-        ART: ${{ inputs.artifact-name }}
       run: |
         set -euo pipefail
         [[ -z "$JAR" || "$JAR" =~ ^[A-Za-z0-9._-]+\.jar$ ]] || { echo "::error::jar-name inválido"; exit 1; }
-        [[ "$ART" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::artifact-name inválido"; exit 1; }
 
     - name: Extract runtime
       id: extract
