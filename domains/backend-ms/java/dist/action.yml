@@ -1,14 +1,17 @@
 name: backend-ms-java-dist
 description: >-
-  Empaqueta el binario ya compilado y probado en el runner (target/*.jar) en capas de Spring Boot
-  (dependencies, spring-boot-loader, snapshot-dependencies, application) y lo publica como artifact.
-  El Dockerfile solo copia estas capas: la imagen contiene exactamente el jar que pasó las pruebas.
+  Deja en target/extracted el runtime ya compilado y probado en el runner, según cómo empaqueta el proyecto (se detecta
+  solo, cualquier finalName): Spring Boot = capas (dependencies, spring-boot-loader, snapshot-dependencies,
+  application) · Quarkus fast-jar = el contenido de target/quarkus-app (quarkus-run.jar, lib, app, quarkus) · otro jar
+  ejecutable (uber-jar, Quarkus *-runner.jar, shade) = target/extracted/app.jar. El Dockerfile solo copia
+  target/extracted: la imagen contiene exactamente lo que pasó las pruebas.
 author: DevSecOps
 
 inputs:
   jar-name:
-    description: "Nombre del jar ejecutable en target/ (finalName de Maven, ej. ms-products.jar)."
-    required: true
+    description: "Jar ejecutable en target/ cuando hay más de uno. Vacío = se detecta (Quarkus fast-jar, *-runner.jar o el único jar ejecutable)."
+    required: false
+    default: ""
   upload:
     description: "Publicar el runtime como artifact (false cuando la imagen se construye en el mismo job)."
     required: false
@@ -26,6 +29,12 @@ outputs:
   artifact-name:
     description: "Nombre del artifact publicado."
     value: ${{ inputs.artifact-name }}
+  layout:
+    description: "Empaquetado detectado: spring-boot | quarkus | jar."
+    value: ${{ steps.extract.outputs.layout }}
+  jar:
+    description: "Jar de origen (relativo al proyecto)."
+    value: ${{ steps.extract.outputs.jar }}
 
 runs:
   using: composite
@@ -34,26 +43,61 @@ runs:
       shell: bash
       env:
         JAR: ${{ inputs.jar-name }}
-        WD: ${{ inputs.working-directory }}
         ART: ${{ inputs.artifact-name }}
       run: |
         set -euo pipefail
-        [[ "$JAR" =~ ^[A-Za-z0-9._-]+\.jar$ ]] || { echo "::error::jar-name inválido"; exit 1; }
+        [[ -z "$JAR" || "$JAR" =~ ^[A-Za-z0-9._-]+\.jar$ ]] || { echo "::error::jar-name inválido"; exit 1; }
         [[ "$ART" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::artifact-name inválido"; exit 1; }
-        [[ -f "$WD/target/$JAR" ]] || { echo "::error::No existe $WD/target/$JAR (ejecutar maven-verify antes)"; exit 1; }
 
-    - name: Extract layers
+    - name: Extract runtime
+      id: extract
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         JAR: ${{ inputs.jar-name }}
       run: |
         set -euo pipefail
-        rm -rf target/extracted
-        java -Djarmode=tools -jar "target/$JAR" extract --layers --launcher --destination target/extracted
-        mkdir -p target/extracted/{dependencies,spring-boot-loader,snapshot-dependencies,application}
-        sha256sum "target/$JAR" | tee target/extracted/application/.jar.sha256
-        du -sh target/extracted/*
+        OUT=target/extracted
+        rm -rf "$OUT"
+        if [[ -z "$JAR" && -f target/quarkus-app/quarkus-run.jar ]]; then
+          LAYOUT=quarkus; SRC=target/quarkus-app/quarkus-run.jar
+          mkdir -p "$OUT"
+          cp -R target/quarkus-app/. "$OUT/"
+        else
+          if [[ -n "$JAR" ]]; then
+            [[ -f "target/$JAR" ]] || { echo "::error::No existe target/$JAR"; exit 1; }
+            SRC="target/$JAR"
+          else
+            CANDIDATES=()
+            while IFS= read -r f; do CANDIDATES+=("$f"); done < <(find target -maxdepth 1 -type f -name '*.jar' \
+              ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' ! -name '*-plain.jar' | sort)
+            RUNNERS=()
+            for f in "${CANDIDATES[@]}"; do [[ "$f" == *-runner.jar ]] && RUNNERS+=("$f"); done
+            (( ${#RUNNERS[@]} == 1 )) && CANDIDATES=("${RUNNERS[@]}")
+            if (( ${#CANDIDATES[@]} != 1 )); then
+              echo "::error::Se esperaba un solo jar ejecutable en target/ y hay ${#CANDIDATES[@]}: ${CANDIDATES[*]:-ninguno}. Revisa el empaquetado (mvn package) o indica jar-name"
+              exit 1
+            fi
+            SRC="${CANDIDATES[0]}"
+          fi
+          MANIFEST=$(unzip -p "$SRC" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' || true)
+          grep -q '^Main-Class:' <<<"$MANIFEST" || { echo "::error::$SRC no es ejecutable (sin Main-Class en el MANIFEST)"; exit 1; }
+          if grep -q '^Spring-Boot-Version:' <<<"$MANIFEST"; then
+            LAYOUT=spring-boot
+            java -Djarmode=tools -jar "$SRC" extract --layers --launcher --destination "$OUT"
+            mkdir -p "$OUT"/{dependencies,spring-boot-loader,snapshot-dependencies,application}
+          else
+            LAYOUT=jar
+            mkdir -p "$OUT"
+            cp "$SRC" "$OUT/app.jar"
+          fi
+        fi
+        SUM_DIR="$OUT"; [[ "$LAYOUT" == "spring-boot" ]] && SUM_DIR="$OUT/application"
+        sha256sum "$SRC" | tee "$SUM_DIR/.jar.sha256"
+        { echo "layout=$LAYOUT"; echo "jar=$SRC"; } >> "$GITHUB_OUTPUT"
+        { echo "### Runtime Java"; echo "| Empaquetado | Origen | Destino |"; echo "|---|---|---|"
+          echo "| $LAYOUT | \`$SRC\` | \`$OUT\` |"; } >> "$GITHUB_STEP_SUMMARY"
+        du -sh "$OUT"/* 2>/dev/null || true
 
     - name: Upload artifact
       if: inputs.upload == 'true'

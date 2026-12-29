@@ -47,7 +47,6 @@ runs:
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/dist@main
       with:
-        jar-name: app.jar
         upload: "false"
 
     - name: Setup Node.js
