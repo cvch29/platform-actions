@@ -38,7 +38,9 @@ runs:
         SCHEME: ${{ inputs.ios-scheme }}
       run: |
         set -euo pipefail
-        [[ "$SCHEME" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::ios-scheme inválido"; exit 1; }
+        if [[ "$STACK" == "ios" ]]; then
+          [[ "$SCHEME" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::ios-scheme inválido o vacío (obligatorio con stack ios)"; exit 1; }
+        fi
         SPM=""
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM="-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources "; fi
         case "$STACK" in
