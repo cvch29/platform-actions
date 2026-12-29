@@ -107,7 +107,7 @@ runs:
           fi
           IMG=$(kubectl -n "$NS" get "$KIND" "$RO" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
           echo "$(date +%T) argocd=$SYNC/$HEALTH rev=${SREV:0:7} $KIND=$PHASE image=${IMG##*/}$DETAIL"
-          if [[ "$PHASE" == "Degraded" && "$IMG" == *":$TAG"* ]]; then
+          if [[ "$PHASE" == "Degraded" && "$IMG" == *":$TAG"* ]] && (( $(date +%s) >= RS_GRACE )) && ! rs_retry_aborted "$NS" "$RO" "$TAG"; then
             rs_degraded "$NS" "$RO"
             echo "::error::Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready; se volvió a la versión estable"; exit 1
           fi

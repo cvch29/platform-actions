@@ -163,12 +163,6 @@ runs:
           echo "kind=Rollout" >> "$GITHUB_OUTPUT"
           source "$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/rollout-status.sh"
           trap 'rs_summary "Progreso del rollout · $SVC $TAG"' EXIT
-          GRACE=0
-          if [[ "$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.status.abort}')" == "true" ]]; then
-            echo "::notice::El Rollout estaba abortado por un intento anterior: se reintenta"
-            kubectl -n "$NS" patch rollout "$SVC" --subresource=status --type merge -p '{"status":{"abort":false}}'
-            GRACE=$(( $(date +%s) + 45 ))
-          fi
           deadline=$(( $(date +%s) + TO ))
           while :; do
             if rs_rollout "$NS" "$SVC" "$TAG"; then
@@ -177,7 +171,7 @@ runs:
               PHASE="-"; IMG=""
               echo "$(date +%T) rollout no disponible"
             fi
-            if [[ "$PHASE" == "Degraded" ]] && (( $(date +%s) >= GRACE )); then
+            if [[ "$PHASE" == "Degraded" ]] && (( $(date +%s) >= RS_GRACE )) && ! rs_retry_aborted "$NS" "$SVC" "$TAG"; then
               rs_degraded "$NS" "$SVC"
               rollback "Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready"
             fi

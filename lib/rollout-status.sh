@@ -6,6 +6,9 @@ RS_LAST=""
 RS_NEW_RS=""
 RS_LOG="$RUNNER_TEMP/rollout-new-pod.log"
 : > "$RS_LOG"
+RS_START=$(date +%s)
+RS_RETRIED=""
+RS_GRACE=0
 
 rs_tag_of() {
   local ns="$1" h="$2" img
@@ -112,6 +115,20 @@ rs_rollout() {
   row="| $STEPTXT | $TRAF | $TRAF_C | $NEWPODS | ${PAUSA%%:*} | $AN_STATUS |${extra:+ $extra |}"
   if [[ "$row" != "$RS_LAST" ]]; then echo "| $(date +%T) $row" >> "$RS_ROWS"; RS_LAST="$row"; fi
   return 0
+}
+
+rs_retry_aborted() {
+  local ns="$1" ro="$2" tag="$3" abort at img
+  [[ -z "$RS_RETRIED" ]] || return 1
+  IFS=$'\t' read -r abort at img <<<"$(kubectl -n "$ns" get rollout "$ro" -o json 2>/dev/null \
+    | jq -r '[(.status.abort // false), (.status.abortedAt // "-"), (.spec.template.spec.containers[0].image // "-")] | @tsv')"
+  [[ "$abort" == "true" ]] || return 1
+  [[ "$img" == *":$tag" || "$img" == *":$tag@"* ]] || return 1
+  [[ "$at" == "-" ]] || (( $(date -d "$at" +%s 2>/dev/null || echo 0) < RS_START )) || return 1
+  echo "::notice::El Rollout quedó abortado por un intento anterior con $tag: se reintenta"
+  kubectl -n "$ns" patch rollout "$ro" --subresource=status --type merge -p '{"status":{"abort":false}}' || return 1
+  RS_RETRIED=1
+  RS_GRACE=$(( $(date +%s) + 45 ))
 }
 
 rs_degraded() {
