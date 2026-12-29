@@ -12,8 +12,18 @@ export interface Probe {
   list(dir: string): string[];
 }
 
+export interface GithubPackages {
+  owner: string;
+  username: string;
+  token: string;
+}
+
+export const githubMavenUrl = (owner: string) => `https://maven.pkg.github.com/${owner}/*`;
+export const GITHUB_NPM_REGISTRY = 'https://npm.pkg.github.com/';
+
 export interface Context {
   provider: Provider;
+  github?: GithubPackages;
   username: string;
   password: string;
   home: string;

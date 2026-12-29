@@ -6,6 +6,9 @@ description: >-
   (pip.conf + ~/.netrc), Go (GOPROXY + ~/.netrc) y Swift Package Manager (registries.json + ~/.netrc, solo JFrog;
   el build de Xcode debe usar -packageDependencySCMToRegistryTransformation). Sirve para backend, librerías y mobile. provider none = no hace nada. Las credenciales se leen del entorno:
   ARTIFACT_USERNAME y ARTIFACT_PASSWORD (Azure Artifacts: cualquier usuario no vacío y un PAT con Packaging Read).
+  Con GITHUB_PACKAGES_TOKEN en el entorno (PAT classic con read:packages), los paquetes internos se descargan directo de
+  GitHub Packages del owner y el resto del registro: Maven (repositorio github, fuera del mirror), Gradle (repositorio
+  githubPackages, después del registro) y npm (scope @<owner>).
   Con enforce (por defecto), el repositorio no decide de dónde salen los artefactos: borra settings.xml del repo y los -s
   de .mvn/maven.config, quita repositories, pluginRepositories, distributionManagement y alt*DeploymentRepository de los
   pom.xml, las líneas de registry y credenciales de .npmrc, .yarnrc y .yarnrc.yml, pip.conf y los --index-url de los

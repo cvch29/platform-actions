@@ -107,6 +107,13 @@ async function main(): Promise<void> {
   const password = process.env.ARTIFACT_PASSWORD ?? '';
   if (!username || !password) fail('ARTIFACT_USERNAME y ARTIFACT_PASSWORD son obligatorios en el entorno con provider');
   for (const m of secretsToMask(username, password)) core.setSecret(m);
+  const ghToken = process.env.GITHUB_PACKAGES_TOKEN ?? '';
+  const ghOwner = (process.env.GITHUB_REPOSITORY_OWNER ?? '').toLowerCase();
+  if (ghToken && !/^[a-z0-9][a-z0-9-]{0,38}$/.test(ghOwner)) fail('GITHUB_REPOSITORY_OWNER inválido');
+  if (ghToken) core.setSecret(ghToken);
+  const github = ghToken
+    ? { owner: ghOwner, username: process.env.GITHUB_ACTOR || 'x-access-token', token: ghToken }
+    : undefined;
 
   const wd = resolve(process.env.GITHUB_WORKSPACE ?? process.cwd(), core.getInput('working-directory') || '.');
   const wanted = core.getInput('technology') || 'auto';
@@ -141,6 +148,7 @@ async function main(): Promise<void> {
   const netrcHosts = new Set<string>();
   const ctx: Context = {
     provider: p,
+    github,
     username,
     password,
     home: homedir(),

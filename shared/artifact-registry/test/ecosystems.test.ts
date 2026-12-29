@@ -87,12 +87,28 @@ describe('enforce', () => {
 
 describe('configuración', () => {
   it('genera settings.xml con mirror y escapa credenciales', () => {
+    const gh = mavenSettings({
+      url: 'https://x/m/',
+      username: 'ci',
+      password: 'p',
+      github: { owner: 'cvch29', username: 'bot', token: 't<1' },
+    });
+    expect(gh).toContain('<mirrorOf>*,!github</mirrorOf>');
+    expect(gh).toContain('<url>https://maven.pkg.github.com/cvch29/*</url>');
+    expect(gh).toContain('<password>t&lt;1</password>');
+    expect(gh.indexOf('<id>platform</id>\n          <url>')).toBeLessThan(
+      gh.indexOf('<id>github</id>\n          <url>'),
+    );
     const xml = mavenSettings({ url: 'https://x/m/', username: 'ci', password: 'a<b&c' });
     expect(xml).toContain('<mirrorOf>*</mirrorOf>');
     expect(xml).toContain('a&lt;b&amp;c');
   });
 
   it('genera el init script de Gradle con y sin enforce', () => {
+    const ghInit = gradleInit('https://x/m/', true, 'cvch29');
+    expect(ghInit).toContain("def githubUrl = 'https://maven.pkg.github.com/cvch29/*'");
+    expect(ghInit).toContain("repo.name != 'githubPackages'");
+    expect(gradleInit('https://x/m/', true)).toContain("def githubUrl = ''");
     expect(gradleInit('https://x/m/', true)).toContain('platformArtifacts');
     expect(gradleInit('https://x/m/', true)).toContain('redirigido');
     expect(gradleInit('https://x/m/', false)).not.toContain('redirigido');
@@ -103,6 +119,15 @@ describe('configuración', () => {
 
   it('genera .npmrc según el proveedor', () => {
     expect(npmrc('jfrog', 'https://jf/api/npm/npm/', 'ci', 'p')).toContain('//jf/api/npm/npm/:_auth=');
+    const ghNpm = npmrc('nexus', 'https://nx/repository/npm-group/', 'ci', 'p', {
+      owner: 'cvch29',
+      username: 'bot',
+      token: 'tok',
+    });
+    expect(ghNpm).toContain('registry=https://nx/repository/npm-group/');
+    expect(ghNpm).toContain('@cvch29:registry=https://npm.pkg.github.com/');
+    expect(ghNpm).toContain('//npm.pkg.github.com/:_authToken=tok');
+    expect(npmrc('nexus', 'https://nx/repository/npm-group/', 'ci', 'p')).not.toContain('npm.pkg.github.com');
     const az = npmrc('azure-artifacts', 'https://pkgs.dev.azure.com/o/_packaging/f/npm/registry/', 'ci', 'p');
     expect(az).toContain('registry=https://pkgs.dev.azure.com/o/_packaging/f/npm/registry/');
     expect(az).toContain(':_password=');

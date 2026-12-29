@@ -1,9 +1,15 @@
 import { join } from 'node:path';
 
 import type { Provider } from '../providers.js';
-import { filterLines, type Cleaned, type Ecosystem } from './types.js';
+import { filterLines, GITHUB_NPM_REGISTRY, type Cleaned, type Ecosystem, type GithubPackages } from './types.js';
 
-export function npmrc(provider: Provider, registry: string, username: string, password: string): string {
+export function npmrc(
+  provider: Provider,
+  registry: string,
+  username: string,
+  password: string,
+  github?: GithubPackages,
+): string {
   const u = new URL(registry);
   const path = `//${u.host}${u.pathname}`;
   const lines = [`registry=${registry}`];
@@ -14,6 +20,8 @@ export function npmrc(provider: Provider, registry: string, username: string, pa
   } else {
     lines.push(`${path}:_auth=${Buffer.from(`${username}:${password}`).toString('base64')}`, 'always-auth=true');
   }
+  if (github)
+    lines.push(`@${github.owner}:registry=${GITHUB_NPM_REGISTRY}`, `//npm.pkg.github.com/:_authToken=${github.token}`);
   return lines.join('\n') + '\n';
 }
 
@@ -71,7 +79,8 @@ export const npm: Ecosystem = {
   },
   configure(ctx) {
     const url = ctx.url('npm', ctx.repository);
-    ctx.write(join(ctx.home, '.npmrc'), npmrc(ctx.provider, url, ctx.username, ctx.password));
-    return { url, where: '~/.npmrc', output: ['npm-registry', url] };
+    ctx.write(join(ctx.home, '.npmrc'), npmrc(ctx.provider, url, ctx.username, ctx.password, ctx.github));
+    const where = ctx.github ? `~/.npmrc · @${ctx.github.owner}: GitHub Packages directo` : '~/.npmrc';
+    return { url, where, output: ['npm-registry', url] };
   },
 };

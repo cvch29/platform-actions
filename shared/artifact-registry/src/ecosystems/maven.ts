@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import type { Cleaned, Ecosystem } from './types.js';
+import { githubMavenUrl, type Cleaned, type Ecosystem, type GithubPackages } from './types.js';
 
 const xml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -9,25 +9,34 @@ export interface MavenOptions {
   url: string;
   username: string;
   password: string;
+  github?: GithubPackages;
 }
 
 export function mavenSettings(o: MavenOptions): string {
+  const gh = o.github;
+  const ghUrl = gh ? githubMavenUrl(gh.owner) : '';
   const repo = (tag: string) =>
     `        <${tag}>\n          <id>platform</id>\n          <url>${xml(o.url)}</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>true</enabled></snapshots>\n        </${tag}>`;
+  const ghRepo = gh
+    ? `\n        <repository>\n          <id>github</id>\n          <url>${xml(ghUrl)}</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>false</enabled></snapshots>\n        </repository>`
+    : '';
+  const ghServer = gh
+    ? `\n    <server>\n      <id>github</id>\n      <username>${xml(gh.username)}</username>\n      <password>${xml(gh.token)}</password>\n    </server>`
+    : '';
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">',
     '  <servers>',
-    `    <server>\n      <id>platform</id>\n      <username>${xml(o.username)}</username>\n      <password>${xml(o.password)}</password>\n    </server>`,
+    `    <server>\n      <id>platform</id>\n      <username>${xml(o.username)}</username>\n      <password>${xml(o.password)}</password>\n    </server>${ghServer}`,
     '  </servers>',
     '  <mirrors>',
-    `    <mirror>\n      <id>platform</id>\n      <mirrorOf>*</mirrorOf>\n      <url>${xml(o.url)}</url>\n    </mirror>`,
+    `    <mirror>\n      <id>platform</id>\n      <mirrorOf>${gh ? '*,!github' : '*'}</mirrorOf>\n      <url>${xml(o.url)}</url>\n    </mirror>`,
     '  </mirrors>',
     '  <profiles>',
     '    <profile>',
     '      <id>platform</id>',
     '      <repositories>',
-    repo('repository'),
+    repo('repository') + ghRepo,
     '      </repositories>',
     '      <pluginRepositories>',
     repo('pluginRepository'),
@@ -98,8 +107,11 @@ export const maven: Ecosystem = {
     const url = ctx.url('maven', ctx.repository);
     ctx.write(
       join(ctx.home, '.m2', 'settings.xml'),
-      mavenSettings({ url, username: ctx.username, password: ctx.password }),
+      mavenSettings({ url, username: ctx.username, password: ctx.password, github: ctx.github }),
     );
-    return { url, where: '~/.m2/settings.xml', output: ['maven-url', url] };
+    const where = ctx.github
+      ? `~/.m2/settings.xml · ${ctx.github.owner}: GitHub Packages directo`
+      : '~/.m2/settings.xml';
+    return { url, where, output: ['maven-url', url] };
   },
 };
