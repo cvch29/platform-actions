@@ -19,6 +19,7 @@ export function githubMavenSettings(gh: GithubPackages): string {
     '    <profile>',
     '      <id>platform-github</id>',
     '      <repositories>',
+    `        <repository>\n          <id>central</id>\n          <url>https://repo.maven.apache.org/maven2</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>false</enabled></snapshots>\n        </repository>`,
     `        <repository>\n          <id>github</id>\n          <url>${xml(githubMavenUrl(gh.owner))}</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>false</enabled></snapshots>\n        </repository>`,
     '      </repositories>',
     '    </profile>',

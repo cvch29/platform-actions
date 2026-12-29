@@ -143,6 +143,11 @@ ${trusted?`trusted-host = ${trusted}
       <username>${xml2(gh.username)}</username>
       <password>${xml2(gh.token)}</password>
     </server>`,"  </servers>","  <profiles>","    <profile>","      <id>platform-github</id>","      <repositories>",`        <repository>
+          <id>central</id>
+          <url>https://repo.maven.apache.org/maven2</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>`,`        <repository>
           <id>github</id>
           <url>${xml2(githubMavenUrl(gh.owner))}</url>
           <releases><enabled>true</enabled></releases>

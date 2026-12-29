@@ -20,6 +20,7 @@ describe('provider none', () => {
     expect(xml).not.toContain('<mirror>');
     expect(xml).toContain('<url>https://maven.pkg.github.com/cvch29/*</url>');
     expect(xml).toContain('<password>t&amp;k</password>');
+    expect(xml.indexOf('<id>central</id>')).toBeLessThan(xml.indexOf('<id>github</id>\n          <url>'));
     expect(isPlatformMavenSettings(xml)).toBe(true);
   });
 
