@@ -1,0 +1,92 @@
+name: backend-ms-build
+description: >-
+  Build del microservicio según su stack (java | nodejs | golang) en un solo paso visible: setup + build sin pruebas
+  (ya corrieron en el PR con backend-ms/test) + runtime listo para la imagen. Sin Sonar: no descarga sus actions.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Stack del microservicio. Valores permitidos: java | nodejs | golang."
+    required: true
+  build-task:
+    description: "Task ya validado con shared/build-task: goals de Maven (java), scripts npm (nodejs) o build … (golang). Vacío = el estándar."
+    required: false
+    default: ""
+  version:
+    description: "Versión que se inyecta en el binario (Go)."
+    required: true
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+      run: |
+        [[ "$STACK" =~ ^(java|nodejs|golang)$ ]] || { echo "::error::stack debe ser java|nodejs|golang"; exit 1; }
+
+    - name: Setup Java
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Build
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'clean verify' }}
+        run-tests: "false"
+
+    - name: Runtime
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/domains/backend-ms/java/dist@main
+      with:
+        jar-name: app.jar
+        upload: "false"
+
+    - name: Setup Node.js
+      if: inputs.stack == 'nodejs'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Build
+      if: inputs.stack == 'nodejs'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'build' }}
+        run-tests: "false"
+
+    - name: Runtime
+      if: inputs.stack == 'nodejs'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/dist@main
+      with:
+        upload: "false"
+
+    - name: Setup Go
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Vet and test
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/domains/backend-ms/golang/build-test@main
+      with:
+        build-task: test ./...
+        run-tests: "false"
+
+    - name: Runtime
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/domains/backend-ms/golang/dist@main
+      with:
+        build-task: ${{ inputs.build-task || 'build ./cmd/server' }}
+        version: ${{ inputs.version }}
+        upload: "false"
+

@@ -1,0 +1,151 @@
+name: backend-ms-test
+description: >-
+  Pruebas del microservicio según su stack (java | nodejs | golang) en un solo paso visible: setup + build con pruebas
+  y cobertura + Sonar (Quality Gate) + reporte de pruebas. Para el PR (quality-backend-ms); no genera el runtime.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Stack del microservicio. Valores permitidos: java | nodejs | golang."
+    required: true
+  build-task:
+    description: "Task ya validado con shared/build-task: goals de Maven (java), scripts npm (nodejs) o test … (golang). Vacío = el estándar."
+    required: false
+    default: ""
+  sonar-host-url:
+    description: "URL https de SonarQube."
+    required: false
+    default: ""
+  sonar-allow-http:
+    description: "Temporal: aceptar sonar-host-url con http (true | false)."
+    required: false
+    default: "false"
+  sonar-token:
+    description: "Token de SonarQube."
+    required: false
+    default: ""
+  sonar-project-key:
+    description: "Clave del proyecto en SonarQube."
+    required: false
+    default: ""
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
+
+outputs:
+  sonar-quality-gate:
+    description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-java.outputs.quality-gate || steps.sonar-nodejs.outputs.quality-gate || steps.sonar-golang.outputs.quality-gate }}
+  sonar-dashboard-url:
+    description: "URL del análisis en SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-java.outputs.dashboard-url || steps.sonar-nodejs.outputs.dashboard-url || steps.sonar-golang.outputs.dashboard-url }}
+  sonar-summary:
+    description: "JSON con el detalle del análisis de SonarQube (vacío si no corrió Sonar)."
+    value: ${{ steps.sonar-java.outputs.summary || steps.sonar-nodejs.outputs.summary || steps.sonar-golang.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+      run: |
+        [[ "$STACK" =~ ^(java|nodejs|golang)$ ]] || { echo "::error::stack debe ser java|nodejs|golang"; exit 1; }
+
+    - name: Setup Java
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/domains/backend-ms/java/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Build
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'clean verify' }}
+        run-tests: "true"
+
+    - name: Sonar
+      id: sonar-java
+      if: inputs.stack == 'java'
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        scanner: maven
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+
+    - name: Setup Node.js
+      if: inputs.stack == 'nodejs'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Build
+      if: inputs.stack == 'nodejs'
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'lint test:ci build' }}
+        run-tests: "true"
+
+    - name: Sonar
+      id: sonar-nodejs
+      if: inputs.stack == 'nodejs'
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+        extra-properties: |
+          sonar.sources=src
+          sonar.tests=test
+          sonar.javascript.lcov.reportPaths=coverage/lcov.info
+
+    - name: Setup Go
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/domains/backend-ms/golang/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Vet and test
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/domains/backend-ms/golang/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || 'test ./...' }}
+        run-tests: "true"
+
+    - name: Sonar
+      id: sonar-golang
+      if: inputs.stack == 'golang'
+      uses: cvch29/platform-actions/quality/sonar-scan@main
+      with:
+        sonar-host-url: ${{ inputs.sonar-host-url }}
+        allow-http: ${{ inputs.sonar-allow-http }}
+        sonar-token: ${{ inputs.sonar-token }}
+        project-key: ${{ inputs.sonar-project-key }}
+        extra-properties: |
+          sonar.sources=.
+          sonar.exclusions=**/*_test.go
+          sonar.tests=.
+          sonar.test.inclusions=**/*_test.go
+          sonar.go.coverage.reportPaths=coverage.out
+          sonar.coverage.exclusions=cmd/**
+
+    - name: Test report
+      id: tests
+      if: always()
+      uses: cvch29/platform-actions/quality/test-report@main
+      with:
+        title: Pruebas (${{ inputs.stack }})
+
+    - name: Upload test results
+      if: always() && steps.tests.outputs.results-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ github.run_attempt }}
+        path: ${{ steps.tests.outputs.results-path }}
+        retention-days: 30
