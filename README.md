@@ -25,10 +25,10 @@ platform-actions/
 ├── platform-engineering/           herramientas de la plataforma: build/publicación de las actions JavaScript, Port
 ├── self-service/                   autoservicio (platform-selfservice): equipos unidad/equipo, repos, acceso, AKS, Functions
 └── domains/
-    ├── backend-ms/                 microservicios en AKS (contenedor) · build: un solo paso que ejecuta setup · build-test · Sonar · dist del stack
-    │   ├── java/                   setup · build-test · dist
-    │   ├── nodejs/                 setup · build-test · dist
-    │   └── golang/                 setup · build-test · dist
+    ├── backend-ms/                 microservicios en AKS (contenedor); una action por stack, sin Sonar (va en quality/sonar-scan)
+    │   ├── java/                   build (setup · build-test · dist en un paso) · setup · build-test · dist
+    │   ├── nodejs/                 build (setup · build-test · dist en un paso) · setup · build-test · dist
+    │   └── golang/                 build (setup · build-test · dist en un paso) · setup · build-test · dist
     ├── backend-fun/                Azure Functions
     │   ├── python/                 setup · build-test · package
     │   └── azure-functions/        deploy · slot-swap · function-key

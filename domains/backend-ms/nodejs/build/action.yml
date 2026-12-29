@@ -1,0 +1,43 @@
+name: backend-ms-nodejs-build
+description: >-
+  Build de un microservicio Node.js en un solo paso visible: setup + build (+ lint y pruebas con cobertura en mode
+  verify) + runtime listo para la imagen (.dist). Solo referencia actions de Node.js; Sonar va aparte (quality/sonar-scan).
+author: DevSecOps
+
+inputs:
+  mode:
+    description: "verify (build + pruebas + cobertura; PR) | package (build sin pruebas + runtime para la imagen)."
+    required: true
+  build-task:
+    description: "Scripts npm ya validados con shared/build-task. Vacío = lint test:ci build (verify) | build (package)."
+    required: false
+    default: ""
+  cache:
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    required: false
+    default: "read"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: '[[ "$MODE" =~ ^(verify|package)$ ]] || { echo "::error::mode debe ser verify|package"; exit 1; }'
+
+    - name: Setup Node.js
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/setup@main
+      with:
+        cache: ${{ inputs.cache }}
+
+    - name: Build
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
+      with:
+        build-task: ${{ inputs.build-task || (inputs.mode == 'verify' && 'lint test:ci build' || 'build') }}
+        run-tests: ${{ inputs.mode == 'verify' }}
+
+    - name: Runtime
+      uses: cvch29/platform-actions/domains/backend-ms/nodejs/dist@main
+      with:
+        upload: "false"
