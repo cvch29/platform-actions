@@ -8,7 +8,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { bool, list, str } from '@platform-actions/lib/inputs';
 
 import { ECOSYSTEM_IDS, ECOSYSTEMS, SKIP_DIRS } from './ecosystems/index.js';
-import type { Context, Ecosystem } from './ecosystems/types.js';
+import type { Context, Ecosystem, GithubPackages } from './ecosystems/types.js';
 import {
   checkRepo,
   checkUrl,
@@ -21,6 +21,16 @@ import {
   supports,
   type Provider,
 } from './providers.js';
+import {
+  githubGradleInit,
+  githubGradleProperties,
+  githubMavenSettings,
+  githubNpmrc,
+  GRADLE_INIT,
+  isPlatformMavenSettings,
+  isPlatformNpmrc,
+  stripPlatformProperties,
+} from './public.js';
 
 const OUTPUTS = ['maven-url', 'npm-registry', 'pip-index-url', 'go-proxy', 'spm-registry'];
 
@@ -81,13 +91,75 @@ function enforceRepo(wd: string, active: readonly Ecosystem[]): string[][] {
   return rows;
 }
 
+function githubFromEnv(): GithubPackages | undefined {
+  const token = process.env.GITHUB_PACKAGES_TOKEN ?? '';
+  if (!token) return undefined;
+  const owner = (process.env.GITHUB_REPOSITORY_OWNER ?? '').toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,38}$/.test(owner)) fail('GITHUB_REPOSITORY_OWNER inválido');
+  core.setSecret(token);
+  return { owner, username: process.env.GITHUB_ACTOR || 'x-access-token', token };
+}
+
+async function publicRegistries(github: GithubPackages | undefined): Promise<void> {
+  const home = homedir();
+  const cleaned: string[] = [];
+  const settings = join(home, '.m2', 'settings.xml');
+  const npmrcPath = join(home, '.npmrc');
+  const props = join(home, '.gradle', 'gradle.properties');
+  const init = join(home, GRADLE_INIT);
+  if (isPlatformMavenSettings(read(settings))) {
+    rmSync(settings, { force: true });
+    cleaned.push('~/.m2/settings.xml');
+  }
+  if (existsSync(init)) {
+    rmSync(init, { force: true });
+    cleaned.push(`~/${GRADLE_INIT}`);
+  }
+  if (existsSync(props)) {
+    const current = read(props);
+    const stripped = stripPlatformProperties(current);
+    if (stripped !== current) {
+      writeFileSync(props, stripped, { mode: 0o600 });
+      cleaned.push('~/.gradle/gradle.properties');
+    }
+  }
+  if (isPlatformNpmrc(read(npmrcPath))) {
+    rmSync(npmrcPath, { force: true });
+    cleaned.push('~/.npmrc');
+  }
+  if (cleaned.length) core.info(`Configuración anterior de la plataforma eliminada: ${cleaned.join(', ')}`);
+  if (!github) {
+    core.info('provider none: se usan los registries públicos');
+    return;
+  }
+  write(settings, githubMavenSettings(github));
+  write(init, githubGradleInit(github.owner));
+  write(props, githubGradleProperties(read(props), github));
+  write(npmrcPath, githubNpmrc(github));
+  core.setOutput('configured', 'true');
+  core.setOutput('ecosystems', 'maven gradle npm');
+  core.info(`provider none: registries públicos + GitHub Packages directo para ${github.owner}`);
+  await core.summary
+    .addHeading('Registro de artefactos · públicos + GitHub Packages', 3)
+    .addTable([
+      [
+        { data: 'Ecosistema', header: true },
+        { data: 'GitHub Packages', header: true },
+      ],
+      ['maven', `https://maven.pkg.github.com/${github.owner}/* (~/.m2/settings.xml)`],
+      ['gradle', `githubPackages (~/${GRADLE_INIT})`],
+      ['npm', `@${github.owner} → https://npm.pkg.github.com/ (~/.npmrc)`],
+    ])
+    .write();
+}
+
 async function main(): Promise<void> {
   for (const o of OUTPUTS) core.setOutput(o, '');
   core.setOutput('configured', 'false');
   core.setOutput('enforced', '0');
   const provider = core.getInput('provider') || 'none';
   if (provider === 'none') {
-    core.info('provider none: se usan los registries públicos');
+    await publicRegistries(githubFromEnv());
     return;
   }
   if (!(PROVIDERS as readonly string[]).includes(provider)) fail(`provider debe ser ${PROVIDERS.join(' | ')} | none`);
@@ -107,13 +179,7 @@ async function main(): Promise<void> {
   const password = process.env.ARTIFACT_PASSWORD ?? '';
   if (!username || !password) fail('ARTIFACT_USERNAME y ARTIFACT_PASSWORD son obligatorios en el entorno con provider');
   for (const m of secretsToMask(username, password)) core.setSecret(m);
-  const ghToken = process.env.GITHUB_PACKAGES_TOKEN ?? '';
-  const ghOwner = (process.env.GITHUB_REPOSITORY_OWNER ?? '').toLowerCase();
-  if (ghToken && !/^[a-z0-9][a-z0-9-]{0,38}$/.test(ghOwner)) fail('GITHUB_REPOSITORY_OWNER inválido');
-  if (ghToken) core.setSecret(ghToken);
-  const github = ghToken
-    ? { owner: ghOwner, username: process.env.GITHUB_ACTOR || 'x-access-token', token: ghToken }
-    : undefined;
+  const github = githubFromEnv();
 
   const wd = resolve(process.env.GITHUB_WORKSPACE ?? process.cwd(), core.getInput('working-directory') || '.');
   const wanted = core.getInput('technology') || 'auto';

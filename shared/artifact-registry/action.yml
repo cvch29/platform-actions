@@ -4,7 +4,7 @@ description: >-
   Maven (~/.m2/settings.xml: servers, mirror y perfil activo con repositories y pluginRepositories, sin tocar el pom.xml), Gradle (init
   script en ~/.gradle/init.d; credenciales, timeouts HTTP de 120 s y 5 reintentos en ~/.gradle/gradle.properties), npm (~/.npmrc), pip
   (pip.conf + ~/.netrc), Go (GOPROXY + ~/.netrc) y Swift Package Manager (registries.json + ~/.netrc, solo JFrog;
-  el build de Xcode debe usar -packageDependencySCMToRegistryTransformation). Sirve para backend, librerías y mobile. provider none = no hace nada. Las credenciales se leen del entorno:
+  el build de Xcode debe usar -packageDependencySCMToRegistryTransformation). Sirve para backend, librerías y mobile. provider none = registries públicos: borra la configuración que dejó la plataforma en el runner (settings.xml, init script, credenciales de gradle.properties, .npmrc) y, con GITHUB_PACKAGES_TOKEN, configura solo GitHub Packages directo. Las credenciales se leen del entorno:
   ARTIFACT_USERNAME y ARTIFACT_PASSWORD (Azure Artifacts: cualquier usuario no vacío y un PAT con Packaging Read).
   Con GITHUB_PACKAGES_TOKEN en el entorno (PAT classic con read:packages), los paquetes internos se descargan directo de
   GitHub Packages del owner y el resto del registro: Maven (repositorio github, fuera del mirror), Gradle (repositorio
