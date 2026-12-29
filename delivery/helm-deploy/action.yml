@@ -169,7 +169,7 @@ runs:
             fi
             if [[ "$PHASE" == "Degraded" ]]; then
               rs_degraded "$NS" "$SVC"
-              echo "::error::Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready; Argo Rollouts volvió a la versión estable"; exit 1
+              rollback "Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready"
             fi
             [[ "$PHASE" == "Healthy" && "$IMG" == *":$TAG" ]] && break
             (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe rollout "$SVC" | tail -40; rollback "Timeout esperando el Rollout"; }

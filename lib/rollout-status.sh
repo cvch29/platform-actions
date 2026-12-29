@@ -3,6 +3,9 @@ RS_TAGS=""
 RS_ROWS="$RUNNER_TEMP/rollout-timeline.md"
 : > "$RS_ROWS"
 RS_LAST=""
+RS_NEW_RS=""
+RS_LOG="$RUNNER_TEMP/rollout-new-pod.log"
+: > "$RS_LOG"
 
 rs_tag_of() {
   local ns="$1" h="$2" img
@@ -24,6 +27,35 @@ rs_secs() {
     ''|*[!0-9]*) echo 0 ;;
     *) echo "$1" ;;
   esac
+}
+
+rs_new_pods() {
+  local ns="$1" ro="$2" h="$3" pj total ready restarts reasons pod
+  pj=$(kubectl -n "$ns" get pods -l "rollouts-pod-template-hash=$h" -o json 2>/dev/null) || return 0
+  IFS=$'\t' read -r total ready restarts reasons pod <<<"$(jq -r '
+    [.items[]] as $p |
+    [ ($p | length),
+      ([$p[] | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))] | length),
+      ([$p[].status.containerStatuses[]?.restartCount] | add // 0),
+      ([ ($p[] | select(.status.phase == "Pending") | .status.conditions[]? | select(.status == "False") | .reason // empty),
+         ($p[].status.containerStatuses[]? | .state.waiting.reason // (if .ready then empty else (.lastState.terminated.reason // "sin Ready") end)) ]
+        | unique | join(",") | if . == "" then "-" else . end),
+      ($p[0].metadata.name // "-")
+    ] | @tsv' <<<"$pj")"
+  (( total > 0 )) || return 0
+  RS_NEW_RS="$ro-$h"
+  NEWPODS="$total ($ready/$total listos"
+  [[ "$reasons" == "-" ]] || NEWPODS="$NEWPODS, $reasons"
+  (( restarts == 0 )) || NEWPODS="$NEWPODS, $restarts reinicios"
+  NEWPODS="$NEWPODS)"
+  if (( ready < total )) && [[ "$pod" != "-" ]]; then
+    {
+      echo "Pod $pod"
+      kubectl -n "$ns" logs "$pod" --all-containers --tail=40 2>/dev/null
+      (( restarts == 0 )) || { echo "--- ejecución anterior ---"; kubectl -n "$ns" logs "$pod" --all-containers --previous --tail=40 2>/dev/null; }
+    } > "$RS_LOG.tmp"
+    [[ $(wc -l < "$RS_LOG.tmp") -le 1 ]] || mv "$RS_LOG.tmp" "$RS_LOG"
+  fi
 }
 
 rs_rollout() {
@@ -57,6 +89,10 @@ rs_rollout() {
   else
     STEPTXT="$(( step < total ? step + 1 : total ))/${total} ${stepdesc}"; TRAF="${sw}% ${st_tag}"; TRAF_C="${cw}% ${ca_tag}"
   fi
+  if [[ "$canary" != "-" && "$canary" != "$stable" ]]; then
+    rs_new_pods "$ns" "$ro" "$canary"
+    [[ "$strategy" != "canary" ]] || (( total > 0 )) || STEPTXT="sin pasos canary"
+  fi
   PAUSA="-"
   if [[ "$pause_start" != "-" ]]; then
     if [[ "$pause_dur" == "-" ]]; then
@@ -82,6 +118,15 @@ rs_degraded() {
   local ns="$1" ro="$2"
   echo "Motivo: $(kubectl -n "$ns" get rollout "$ro" -o jsonpath='{.status.message}' 2>/dev/null)"
   kubectl -n "$ns" get analysisrun -l rollouts-pod-template-hash --sort-by=.metadata.creationTimestamp 2>/dev/null | tail -3
+  if [[ -n "$RS_NEW_RS" ]]; then
+    echo "Eventos de los pods nuevos ($RS_NEW_RS):"
+    kubectl -n "$ns" get events --sort-by=.lastTimestamp 2>/dev/null | grep "$RS_NEW_RS" | tail -15
+  fi
+  if [[ -s "$RS_LOG" ]]; then
+    echo "Últimos logs del pod nuevo:"
+    cat "$RS_LOG"
+  fi
+  echo "Pods actuales:"
   kubectl -n "$ns" get pods -l "app.kubernetes.io/name=$ro" -o wide 2>/dev/null
 }
 
