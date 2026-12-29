@@ -31,6 +31,10 @@ inputs:
     description: "Directorio donde se dejan los manifiestos renderizados."
     required: false
     default: "rendered"
+  registry:
+    description: "Login server del ACR del pipeline (ej. acrsandbox.azurecr.io). Se suma a los registries aprobados por la política platform-images. Vacío = solo los de la política."
+    required: false
+    default: ""
   kyverno-version:
     description: "Versión del CLI de Kyverno (SemVer con v, ej. v1.20.0)."
     required: false
@@ -53,8 +57,10 @@ runs:
         GP: ${{ inputs.gitops-path }}
         KV: ${{ inputs.kyverno-version }}
         ENVS: ${{ inputs.environments }}
+        REG: ${{ inputs.registry }}
       run: |
         set -euo pipefail
+        [[ -z "$REG" || "$REG" =~ ^[a-z0-9]{5,50}(\.azurecr\.io)?$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io) o el nombre del ACR"; exit 1; }
         [[ "$ENVS" =~ ^(dev|qa|prod)( (dev|qa|prod))*$ ]] || { echo "::error::environments debe ser una lista de dev|qa|prod separada por espacio"; exit 1; }
         for e in $ENVS; do
           [[ -f "${VALUES%.yaml}-$e.yaml" ]] || { echo "::error::Falta ${VALUES%.yaml}-$e.yaml (values del servicio por ambiente)"; exit 1; }
@@ -113,6 +119,7 @@ runs:
         PC: ${{ inputs.platform-charts-path }}
         OUT: ${{ inputs.output-dir }}
         KYVERNO_BIN: ${{ steps.kyverno.outputs.bin }}
+        REG: ${{ inputs.registry }}
       run: |
         set -euo pipefail
         POL="$RUNNER_TEMP/policies"; AUDIT="$RUNNER_TEMP/policies-audit"
@@ -122,6 +129,16 @@ runs:
           grep -q '^kind: ImageValidatingPolicy' "$p" && continue
           if grep -q 'validationActions: \[Audit\]' "$p"; then cp "$p" "$AUDIT/"; else cp "$p" "$POL/"; fi
         done
+        IMG="$POL/images.yaml"
+        [[ -z "$REG" || "$REG" == *.azurecr.io ]] || REG="$REG.azurecr.io"
+        if [[ -n "$REG" && -f "$IMG" ]]; then
+          LINE=$(grep -A1 -- '- name: registries' "$IMG" | sed -n 's/^ *expression: "\[\(.*\)\]"$/\1/p')
+          [[ -n "$LINE" ]] || { echo "::error::No se encontró la variable registries en platform-images ($IMG)"; exit 1; }
+          if [[ ",$LINE," != *",'$REG',"* ]]; then
+            sed -i.bak "/- name: registries/{n;s|expression: .*|expression: \"[$LINE, '$REG']\"|;}" "$IMG" && rm -f "$IMG.bak"
+          fi
+          echo "Registries aprobados: $(grep -A1 -- '- name: registries' "$IMG" | sed -n 's/^ *expression: //p')"
+        fi
         AUDIT_FILES=("$AUDIT"/*.yaml)
         for f in "$OUT"/*.yaml; do
           echo "::group::Kyverno $f"
