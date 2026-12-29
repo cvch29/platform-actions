@@ -1,9 +1,9 @@
 name: backend-ms-java-dist
 description: >-
   Deja en target/extracted el runtime ya compilado y probado en el runner, según cómo empaqueta el proyecto (se detecta
-  solo, cualquier finalName): Spring Boot = capas (dependencies, spring-boot-loader, snapshot-dependencies,
-  application) · Quarkus fast-jar = el contenido de target/quarkus-app (quarkus-run.jar, lib, app, quarkus) · otro jar
-  ejecutable (uber-jar, Quarkus *-runner.jar, shade) = target/extracted/app.jar. El Dockerfile solo copia
+  solo, cualquier finalName): jar ejecutable (Spring Boot, uber-jar, Quarkus *-runner.jar, shade) =
+  target/extracted/app.jar tal cual · Quarkus fast-jar = el contenido de target/quarkus-app (quarkus-run.jar, lib, app,
+  quarkus). El Dockerfile solo copia
   target/extracted: la imagen contiene exactamente lo que pasó las pruebas.
 author: DevSecOps
 
@@ -28,7 +28,7 @@ outputs:
     description: "Nombre del artifact del runtime; el workflow lo sube con actions/upload-artifact."
     value: ${{ steps.artifact-dist.outputs.name }}
   dist-artifact-path:
-    description: "Ruta del runtime a subir como artifact."
+    description: "Qué se sube como artifact: el jar de origen (spring-boot | jar) o target/quarkus-app (Quarkus fast-jar, que necesita lib/ para arrancar)."
     value: ${{ steps.artifact-dist.outputs.path }}
 
 runs:
@@ -75,18 +75,12 @@ runs:
           fi
           MANIFEST=$(unzip -p "$SRC" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' || true)
           grep -q '^Main-Class:' <<<"$MANIFEST" || { echo "::error::$SRC no es ejecutable (sin Main-Class en el MANIFEST)"; exit 1; }
-          if grep -q '^Spring-Boot-Version:' <<<"$MANIFEST"; then
-            LAYOUT=spring-boot
-            java -Djarmode=tools -jar "$SRC" extract --layers --launcher --destination "$OUT"
-            mkdir -p "$OUT"/{dependencies,spring-boot-loader,snapshot-dependencies,application}
-          else
-            LAYOUT=jar
-            mkdir -p "$OUT"
-            cp "$SRC" "$OUT/app.jar"
-          fi
+          LAYOUT=jar
+          grep -q '^Spring-Boot-Version:' <<<"$MANIFEST" && LAYOUT=spring-boot
+          mkdir -p "$OUT"
+          cp "$SRC" "$OUT/app.jar"
         fi
-        SUM_DIR="$OUT"; [[ "$LAYOUT" == "spring-boot" ]] && SUM_DIR="$OUT/application"
-        sha256sum "$SRC" | tee "$SUM_DIR/.jar.sha256"
+        sha256sum "$SRC" | tee "$OUT/.jar.sha256"
         { echo "layout=$LAYOUT"; echo "jar=$SRC"; } >> "$GITHUB_OUTPUT"
         { echo "### Runtime Java"; echo "| Empaquetado | Origen | Destino |"; echo "|---|---|---|"
           echo "| $LAYOUT | \`$SRC\` | \`$OUT\` |"; } >> "$GITHUB_STEP_SUMMARY"
@@ -97,6 +91,11 @@ runs:
       shell: bash
       env:
         ARTIFACT_NAME: app-dist
-        ARTIFACT_PATH: ${{ inputs.working-directory }}/target/extracted/
+        WORKDIR: ${{ inputs.working-directory }}
+        LAYOUT: ${{ steps.extract.outputs.layout }}
+        SRC: ${{ steps.extract.outputs.jar }}
       run: |
+        set -euo pipefail
+        ARTIFACT_PATH="$WORKDIR/$SRC"
+        [[ "$LAYOUT" == "quarkus" ]] && ARTIFACT_PATH="$WORKDIR/target/quarkus-app/"
         { echo "name=$ARTIFACT_NAME"; echo "path=$ARTIFACT_PATH"; } >> "$GITHUB_OUTPUT"

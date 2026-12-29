@@ -58,7 +58,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 |---|---|---|---|---|---|---|---|
 | `setup` | Temurin + Maven | Node + npm | Go | Python + pip | JDK + SDK + Gradle | Xcode + XcodeGen + Pods | Node + `expo prebuild` |
 | `build-test` (`run-tests: false` = solo compilar) | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
-| artefacto (`dist` deja el runtime en `target/extracted` o `.dist` y expone `dist-artifact-*`; el workflow lo sube como `app-dist`) | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
+| artefacto (`dist` deja el runtime en `target/extracted` o `.dist` y expone `dist-artifact-*`; el workflow lo sube como `app-dist`) | `dist`: jar ejecutable (Spring Boot, uber-jar) o `quarkus-app` | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
 
 **Caché de dependencias** (input `cache` de cada `setup`; misma regla en todos los stacks):
 
