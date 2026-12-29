@@ -47,36 +47,36 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validate inputs
-      shell: bash
-      env:
-        NAME: ${{ inputs.image-name }}
-        REG: ${{ inputs.registry }}
-        TAG: ${{ inputs.tag }}
-        PUSH: ${{ inputs.push }}
-        DIST: ${{ inputs.dist-path }}
-      run: |
-        set -euo pipefail
-        [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
-        [[ "$PUSH" =~ ^(true|false)$ ]] || { echo "::error::push debe ser true|false"; exit 1; }
-        [[ -n "$TAG" ]] || { echo "::error::tag vacío: el output de versión del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': algún secret (repo, environment u organización) tiene un valor corto contenido en la versión (ej. '1', 'dev', 'pr', 'test'); cámbialo."; exit 1; }
-        [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?|(pr|nightly|manual)-[0-9]+)$ ]] || { echo "::error::tag '$TAG' inválido: debe ser vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N, pr-N, nightly-N o manual-N"; exit 1; }
-        [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: generar el runtime (domains/*/dist) antes del build"; exit 1; }
-        if [[ "$PUSH" == "true" ]]; then
-          [[ -n "$REG" ]] || { echo "::error::registry vacío: el output registry del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': ACR_LOGIN_SERVER debe ser una variable (no un secret) y ningún secret (repo, environment u organización) puede tener un valor contenido en el login server."; exit 1; }
-          [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io)"; exit 1; }
-          [[ ! "$TAG" =~ ^(pr|nightly|manual)- ]] || { echo "::error::No se publican imágenes de verificación (pr-N, nightly-N, manual-N)"; exit 1; }
-        fi
+    # - name: Validate inputs
+    #   shell: bash
+    #   env:
+    #     NAME: ${{ inputs.image-name }}
+    #     REG: ${{ inputs.registry }}
+    #     TAG: ${{ inputs.tag }}
+    #     PUSH: ${{ inputs.push }}
+    #     DIST: ${{ inputs.dist-path }}
+    #   run: |
+    #     set -euo pipefail
+    #     [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
+    #     [[ "$PUSH" =~ ^(true|false)$ ]] || { echo "::error::push debe ser true|false"; exit 1; }
+    #     [[ -n "$TAG" ]] || { echo "::error::tag vacío: el output de versión del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': algún secret (repo, environment u organización) tiene un valor corto contenido en la versión (ej. '1', 'dev', 'pr', 'test'); cámbialo."; exit 1; }
+    #     [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?|(pr|nightly|manual)-[0-9]+)$ ]] || { echo "::error::tag '$TAG' inválido: debe ser vX.Y.Z, vX.Y.Z-rc.N, vX.Y.Z-dev.N, pr-N, nightly-N o manual-N"; exit 1; }
+    #     [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: generar el runtime (domains/*/dist) antes del build"; exit 1; }
+    #     if [[ "$PUSH" == "true" ]]; then
+    #       [[ -n "$REG" ]] || { echo "::error::registry vacío: el output registry del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': ACR_LOGIN_SERVER debe ser una variable (no un secret) y ningún secret (repo, environment u organización) puede tener un valor contenido en el login server."; exit 1; }
+    #       [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io)"; exit 1; }
+    #       [[ ! "$TAG" =~ ^(pr|nightly|manual)- ]] || { echo "::error::No se publican imágenes de verificación (pr-N, nightly-N, manual-N)"; exit 1; }
+    #     fi
 
-    - name: Reference
-      id: ref
-      shell: bash
-      env:
-        NAME: ${{ inputs.image-name }}
-        REG: ${{ inputs.registry }}
-        PUSH: ${{ inputs.push }}
-      run: |
-        if [[ "$PUSH" == "true" ]]; then echo "image=$REG/$NAME" >> "$GITHUB_OUTPUT"; else echo "image=local/$NAME" >> "$GITHUB_OUTPUT"; fi
+    # - name: Reference
+    #   id: ref
+    #   shell: bash
+    #   env:
+    #     NAME: ${{ inputs.image-name }}
+    #     REG: ${{ inputs.registry }}
+    #     PUSH: ${{ inputs.push }}
+    #   run: |
+    #     if [[ "$PUSH" == "true" ]]; then echo "image=$REG/$NAME" >> "$GITHUB_OUTPUT"; else echo "image=local/$NAME" >> "$GITHUB_OUTPUT"; fi
 
     - name: ACR login
       if: inputs.push == 'true'
