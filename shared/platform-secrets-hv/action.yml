@@ -250,9 +250,31 @@ runs:
       run: |
         set -uo pipefail
         URL="${VAULT_URL%/}"
-        ROWS=""; FAILED=0; TOKEN=""
+        ROWS=""; FAILED=0; TOKEN=""; AUTH_ERR=""
         login() {
-          TOKEN=$(printf '{"role_id":"%s","secret_id":"%s"}' "$ROLE_ID" "$SECRET_ID" | curl -s -X POST --data @- "$URL/v1/auth/approle/login" | grep -o '"client_token": *"[^"]*"' | cut -d'"' -f4 || true)
+          if [[ -z "$URL" ]]; then AUTH_ERR="vault-url vacío (variable VAULT_URL)"; return; fi
+          if [[ -z "$ROLE_ID" || -z "$SECRET_ID" ]]; then
+            AUTH_ERR="faltan$([[ -n "$ROLE_ID" ]] || echo ' VAULT_ROLE_ID')$([[ -n "$SECRET_ID" ]] || echo ' VAULT_SECRET_ID') (secrets del repo u organización)"; return
+          fi
+          local BODY HTTP RC
+          BODY=$(mktemp)
+          HTTP=$(printf '{"role_id":"%s","secret_id":"%s"}' "$ROLE_ID" "$SECRET_ID" | curl -s -m 15 -o "$BODY" -w '%{http_code}' -X POST --data @- "$URL/v1/auth/approle/login"); RC=$?
+          if (( RC != 0 )); then
+            local WHY="error de red"
+            case "$RC" in
+              6) WHY="no resuelve el host" ;;
+              7) WHY="conexión rechazada" ;;
+              28) WHY="timeout" ;;
+              35 | 60) WHY="error TLS / certificado" ;;
+            esac
+            AUTH_ERR="Vault no responde en $URL desde este runner (curl $RC: $WHY)"
+          elif [[ "$HTTP" != "200" ]]; then
+            AUTH_ERR="AppRole rechazado en $URL (HTTP $HTTP: $(grep -o '"errors": *\[[^]]*\]' "$BODY" | sed 's/"errors": *//' | head -c 200))"
+          else
+            TOKEN=$(grep -o '"client_token": *"[^"]*"' "$BODY" | cut -d'"' -f4 || true)
+            [[ -n "$TOKEN" ]] || AUTH_ERR="Vault respondió sin client_token"
+          fi
+          rm -f "$BODY"
           [[ -z "$TOKEN" ]] || echo "::add-mask::$TOKEN"
         }
         for i in 1 2 3 4 5 6; do
@@ -282,13 +304,14 @@ runs:
             404) MSG="no existe en Vault"; echo "::warning::El path $PREFIX/$P no existe en Vault: no se cargaron $ENVS. Se continúa con el siguiente." ;;
             403) MSG="sin permiso"; echo "::warning::El AppRole no tiene permiso para leer $PREFIX/$P (revisa su política): no se cargaron $ENVS. Se continúa con el siguiente." ;;
             200) MSG="existe, falló la lectura"; echo "::warning::El path $PREFIX/$P existe, pero falló la carga (¿falta alguna key?; ver el log del paso path $i): no se cargaron $ENVS." ;;
-            auth) MSG="no se pudo verificar"; echo "::warning::Falló la lectura de $PREFIX/$P y no se pudo autenticar para diagnosticarla: no se cargaron $ENVS." ;;
+            auth) MSG="no se pudo autenticar: $AUTH_ERR"; echo "::warning::No se cargaron $ENVS de $PREFIX/$P: $AUTH_ERR" ;;
             *) MSG="no se pudo verificar (HTTP $CODE)"; echo "::warning::Falló la lectura de $PREFIX/$P (HTTP $CODE al verificar): no se cargaron $ENVS." ;;
           esac
           ROWS+="| \`$P\` | $MSG | $ENVS |"$'\n'
         done
         {
           echo "### Secretos de HashiCorp Vault ($PREFIX)"
+          [[ -z "$AUTH_ERR" ]] || echo "> **No se pudo autenticar en Vault:** $AUTH_ERR"
           echo "| Path | Resultado | Variables |"
           echo "|---|---|---|"
           printf '%s' "$ROWS"
