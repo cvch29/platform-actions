@@ -14,11 +14,11 @@ describe('plan de custom properties', () => {
     const res = plan(current);
     expect(res.map((p) => p.action)).toEqual(DESIRED.map(() => 'sin cambios'));
     expect(res[d]!.want.allowed_values).toContain('legacy');
-    const missing = plan([{ ...DESIRED[at('branching')]!, allowed_values: ['tbd'] }]).find(
-      (p) => p.want.property_name === 'branching',
+    const missing = plan([{ ...DESIRED[at('stack')]!, allowed_values: ['java'] }]).find(
+      (p) => p.want.property_name === 'stack',
     )!;
     expect(missing.action).toBe('actualizar');
-    expect(missing.want.allowed_values).toEqual(['tbd', 'gitflow']);
+    expect(missing.want.allowed_values).toEqual(DESIRED[at('stack')]!.allowed_values);
   });
   it('tipo distinto = conflicto', () => {
     expect(

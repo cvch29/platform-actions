@@ -3,20 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { deploymentRefs, FEATURE_REFS } from '../src/environments.js';
 
 describe('deploymentRefs', () => {
-  it('dev según estrategia', () => {
-    expect(deploymentRefs('dev', 'tbd')).toEqual(['branch:main']);
-    expect(deploymentRefs('dev', 'gitflow')).toEqual(['branch:develop']);
+  it('dev solo desde main', () => {
+    expect(deploymentRefs('dev')).toEqual(['branch:main']);
+  });
+  it('qa sin develop ni hotfix', () => {
+    expect(deploymentRefs('qa')).toEqual(['branch:main', 'branch:release/*', 'tag:v*']);
   });
   it('mobile admite ramas feat, feature y fix en dev y qa', () => {
-    expect(deploymentRefs('dev', 'tbd', 'mobile')).toEqual(['branch:main', ...FEATURE_REFS]);
-    expect(deploymentRefs('qa', 'gitflow', 'mobile')).toEqual(expect.arrayContaining(FEATURE_REFS));
-    expect(deploymentRefs('qa', 'tbd', 'backend-ms')).not.toContain('branch:feat/*');
-    expect(deploymentRefs('prod', 'tbd', 'mobile')).toEqual(['branch:main', 'tag:v*']);
-    expect(deploymentRefs('release-approval', 'tbd', 'mobile')).not.toContain('branch:fix/*');
+    expect(deploymentRefs('dev', 'mobile')).toEqual(['branch:main', ...FEATURE_REFS]);
+    expect(deploymentRefs('qa', 'mobile')).toEqual(expect.arrayContaining(FEATURE_REFS));
+    expect(deploymentRefs('qa', 'backend-ms')).not.toContain('branch:feat/*');
+    expect(deploymentRefs('prod', 'mobile')).toEqual(['branch:main', 'tag:v*']);
+    expect(deploymentRefs('release-approval', 'mobile')).not.toContain('branch:fix/*');
   });
   it('release-approval y prod admiten el tag vX.Y.Z', () => {
-    expect(deploymentRefs('release-approval', 'tbd')).toContain('tag:v*');
-    expect(deploymentRefs('prod', 'gitflow')).toEqual(['branch:main', 'tag:v*']);
-    expect(deploymentRefs('prod-approval', 'tbd')).toEqual(['branch:main', 'tag:v*']);
+    expect(deploymentRefs('release-approval')).toEqual(['branch:release/*', 'tag:v*']);
+    expect(deploymentRefs('prod')).toEqual(['branch:main', 'tag:v*']);
+    expect(deploymentRefs('prod-approval')).toEqual(['branch:main', 'tag:v*']);
   });
 });

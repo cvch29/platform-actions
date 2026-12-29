@@ -1,7 +1,7 @@
 name: github-repo-create
 description: >-
   Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su unidad/equipo:
-  custom properties unidad, equipo, dominio, stack, branching; topics; permisos por rol (<unidad>-dev, <unidad>-dev-lt,
+  custom properties unidad, equipo, dominio, stack; topics; permisos por rol (<unidad>-dev, <unidad>-dev-lt,
   <unidad>-qa y seguridad write, operación read, plataforma admin; retira los equipos jerárquicos tribu-*/squad-*); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
   y CODEOWNERS generado (* → <unidad>-dev-lt). Reejecutable: si el repo ya existe y pertenece al mismo equipo, reconcilia la configuración.
   adopt: regulariza un repo EXISTENTE creado fuera del self-service y sin dueño (sin custom property ni topic de equipo):
@@ -49,9 +49,6 @@ inputs:
     required: true
   stack:
     description: "Stack del dominio. backend-ms: java | nodejs | golang · backend-fun: python · backend-api: openapi · mobile: android | ios | react-native · library: maven | gradle | npm | android | ios · infra: terraform | none."
-    required: true
-  branching-strategy:
-    description: "Estrategia de ramas. Valores permitidos: tbd | gitflow."
     required: true
   admin-team:
     description: "Slug del equipo de plataforma (admin del repo y dueño de .github/ en CODEOWNERS)."

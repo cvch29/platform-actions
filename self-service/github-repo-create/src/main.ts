@@ -36,7 +36,6 @@ async function main(): Promise<void> {
   const proyecto = str('proyecto', { pattern: RX.kebab, message: 'proyecto inválido (kebab-case)' });
   const dominio = choice('dominio', Object.keys(STACKS) as (keyof typeof STACKS)[]);
   const stack = choice('stack', STACKS[dominio]);
-  const branching = choice('branching-strategy', ['tbd', 'gitflow'] as const);
   const admin = str('admin-team', { required: true, pattern: RX.team });
   const security = str('security-team', { required: true, pattern: RX.team });
   const operator = str('operator-team', { required: true, pattern: RX.team });
@@ -115,7 +114,7 @@ async function main(): Promise<void> {
     .enableVulnerabilityAlerts({ owner: org, repo })
     .catch(() => core.warning('No se pudieron activar las alertas de Dependabot'));
 
-  const props = { unidad, equipo, proyecto: proyecto || null, dominio, stack, branching };
+  const props = { unidad, equipo, proyecto: proyecto || null, dominio, stack };
   try {
     await gh.request('PATCH /repos/{owner}/{repo}/properties/values', {
       owner: org,
@@ -124,13 +123,13 @@ async function main(): Promise<void> {
     } as never);
   } catch (e) {
     fail(
-      `No se pudieron fijar las custom properties (definirlas en la organización: unidad, equipo, proyecto, dominio, stack, branching): ${message(e)}`,
+      `No se pudieron fijar las custom properties (definirlas en la organización: unidad, equipo, proyecto, dominio, stack): ${message(e)}`,
     );
   }
   await gh.rest.repos.replaceAllTopics({
     owner: org,
     repo,
-    names: [`unidad-${unidad}`, `equipo-${equipo}`, `dominio-${dominio}`, `stack-${stack}`, `branching-${branching}`],
+    names: [`unidad-${unidad}`, `equipo-${equipo}`, `dominio-${dominio}`, `stack-${stack}`],
   });
 
   const t = unidadTeams(unidad);

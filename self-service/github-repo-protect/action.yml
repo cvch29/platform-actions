@@ -1,11 +1,11 @@
 name: github-repo-protect
 description: >-
   Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido +
-  revisión de CODEOWNERS + aprobaciones por equipo + commits firmados en main/develop y en release/hotfix, que además se
+  revisión de CODEOWNERS + aprobaciones por equipo + commits firmados en main y en release/hotfix, que además se
   pueden borrar tras liberar), ruleset de tags v* inmutables, bypass de release/hotfix para las GitHub Apps indicadas
   (cherry-pick sin conflictos directo), bypass por equipo (solo vía PR o break-glass; el bypass_actors se reconcilia, lo
   agregado a mano se elimina), environments dev, qa, release-approval, prod y prod-approval (reviewers y deployment refs
-  según la estrategia de ramas) y, en TBD, el label cherry-pick. Antes de aplicar exige un CODEOWNERS sin errores, con
+  de Trunk-Based Development) y los labels cherry-pick y release-only. Antes de aplicar exige un CODEOWNERS sin errores, con
   dueño por defecto y /.github/ a cargo de platform-reviewers-team: sin él la revisión de CODEOWNERS no exige nada.
 author: DevSecOps
 
@@ -18,9 +18,6 @@ inputs:
     required: true
   repository:
     description: "Nombre del repositorio."
-    required: true
-  branching-strategy:
-    description: "Estrategia de ramas. Valores permitidos: tbd | gitflow."
     required: true
   required-check:
     description: "Check de estado requerido para fusionar."
@@ -39,11 +36,11 @@ inputs:
     required: false
     default: ""
   bypass-teams-pr:
-    description: "Slugs de equipos (separados por coma) que pueden saltar los rulesets de main/develop y release/*/hotfix/* solo al hacer merge de un PR (bypass pull_request: sin push directo). Los tags v* no tienen bypass."
+    description: "Slugs de equipos (separados por coma) que pueden saltar los rulesets de main y release/*/hotfix/* solo al hacer merge de un PR (bypass pull_request: sin push directo). Los tags v* no tienen bypass."
     required: false
     default: ""
   bypass-teams-always:
-    description: "Slugs de equipos (separados por coma) con bypass total (push directo y force-push) en main/develop y release/*/hotfix/*: solo un equipo break-glass, vacío salvo emergencias. Vacío = nadie."
+    description: "Slugs de equipos (separados por coma) con bypass total (push directo y force-push) en main y release/*/hotfix/*: solo un equipo break-glass, vacío salvo emergencias. Vacío = nadie."
     required: false
     default: ""
   required-reviewers:

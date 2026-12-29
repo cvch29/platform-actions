@@ -423,15 +423,6 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
-  release/gitflow-backmerge:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../lib
-
   release/release-cut:
     dependencies:
       '@actions/core':

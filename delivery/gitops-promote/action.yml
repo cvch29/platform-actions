@@ -1,7 +1,8 @@
 name: gitops-promote
 description: >-
   Actualiza image.tag (values.yaml) y sourceRevision (app.yaml) del servicio en platform-gitops-aks/envs/<ambiente>/<servicio>/ y hace push
-  con reintentos. Argo CD reconcilia el cambio. Devuelve el commit GitOps para verificar el sync.
+  con reintentos. Con deploy-mode fija en el mismo commit quién despliega (app.yaml → deployer): helm = deployer: helm (el ApplicationSet
+  lo ignora y despliega helm-deploy) · gitops = sin deployer (Argo CD reconcilia el cambio). Devuelve el commit GitOps.
 author: DevSecOps
 
 inputs:
@@ -28,6 +29,10 @@ inputs:
     description: "Tipo de cambio para el commit GitOps. Valores permitidos: deploy | rollback."
     required: false
     default: "deploy"
+  deploy-mode:
+    description: "Quién despliega. Valores permitidos: helm | gitops | vacío (respeta el deployer actual de app.yaml; quita deployer: pending)."
+    required: false
+    default: ""
 
 outputs:
   gitops-revision:
@@ -46,9 +51,11 @@ runs:
         TAG: ${{ inputs.image-tag }}
         SRC_REV: ${{ inputs.source-revision }}
         CHANGE: ${{ inputs.change-type }}
+        MODE: ${{ inputs.deploy-mode }}
       run: |
         set -euo pipefail
         [[ "$CHANGE" =~ ^(deploy|rollback)$ ]] || { echo "::error::change-type debe ser deploy|rollback"; exit 1; }
+        [[ -z "$MODE" || "$MODE" =~ ^(helm|gitops)$ ]] || { echo "::error::deploy-mode debe ser helm|gitops o vacío"; exit 1; }
         [[ -z "$SRC_REV" || "$SRC_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::source-revision inválido"; exit 1; }
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::gitops-repository inválido"; exit 1; }
         [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
@@ -80,6 +87,7 @@ runs:
         COMMIT: ${{ github.sha }}
         SRC_REV: ${{ inputs.source-revision }}
         CHANGE: ${{ inputs.change-type }}
+        MODE: ${{ inputs.deploy-mode }}
       run: |
         set -euo pipefail
         FILE="envs/$ENVIRONMENT/$SVC/values.yaml"
@@ -91,11 +99,16 @@ runs:
           git pull --rebase --quiet
           CURRENT=$(yq -r '.image.tag' "$FILE")
           DEPLOYER=$(yq -r '.deployer // ""' "$APP")
-          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" != "pending" ]]; then echo "Ya estaba en $TAG"; break; fi
+          case "$MODE" in
+            helm)   WANT=helm ;;
+            gitops) WANT="" ;;
+            *)      WANT="$DEPLOYER"; [[ "$WANT" != "pending" ]] || WANT="" ;;
+          esac
+          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" == "$WANT" ]]; then echo "Ya estaba en $TAG"; break; fi
           yq -i ".image.tag = \"$TAG\"" "$FILE"
-          if [[ "$DEPLOYER" == "pending" ]]; then
-            yq -i 'del(.deployer)' "$APP"
-            echo "Primer despliegue en $ENVIRONMENT: se quita deployer: pending y el ApplicationSet crea la Application"
+          if [[ "$DEPLOYER" != "$WANT" ]]; then
+            if [[ -z "$WANT" ]]; then yq -i 'del(.deployer)' "$APP"; else yq -i ".deployer = \"$WANT\"" "$APP"; fi
+            echo "deployer en $ENVIRONMENT: '${DEPLOYER:-argocd}' → '${WANT:-argocd}'"
           fi
           if [[ -n "$SRC_REV" ]]; then REV="$SRC_REV"
           elif [[ "$TAG" == *-dev.* ]]; then REV="$COMMIT"; else REV="$TAG"; fi
@@ -107,7 +120,7 @@ runs:
           [[ $attempt -lt 5 ]] || { echo "::error::No se pudo hacer push al repo GitOps"; exit 1; }
         done
         echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-        echo "GitOps: $FILE -> $TAG" >> "$GITHUB_STEP_SUMMARY"
+        echo "GitOps: $FILE -> $TAG (despliega: $(yq -r '.deployer // "argocd"' "$APP"))" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Cleanup
       if: always()

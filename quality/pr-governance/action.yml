@@ -1,17 +1,14 @@
 name: pr-governance
 description: >-
-  Buenas prácticas del PR según la estrategia de ramas (tbd | gitflow): estructura del título
-  (Conventional Commits + ticket), rama origen/destino permitidas, versión de ramas release/hotfix,
+  Buenas prácticas del PR en Trunk-Based Development: estructura del título
+  (Conventional Commits + ticket), rama origen/destino permitidas, versión de ramas release/*,
   plantilla de descripción (en PRs borrador solo avisa), tamaño máximo, CHANGELOG y etiqueta de tamaño.
-  TBD: fix/* -> release/* solo con el label release-only puesto por un maintainer/admin distinto del autor.
+  fix/* -> release/* solo con el label release-only puesto por un maintainer/admin distinto del autor.
 author: DevSecOps
 
 inputs:
   github-token:
     description: "Token con pull-requests write (normalmente github.token)."
-    required: true
-  branching-strategy:
-    description: "Estrategia de ramas. Valores permitidos: tbd | gitflow."
     required: true
   title-pattern:
     description: "Regex de la estructura del título: tipo(scope opcional)!: asunto."
@@ -42,19 +39,16 @@ runs:
       env:
         MAX: ${{ inputs.max-changed-lines }}
         RC: ${{ inputs.require-changelog }}
-        STRATEGY: ${{ inputs.branching-strategy }}
         EVENT: ${{ github.event_name }}
       run: |
         set -euo pipefail
         [[ "$EVENT" == "pull_request" ]] || { echo "::error::pr-governance solo aplica a eventos pull_request"; exit 1; }
-        [[ "$STRATEGY" =~ ^(tbd|gitflow)$ ]] || { echo "::error::branching-strategy debe ser tbd|gitflow"; exit 1; }
         [[ "$MAX" =~ ^[0-9]+$ ]] && (( MAX >= 50 && MAX <= 5000 )) || { echo "::error::max-changed-lines fuera de rango"; exit 1; }
         [[ "$RC" =~ ^(true|false)$ ]] || { echo "::error::require-changelog debe ser true|false"; exit 1; }
 
     - name: PR rules
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        STRATEGY: ${{ inputs.branching-strategy }}
         TITLE_PATTERN: ${{ inputs.title-pattern }}
         TICKET_PATTERN: ${{ inputs.ticket-pattern }}
         MAX: ${{ inputs.max-changed-lines }}
@@ -68,21 +62,12 @@ runs:
           const errors = [];
           const work = '(feature|fix|chore|docs|refactor|test|ci|perf|build|deps|renovate)/[a-z0-9._-]+';
 
-          const flows = {
-            tbd: [
-              { base: '^main$', head: `^${work}$` },
-              { base: '^release/v?[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(hotfix|fix)/[a-z0-9._-]+$' },
-            ],
-            gitflow: [
-              { base: '^develop$', head: `^${work}$` },
-              { base: '^develop$', head: '^main$' },
-              { base: '^main$', head: '^(release|hotfix)/v?[0-9]+\\.[0-9]+\\.[0-9]+$' },
-              { base: '^(release|hotfix)/', head: `^${work}$` },
-            ],
-          }[process.env.STRATEGY];
+          const flows = [
+            { base: '^main$', head: `^${work}$` },
+            { base: '^release/v?[0-9]+\\.[0-9]+\\.[0-9]+$', head: '^(hotfix|fix)/[a-z0-9._-]+$' },
+          ];
           const allowed = flows.some(f => new RegExp(f.base).test(base) && new RegExp(f.head).test(head));
-          if (!allowed) errors.push(`Flujo no permitido en ${process.env.STRATEGY}: '${head}' -> '${base}'`);
-          const isBackmerge = process.env.STRATEGY === 'gitflow' && head === 'main' && base === 'develop';
+          if (!allowed) errors.push(`Flujo no permitido en TBD: '${head}' -> '${base}'`);
           const isBot = /^(renovate|deps)\//.test(head);
           const isCut = /^chore\/release-[0-9]+\.[0-9]+\.[0-9]+$/.test(head) && /^chore\(release\): /.test(title);
 
@@ -92,14 +77,14 @@ runs:
             errors.push(`Título inválido: '${title}'. Formato: tipo(scope): asunto en minúscula [PROJ-123] ` +
                         `(tipos: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert)`);
           }
-          if (ticketRe && !isBackmerge && !isBot && !isCut && !ticketRe.test(title) && !ticketRe.test(head)) {
+          if (ticketRe && !isBot && !isCut && !ticketRe.test(title) && !ticketRe.test(head)) {
             errors.push(`El título o la rama debe referenciar un ticket (${process.env.TICKET_PATTERN})`);
           }
-          if (process.env.STRATEGY === 'tbd' && /^release\//.test(base) && !/^fix(\([a-z0-9-]+\))?: /.test(title)) {
+          if (/^release\//.test(base) && !/^fix(\([a-z0-9-]+\))?: /.test(title)) {
             errors.push('TBD: a release/* solo entran fixes (fix: ...): cherry-pick desde main o, con label release-only, fix/*');
           }
-          if (/^(release|hotfix)\//.test(head) && !/^(chore|fix)(\(release\))?/.test(title)) {
-            errors.push('PR de release/hotfix: usar "chore(release): ..." o "fix(...): ..."');
+          if (/^release\//.test(head) && !/^(chore|fix)(\(release\))?/.test(title)) {
+            errors.push('PR de release: usar "chore(release): ..." o "fix(...): ..."');
           }
 
           const body = pr.body || '';
@@ -111,7 +96,7 @@ runs:
           if (/- \[ \] .*\(obligatorio\)/i.test(body)) onReady('Hay ítems obligatorios del checklist sin marcar');
 
           const changed = pr.additions + pr.deletions;
-          const exempt = isBackmerge || /^(release|hotfix)\//.test(head);
+          const exempt = /^release\//.test(head);
           if (!exempt && changed > Number(process.env.MAX)) {
             errors.push(`PR demasiado grande: ${changed} líneas (máx ${process.env.MAX}). Divídelo.`);
           }
@@ -126,7 +111,7 @@ runs:
               && files.some(n => n.startsWith('src/')) && !files.includes('CHANGELOG.md')) {
             errors.push('El PR cambia código pero no agrega entrada en CHANGELOG.md [Unreleased]');
           }
-          const m = head.match(/^(release|hotfix)\/v?([0-9]+\.[0-9]+\.[0-9]+)$/);
+          const m = head.match(/^(release)\/v?([0-9]+\.[0-9]+\.[0-9]+)$/);
           if (m) {
             const { data } = await github.rest.repos.getContent({ ...context.repo, path: 'CHANGELOG.md', ref: pr.head.sha });
             const text = Buffer.from(data.content, 'base64').toString();
@@ -134,7 +119,7 @@ runs:
             if (top !== m[2]) errors.push(`La rama ${head} exige '## [${m[2]}]' como primera versión del CHANGELOG (hay ${top})`);
           }
 
-          if (process.env.STRATEGY === 'tbd' && /^hotfix\//.test(head) && /^release\//.test(base)) {
+          if (/^hotfix\//.test(head) && /^release\//.test(base)) {
             const trunk = context.payload.repository.default_branch;
             const commits = await github.paginate(github.rest.pulls.listCommits, { ...context.repo, pull_number: pr.number, per_page: 100 });
             const picked = commits.filter(c => /cherry picked from commit [0-9a-f]{40}/.test(c.commit.message));
@@ -151,7 +136,7 @@ runs:
             }
           }
 
-          if (process.env.STRATEGY === 'tbd' && /^fix\//.test(head) && /^release\//.test(base)) {
+          if (/^fix\//.test(head) && /^release\//.test(base)) {
             const live = (await github.rest.issues.listLabelsOnIssue({ ...context.repo, issue_number: pr.number, per_page: 100 })).data.map(l => l.name);
             if (!live.includes('release-only')) {
               errors.push(`TBD: el fix va primero a main y llega a ${base} por cherry-pick. Si el bug solo existe en ${base}, ` +
@@ -178,7 +163,7 @@ runs:
           await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels: [`size/${size}`] });
 
           await core.summary.addHeading('PR governance', 3).addList([
-            `Estrategia: ${process.env.STRATEGY}`, `Flujo: ${head} → ${base}`, `Título: ${title}`,
+            `Estrategia: tbd`, `Flujo: ${head} → ${base}`, `Título: ${title}`,
             `Borrador: ${draft ? 'sí (descripción y checklist solo avisan)' : 'no'}`,
             `Líneas cambiadas: ${changed} (size/${size})`, `Archivos: ${files.length}`,
           ]).write();

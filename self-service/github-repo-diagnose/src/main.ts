@@ -62,15 +62,12 @@ async function main(): Promise<void> {
     (await orNull(gh.rest.repos.get(R))) ?? fail(`No existe ${org}/${name} o la App no está instalada en él`);
 
   const props = await repoProperties(gh, org, name);
-  for (const p of ['unidad', 'equipo', 'dominio', 'stack', 'branching'])
+  for (const p of ['unidad', 'equipo', 'dominio', 'stack'])
     props[p] ? ok(`property \`${p}\``, props[p]!) : bad(`property \`${p}\``, 'sin valor (github-repo-create la fija)');
-  const dominio = props.dominio ?? '',
-    branching = props.branching ?? '';
+  const dominio = props.dominio ?? '';
 
   if (info.allow_auto_merge) ok('Allow auto-merge', 'activo');
-  else if (branching === 'tbd')
-    bad('Allow auto-merge', 'desactivado: los PRs de cherry-pick y release-cut quedan esperando merge manual');
-  else warn('Allow auto-merge', 'desactivado');
+  else bad('Allow auto-merge', 'desactivado: los PRs de cherry-pick y release-cut quedan esperando merge manual');
 
   const secrets = new Set([
     ...(await names('GET /repos/{owner}/{repo}/actions/secrets', 'secrets')),
@@ -271,16 +268,10 @@ async function main(): Promise<void> {
     }
   }
 
-  if (branching === 'tbd') {
-    for (const l of ['cherry-pick', 'release-only'])
-      (await tolerant(exists(gh.rest.issues.getLabel({ ...R, name: l })), false))
-        ? ok(`label \`${l}\``, 'existe')
-        : bad(`label \`${l}\``, 'no existe (re-proteger el repo)');
-  } else if (branching === 'gitflow') {
-    (await tolerant(exists(gh.rest.repos.getBranch({ ...R, branch: 'develop' })), false))
-      ? ok('rama `develop`', 'existe')
-      : bad('rama `develop`', 'no existe (GitFlow)');
-  }
+  for (const l of ['cherry-pick', 'release-only'])
+    (await tolerant(exists(gh.rest.issues.getLabel({ ...R, name: l })), false))
+      ? ok(`label \`${l}\``, 'existe')
+      : bad(`label \`${l}\``, 'no existe (re-proteger el repo)');
 
   const wf = await tolerant(
     gh.rest.repos
@@ -317,10 +308,7 @@ async function main(): Promise<void> {
 
   await core.summary
     .addHeading(`Diagnóstico de <code>${org}/${name}</code>`, 3)
-    .addRaw(
-      `Dominio: <code>${dominio || '?'}</code> · ramas: <code>${branching || '?'}</code> · errores: <b>${errors}</b> · avisos: ${warnings}`,
-      true,
-    )
+    .addRaw(`Dominio: <code>${dominio || '?'}</code> · errores: <b>${errors}</b> · avisos: ${warnings}`, true)
     .addTable([['', 'Revisión', 'Resultado'].map((data) => ({ data, header: true })), ...rows])
     .addQuote(
       'Los valores de los secretos no son legibles desde fuera del repo. Un secreto cuyo valor aparece dentro de otros valores (ej. "v") hace que GitHub descarte esos outputs ("Skip output ... may contain secret"): usa valores reales (UUID, tokens) en todos los secretos.',

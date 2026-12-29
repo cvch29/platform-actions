@@ -2,10 +2,8 @@ name: release-cut
 description: >-
   Corta la rama de estabilización desde la base correcta (camino recomendado; si se crea a mano, shared-validation
   rechaza en la etapa release una rama que no parta de su base).
-  TBD     · release: release/X.Y.Z desde main · hotfix: release/X.Y.Z desde el tag publicado.
-  GitFlow · release: release/X.Y.Z desde develop (PR chore(release) a develop) · hotfix: hotfix/X.Y.Z desde el tag
-  publicado (en main); los fixes entran por PR a hotfix/X.Y.Z.
-  type release: desde la rama de integración (main en TBD, develop en GitFlow); versión indicada o calculada de los commits desde la última versión publicada
+  Trunk-Based Development · release: release/X.Y.Z desde main · hotfix: release/X.Y.Z desde el tag publicado.
+  type release: desde main; versión indicada o calculada de los commits desde la última versión publicada
   (! o BREAKING CHANGE = major, feat = minor, resto = patch). Mueve [Unreleased] a "## [X.Y.Z] - fecha" en la rama y abre
   el PR chore/release-X.Y.Z -> main con el mismo cambio (auto-merge tras revisión), para que la próxima versión no repita
   esas entradas. Si el CHANGELOG ya tiene "## [X.Y.Z]" como primera versión, solo crea la rama.
@@ -38,14 +36,6 @@ inputs:
     description: "Rama principal (trunk)."
     required: false
     default: "main"
-  develop-branch:
-    description: "Solo GitFlow: rama de integración desde la que se corta release/X.Y.Z."
-    required: false
-    default: "develop"
-  branching-strategy:
-    description: "Estrategia de ramas del repositorio. Valores permitidos: tbd | gitflow."
-    required: false
-    default: "tbd"
   auto-merge:
     description: "Auto-merge (squash) del PR chore(release) a la rama de integración. Valores: true | false."
     required: false
@@ -55,7 +45,7 @@ outputs:
   version:
     description: "Versión cortada (X.Y.Z)."
   branch:
-    description: "Rama creada (release/X.Y.Z, o hotfix/X.Y.Z en GitFlow)."
+    description: "Rama creada (release/X.Y.Z)."
   pr-url:
     description: "PR chore(release) a la rama de integración (solo type release con cambio de CHANGELOG)."
 

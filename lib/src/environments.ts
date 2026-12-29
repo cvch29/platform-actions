@@ -9,15 +9,15 @@ export type Env = (typeof ENVIRONMENTS)[number];
 
 export const FEATURE_REFS = ['branch:feat/*', 'branch:feature/*', 'branch:fix/*'];
 
-export function deploymentRefs(env: Env, branching: 'tbd' | 'gitflow', dominio = ''): string[] {
+export function deploymentRefs(env: Env, dominio = ''): string[] {
   const feature = dominio === 'mobile' ? FEATURE_REFS : [];
   switch (env) {
     case 'dev':
-      return [branching === 'tbd' ? 'branch:main' : 'branch:develop', ...feature];
+      return ['branch:main', ...feature];
     case 'qa':
-      return ['branch:main', 'branch:develop', 'branch:release/*', 'branch:hotfix/*', 'tag:v*', ...feature];
+      return ['branch:main', 'branch:release/*', 'tag:v*', ...feature];
     case 'release-approval':
-      return ['branch:release/*', 'branch:hotfix/*', 'tag:v*'];
+      return ['branch:release/*', 'tag:v*'];
     case 'prod':
     case 'prod-approval':
       return ['branch:main', 'tag:v*'];
@@ -79,7 +79,6 @@ export async function putEnvironment(gh: GitHub, org: string, repo: string, name
 export interface ApplyEnvironments {
   org: string;
   repo: string;
-  branching: 'tbd' | 'gitflow';
   dominio?: string;
   environments: Env[];
   releaseTeam: string;
@@ -96,12 +95,12 @@ export async function applyEnvironments(gh: GitHub, o: ApplyEnvironments): Promi
     if (!wanted.includes(env)) continue;
     const reviewers =
       env === 'release-approval' ? [o.releaseTeam, ...extra] : env === 'prod-approval' ? [o.prodTeam, ...extra] : [];
-    const refs = deploymentRefs(env, o.branching, dominio);
+    const refs = deploymentRefs(env, dominio);
     await putEnvironment(gh, o.org, o.repo, env, { reviewers, refs });
     rows.push([`<code>${env}</code>`, reviewers.join(', ') || '—', refs.join(' ')]);
   }
   await core.summary
-    .addHeading(`Environments de <code>${o.repo}</code> (${o.branching})`, 3)
+    .addHeading(`Environments de <code>${o.repo}</code>`, 3)
     .addTable([
       [
         { data: 'Environment', header: true },

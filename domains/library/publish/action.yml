@@ -1,0 +1,255 @@
+name: library-publish
+description: >-
+  Publica tal cual el paquete que dejó el job de build en stage-dir (no compila nada). maven | gradle | android: sube el
+  repositorio Maven local (pom, jar/aar, sources, módulo y checksums; el registro regenera maven-metadata) a GitHub Packages o a
+  Nexus. npm: npm publish del tarball. ios: sube el XCFramework al repositorio raw del registro y publica el podspec y el
+  Package.swift con ios/distribute/library-distribute. Idempotente: si la versión ya está publicada no la vuelve a subir.
+  Credenciales del registro por entorno: ARTIFACT_USERNAME y ARTIFACT_PASSWORD.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Ecosistema. Valores permitidos: maven | gradle | npm | android | ios."
+    required: true
+  stage-dir:
+    description: "Directorio con el paquete del build (absoluto o relativo al workspace)."
+    required: true
+  version:
+    description: "Versión del paquete: X.Y.Z o X.Y.Z-rc.N."
+    required: true
+  target:
+    description: "maven | gradle | npm | android: github (GitHub Packages del repositorio) | nexus. ios siempre usa el registro."
+    required: false
+    default: "github"
+  github-token:
+    description: "github: token con packages write (GITHUB_TOKEN del job)."
+    required: false
+    default: ""
+  registry-url:
+    description: "nexus | ios: URL del registro (vars.ARTIFACT_URL): https, o http con allow-http."
+    required: false
+    default: ""
+  allow-http:
+    description: "Temporal: aceptar registry-url con http (true | false)."
+    required: false
+    default: "false"
+  maven-repository:
+    description: "nexus (maven | gradle | android): repositorio Maven hosted (vars.ARTIFACT_PUBLISH_REPOSITORY)."
+    required: false
+    default: ""
+  npm-repository:
+    description: "nexus (npm): repositorio npm hosted (vars.ARTIFACT_NPM_PUBLISH_REPOSITORY)."
+    required: false
+    default: ""
+  raw-repository:
+    description: "ios: repositorio raw hosted del XCFramework (vars.ARTIFACT_RAW_REPOSITORY)."
+    required: false
+    default: ""
+  npm-dist-tag:
+    description: "npm: dist-tag (rc | latest)."
+    required: false
+    default: "latest"
+  specs-repository:
+    description: "ios: repo de Specs de CocoaPods de la organización."
+    required: false
+    default: "platform-ios-specs"
+  spm-repository:
+    description: "ios: repo de distribución SPM. Vacío = no publica para SPM."
+    required: false
+    default: ""
+  distribution-token:
+    description: "ios: token de la App con contents write en specs-repository y spm-repository."
+    required: false
+    default: ""
+
+outputs:
+  package:
+    description: "Lo publicado (groupId:artifactId:version, separados por coma | name@version | <módulo>@<versión>)."
+    value: ${{ steps.publish.outputs.package }}
+  published:
+    description: "true si se subió en este run · false si ya existía."
+    value: ${{ steps.publish.outputs.published }}
+  url:
+    description: "Página de paquetes del repositorio o URL del repositorio en el registro."
+    value: ${{ steps.publish.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      id: v
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        STAGE_IN: ${{ inputs.stage-dir }}
+        V: ${{ inputs.version }}
+        TARGET: ${{ inputs.target }}
+        TOKEN: ${{ inputs.github-token }}
+        BASE: ${{ inputs.registry-url }}
+        ALLOW_HTTP: ${{ inputs.allow-http }}
+        MAVEN_REPO: ${{ inputs.maven-repository }}
+        NPM_REPO: ${{ inputs.npm-repository }}
+        RAW_REPO: ${{ inputs.raw-repository }}
+        DIST: ${{ inputs.npm-dist-tag }}
+        WS: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        [[ "$STACK" =~ ^(maven|gradle|npm|android|ios)$ ]] || { echo "::error::stack debe ser maven|gradle|npm|android|ios"; exit 1; }
+        [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z o X.Y.Z-rc.N"; exit 1; }
+        [[ "$TARGET" =~ ^(github|nexus)$ ]] || { echo "::error::target debe ser github|nexus"; exit 1; }
+        [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
+        [[ "$DIST" =~ ^(rc|latest)$ ]] || { echo "::error::npm-dist-tag debe ser rc|latest"; exit 1; }
+        [[ "$STAGE_IN" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$STAGE_IN" != *..* ]] || { echo "::error::stage-dir inválido"; exit 1; }
+        STAGE="$STAGE_IN"; [[ "$STAGE" == /* ]] || STAGE="$WS/$STAGE"
+        [[ -d "$STAGE" && -n "$(find "$STAGE" -type f | head -1)" ]] || { echo "::error::stage-dir $STAGE está vacío: descarga primero el paquete del build"; exit 1; }
+        [[ "$STACK" == "ios" ]] && TARGET=nexus
+        if [[ "$TARGET" == "github" ]]; then
+          [[ -n "$TOKEN" ]] || { echo "::error::github-token es obligatorio para publicar en GitHub Packages"; exit 1; }
+          BASE=""
+        else
+          HOST_RX='[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*/?'
+          if [[ "$BASE" =~ ^http://$HOST_RX$ ]]; then
+            [[ "$ALLOW_HTTP" == "true" ]] || { echo "::error::registry-url es http y allow-http llegó en false: crea la variable ARTIFACT_ALLOW_HTTP=true o usa https"; exit 1; }
+            echo "::warning::Registro por http ($BASE): las credenciales viajan sin cifrar. Excepción temporal (ARTIFACT_ALLOW_HTTP); pasar a https"
+          else
+            [[ "$BASE" =~ ^https://$HOST_RX$ ]] || { echo "::error::registry-url debe ser https sin credenciales ni query (vars.ARTIFACT_URL)"; exit 1; }
+          fi
+          case "$STACK" in
+            npm) REPO="$NPM_REPO"; VAR=ARTIFACT_NPM_PUBLISH_REPOSITORY ;;
+            ios) REPO="$RAW_REPO"; VAR=ARTIFACT_RAW_REPOSITORY ;;
+            *)   REPO="$MAVEN_REPO"; VAR=ARTIFACT_PUBLISH_REPOSITORY ;;
+          esac
+          [[ "$REPO" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || { echo "::error::Falta el repositorio de publicación: crea la variable $VAR"; exit 1; }
+          [[ -n "${ARTIFACT_USERNAME:-}" && -n "${ARTIFACT_PASSWORD:-}" ]] || { echo "::error::ARTIFACT_USERNAME y ARTIFACT_PASSWORD son obligatorios en el entorno"; exit 1; }
+          echo "::add-mask::$ARTIFACT_PASSWORD"
+          BASE="${BASE%/}/repository/$REPO"
+        fi
+        { echo "stage=$STAGE"; echo "target=$TARGET"; echo "base=$BASE"; } >> "$GITHUB_OUTPUT"
+
+    - name: Setup Node.js
+      if: inputs.stack == 'npm'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+
+    - name: Publish package
+      id: publish
+      shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
+        STAGE: ${{ steps.v.outputs.stage }}
+        V: ${{ inputs.version }}
+        TARGET: ${{ steps.v.outputs.target }}
+        BASE: ${{ steps.v.outputs.base }}
+        DIST: ${{ inputs.npm-dist-tag }}
+        GH_PACKAGES_TOKEN: ${{ inputs.github-token }}
+        GH_PACKAGES_USER: ${{ github.actor }}
+        REPO: ${{ github.repository }}
+        OWNER: ${{ github.repository_owner }}
+        SERVER: ${{ github.server_url }}
+      run: |
+        set -euo pipefail
+        REPO_LC=$(tr '[:upper:]' '[:lower:]' <<<"$REPO"); OWNER_LC=$(tr '[:upper:]' '[:lower:]' <<<"$OWNER")
+        if [[ "$TARGET" == "github" ]]; then
+          USER="$GH_PACKAGES_USER"; PASS="$GH_PACKAGES_TOKEN"; URL="$SERVER/$REPO/packages"
+        else
+          USER="$ARTIFACT_USERNAME"; PASS="$ARTIFACT_PASSWORD"; URL="$BASE/"
+        fi
+        CFG="$RUNNER_TEMP/publish.curl"; NPMRC="$RUNNER_TEMP/publish.npmrc"; umask 077
+        esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
+        printf 'user = "%s:%s"\n' "$(esc "$USER")" "$(esc "$PASS")" > "$CFG"
+        trap 'rm -f "$CFG" "$NPMRC"' EXIT
+        exists() {
+          local code
+          code=$(curl -s -o /dev/null -w '%{http_code}' -K "$CFG" -I "$1")
+          case "$code" in
+            200) return 0 ;;
+            404) return 1 ;;
+            401|403) echo "::error::El registro rechazó las credenciales ($code) en $1" >&2; exit 1 ;;
+            *) echo "::error::Respuesta inesperada del registro ($code) en $1" >&2; exit 1 ;;
+          esac
+        }
+        PUBLISHED=true; EXTRA=""
+        case "$STACK" in
+          maven|gradle|android)
+            DEST="$BASE"; [[ "$TARGET" == "github" ]] && DEST="https://maven.pkg.github.com/$REPO_LC"
+            mapfile -t POMS < <(cd "$STAGE" && find . -name "*-$V.pom" | sed 's|^\./||' | sort)
+            (( ${#POMS[@]} > 0 )) || { echo "::error::No hay ningún pom $V en $STAGE"; exit 1; }
+            COORDS=(); FOUND=0
+            for p in "${POMS[@]}"; do
+              IFS=/ read -ra P <<<"$p"; n=${#P[@]}
+              (( n >= 4 )) && [[ "${P[n-2]}" == "$V" ]] || { echo "::error::Ruta inesperada en el paquete: $p"; exit 1; }
+              A="${P[n-3]}"; G=$(IFS=.; echo "${P[*]:0:n-3}")
+              [[ "$G" =~ ^[A-Za-z0-9._-]+$ && "$A" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Coordenadas inválidas en $p"; exit 1; }
+              COORDS+=("$G:$A:$V")
+              if exists "$DEST/$p"; then FOUND=$((FOUND + 1)); fi
+            done
+            PKG=$(IFS=,; echo "${COORDS[*]}")
+            if (( FOUND == ${#POMS[@]} )); then
+              PUBLISHED=false; echo "::notice::$PKG ya está publicado (no se vuelve a subir)"
+            elif (( FOUND > 0 )); then
+              echo "::error::$V está publicado solo en parte ($FOUND de ${#POMS[@]} artefactos): revisa el registro antes de reintentar"; exit 1
+            else
+              mapfile -t FILES < <(cd "$STAGE" && find . -type f -not -name 'maven-metadata*' | sed 's|^\./||' | sort)
+              for f in "${FILES[@]}"; do
+                [[ "$f" =~ ^[A-Za-z0-9._/+-]+$ ]] || { echo "::error::Nombre de archivo inválido en el paquete: $f"; exit 1; }
+                curl -fsS -K "$CFG" --upload-file "$STAGE/$f" "$DEST/$f" -o /dev/null
+              done
+            fi ;;
+          npm)
+            mapfile -t TGZ < <(find "$STAGE" -maxdepth 1 -name '*.tgz')
+            (( ${#TGZ[@]} == 1 )) || { echo "::error::Se esperaba un solo tarball npm en $STAGE (hay ${#TGZ[@]})"; exit 1; }
+            META=$(tar -xOzf "${TGZ[0]}" package/package.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s);console.log(p.name+" "+p.version)})')
+            read -r NAME GOT <<<"$META"
+            [[ "$GOT" == "$V" ]] || { echo "::error::El tarball trae la versión $GOT y no $V"; exit 1; }
+            if [[ "$TARGET" == "github" ]]; then
+              [[ "$NAME" == "@$OWNER_LC/"* ]] || { echo "::error::GitHub Packages exige el scope del owner: el name debe ser @$OWNER_LC/<paquete> (actual: $NAME)"; exit 1; }
+              REG="https://npm.pkg.github.com/"
+              { echo "@$OWNER_LC:registry=$REG"; echo '//npm.pkg.github.com/:_authToken=${GH_PACKAGES_TOKEN}'; } > "$NPMRC"
+            else
+              REG="$BASE/"
+              export NPM_AUTH; NPM_AUTH=$(printf '%s:%s' "$USER" "$PASS" | base64 | tr -d '\n')
+              echo "::add-mask::$NPM_AUTH"
+              { echo "registry=$REG"; echo "//${REG#*://}:_auth=\${NPM_AUTH}"; echo "always-auth=true"; } > "$NPMRC"
+            fi
+            PKG="$NAME@$V"
+            if [[ "$(npm view "$PKG" version --userconfig "$NPMRC" --registry "$REG" 2>/dev/null || true)" == "$V" ]]; then
+              PUBLISHED=false; echo "::notice::$PKG ya está publicado (no se vuelve a subir)"
+            else
+              npm publish "${TGZ[0]}" --userconfig "$NPMRC" --registry "$REG" --tag "$DIST" --ignore-scripts
+            fi ;;
+          ios)
+            [[ -f "$STAGE/ios-library.env" ]] || { echo "::error::Falta ios-library.env en $STAGE (lo deja mobile/ios/package/library-package)"; exit 1; }
+            NAME=$(sed -n 's/^name=//p' "$STAGE/ios-library.env"); MIN=$(sed -n 's/^target=//p' "$STAGE/ios-library.env")
+            [[ "$NAME" =~ ^[A-Za-z][A-Za-z0-9_]{0,63}$ && "$MIN" =~ ^[0-9]{2}\.[0-9](\.[0-9])?$ ]] || { echo "::error::ios-library.env inválido"; exit 1; }
+            ZIP="$NAME.xcframework.zip"
+            [[ -f "$STAGE/$ZIP" ]] || { echo "::error::Falta $ZIP en $STAGE"; exit 1; }
+            URL="$BASE/$NAME/$V/$ZIP"
+            if exists "$URL"; then
+              PUBLISHED=false
+              curl -fsS -K "$CFG" -o "$RUNNER_TEMP/published.zip" "$URL"
+              SUM=$(shasum -a 256 "$RUNNER_TEMP/published.zip" | cut -d' ' -f1)
+              echo "::notice::$NAME $V ya está en el registro (no se vuelve a subir; se usa su checksum)"
+            else
+              SUM=$(shasum -a 256 "$STAGE/$ZIP" | cut -d' ' -f1)
+              curl -fsS -K "$CFG" --upload-file "$STAGE/$ZIP" "$URL" -o /dev/null
+            fi
+            PKG="$NAME@$V"
+            EXTRA=$(printf 'name=%s\nchecksum=%s\ntarget=%s\n' "$NAME" "$SUM" "$MIN") ;;
+        esac
+        { echo "package=$PKG"; echo "published=$PUBLISHED"; echo "url=$URL"; [[ -z "$EXTRA" ]] || printf '%s\n' "$EXTRA"; } >> "$GITHUB_OUTPUT"
+        { echo "### Publicación · $STACK"; echo "| Paquete | Destino | Subido en este run |"; echo "|---|---|---|"
+          echo "| \`$PKG\` | $URL | $PUBLISHED |"; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Publish to CocoaPods and SPM
+      if: inputs.stack == 'ios'
+      uses: cvch29/platform-actions/domains/mobile/ios/distribute/library-distribute@main
+      with:
+        name: ${{ steps.publish.outputs.name }}
+        version: ${{ inputs.version }}
+        url: ${{ steps.publish.outputs.url }}
+        checksum: ${{ steps.publish.outputs.checksum }}
+        deployment-target: ${{ steps.publish.outputs.target }}
+        specs-repository: ${{ inputs.specs-repository }}
+        spm-repository: ${{ inputs.spm-repository }}
+        github-token: ${{ inputs.distribution-token }}

@@ -6,7 +6,6 @@ import { branchExists, commitToNewBranch, tagExists } from '@platform-actions/li
 import { addReviewer, teamId } from '@platform-actions/lib/environments';
 import { client, fileAt, message, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { bool, int, list, RX, str } from '@platform-actions/lib/inputs';
-import { repoOwnership } from '@platform-actions/lib/ownership';
 import { isPublished, latestPublished } from '@platform-actions/lib/releases';
 import { nextPatch } from '@platform-actions/lib/semver';
 
@@ -139,13 +138,8 @@ async function main(): Promise<void> {
       continue;
     }
 
-    const branching = (await repoOwnership(gh, org, r)).branching;
-    if (branching !== 'tbd' && branching !== 'gitflow') {
-      toManual(r, last, 'sin estrategia de ramas (regularizar con github-repo-adopt)');
-      continue;
-    }
     const v = nextPatch(last);
-    const br = branching === 'tbd' ? `release/${v}` : `hotfix/${v}`;
+    const br = `release/${v}`;
     if ((await branchExists(gh, org, r, br)) || (await tagExists(gh, org, r, `v${v}`))) {
       toManual(
         r,
@@ -154,17 +148,14 @@ async function main(): Promise<void> {
       );
       continue;
     }
-    let note =
-      branching === 'gitflow' && (await activeBranches(gh, org, r, 'release/')).length
-        ? ' · hay una release/* activa: comparte el turno de qa'
-        : '';
+    let note = '';
     if (dry) {
-      row(r, last, '🔜 por parchar', `<code>${br}</code> (${branching})${note}`);
+      row(r, last, '🔜 por parchar', `<code>${br}</code>${note}`);
       pending.push(r);
       continue;
     }
     if (patched.length >= limit) {
-      row(r, last, '🔜 siguiente ola', `<code>${br}</code> (${branching})`);
+      row(r, last, '🔜 siguiente ola', `<code>${br}</code>`);
       pending.push(r);
       continue;
     }

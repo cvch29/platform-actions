@@ -1,0 +1,104 @@
+name: mobile-ios-library-package
+description: >-
+  Librería iOS binaria empaquetada sin publicar: compila un XCFramework (iphoneos + simulador,
+  BUILD_LIBRARY_FOR_DISTRIBUTION) del scheme del framework y deja en stage-dir el zip y ios-library.env (módulo y iOS
+  mínimo). library/publish lo sube al repositorio raw y publica el podspec y el Package.swift.
+author: DevSecOps
+
+inputs:
+  version:
+    description: "Versión: X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N."
+    required: true
+  scheme:
+    description: "Scheme del framework; su nombre es el del módulo y del XCFramework."
+    required: true
+  deployment-target:
+    description: "Versión mínima de iOS para el podspec y Package.swift. Vacío = IPHONEOS_DEPLOYMENT_TARGET del scheme."
+    required: false
+    default: ""
+  stage-dir:
+    description: "Directorio (absoluto o relativo al workspace) donde queda el paquete; se vacía antes. Vacío = $RUNNER_TEMP/platform-stage."
+    required: false
+    default: ""
+  working-directory:
+    description: "Directorio del proyecto (project.yml / *.xcodeproj / *.xcworkspace)."
+    required: false
+    default: "."
+  xcode-version:
+    description: "Versión de Xcode del runner."
+    required: false
+    default: "latest-stable"
+
+outputs:
+  package:
+    description: "<módulo>@<versión> empaquetado."
+    value: ${{ steps.ios.outputs.package }}
+  stage-dir:
+    description: "Ruta absoluta del directorio con el paquete."
+    value: ${{ steps.ios.outputs.stage-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        V: ${{ inputs.version }}
+        SCHEME: ${{ inputs.scheme }}
+        TARGET: ${{ inputs.deployment-target }}
+        STAGE_IN: ${{ inputs.stage-dir }}
+      run: |
+        set -euo pipefail
+        [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N"; exit 1; }
+        [[ "$SCHEME" =~ ^[A-Za-z][A-Za-z0-9_]{0,63}$ ]] || { echo "::error::scheme debe ser el nombre del módulo Swift del framework"; exit 1; }
+        [[ -z "$TARGET" || "$TARGET" =~ ^[0-9]{2}\.[0-9](\.[0-9])?$ ]] || { echo "::error::deployment-target inválido (ej. 15.0)"; exit 1; }
+        [[ -z "$STAGE_IN" || ( "$STAGE_IN" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$STAGE_IN" != *..* ) ]] || { echo "::error::stage-dir inválido"; exit 1; }
+
+    - name: Setup iOS
+      uses: cvch29/platform-actions/domains/mobile/ios/config/setup@main
+      with:
+        xcode-version: ${{ inputs.xcode-version }}
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Build XCFramework
+      id: ios
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        V: ${{ inputs.version }}
+        NAME: ${{ inputs.scheme }}
+        TARGET: ${{ inputs.deployment-target }}
+        STAGE_IN: ${{ inputs.stage-dir }}
+        WS_DIR: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        STAGE="${STAGE_IN:-$RUNNER_TEMP/platform-stage}"; [[ "$STAGE" == /* ]] || STAGE="$WS_DIR/$STAGE"
+        rm -rf "$STAGE"; mkdir -p "$STAGE"
+        WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
+        if [[ -n "$WS" ]]; then PROJ=(-workspace "$WS"); else
+          XP=$(ls -d *.xcodeproj 2>/dev/null | head -1 || true)
+          [[ -n "$XP" ]] || { echo "::error::No hay .xcworkspace, .xcodeproj ni project.yml: la librería necesita un target de framework con el scheme $NAME"; exit 1; }
+          PROJ=(-project "$XP")
+        fi
+        if [[ -z "$TARGET" ]]; then
+          TARGET=$(xcodebuild -showBuildSettings "${PROJ[@]}" -scheme "$NAME" -destination 'generic/platform=iOS' 2>/dev/null | sed -n 's/^ *IPHONEOS_DEPLOYMENT_TARGET = //p' | head -1)
+          [[ "$TARGET" =~ ^[0-9]{2}\.[0-9](\.[0-9])?$ ]] || { echo "::error::No se pudo leer IPHONEOS_DEPLOYMENT_TARGET del scheme $NAME: indica deployment-target"; exit 1; }
+        fi
+        OUT=build/xcframework; rm -rf "$OUT"; mkdir -p "$OUT"
+        FWS=()
+        for slug in iphoneos iphonesimulator; do
+          DEST='generic/platform=iOS'; [[ "$slug" == iphonesimulator ]] && DEST='generic/platform=iOS Simulator'
+          xcodebuild archive "${PROJ[@]}" -scheme "$NAME" -destination "$DEST" -archivePath "$OUT/$slug.xcarchive" \
+            SKIP_INSTALL=NO BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO | tail -20
+          FW="$OUT/$slug.xcarchive/Products/Library/Frameworks/$NAME.framework"
+          [[ -d "$FW" ]] || { echo "::error::El archive de $slug no produjo $NAME.framework: el scheme debe compilar un framework llamado $NAME"; exit 1; }
+          FWS+=(-framework "$FW")
+        done
+        xcodebuild -create-xcframework "${FWS[@]}" -output "$OUT/$NAME.xcframework"
+        ZIP="$NAME.xcframework.zip"
+        (cd "$OUT" && ditto -c -k --keepParent "$NAME.xcframework" "$STAGE/$ZIP")
+        printf 'name=%s\ntarget=%s\n' "$NAME" "$TARGET" > "$STAGE/ios-library.env"
+        SUM=$(shasum -a 256 "$STAGE/$ZIP" | cut -d' ' -f1)
+        { echo "package=$NAME@$V"; echo "stage-dir=$STAGE"; } >> "$GITHUB_OUTPUT"
+        { echo "### Paquete ios $V"; echo "| XCFramework | SHA-256 | iOS mínimo |"; echo "|---|---|---|"
+          echo "| \`$ZIP\` | \`$SUM\` | $TARGET |"; } >> "$GITHUB_STEP_SUMMARY"

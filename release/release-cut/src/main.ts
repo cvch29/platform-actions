@@ -17,15 +17,13 @@ async function main(): Promise<void> {
   const inputVersion = str('version', { pattern: RX.semver, message: 'version debe ser X.Y.Z (sin v)' });
   const fromTag = str('from-tag', { pattern: RX.finalTag, message: 'from-tag debe ser vX.Y.Z' });
   const main = str('main-branch', { required: true, pattern: RX.branch });
-  const develop = str('develop-branch', { required: true, pattern: RX.branch });
-  const branching = choice('branching-strategy', ['tbd', 'gitflow'] as const);
   const autoMerge = bool('auto-merge');
   const { owner, repo } = splitRepo(full);
   const gh = client(str('github-token', { required: true }));
   await requireFullHistory();
 
-  const integ = branching === 'gitflow' ? develop : main;
-  const prefix = branching === 'gitflow' && type === 'hotfix' ? 'hotfix' : 'release';
+  const integ = main;
+  const prefix = 'release';
   const last = await latestPublished(gh, owner, repo);
   const changelogAt = async (sha: string) => {
     const r = await git(['show', `${sha}:CHANGELOG.md`], { allowFail: true });
@@ -115,22 +113,14 @@ async function main(): Promise<void> {
     }
   }
   if (others.length)
-    core.warning(
-      branching === 'tbd'
-        ? `Otras ramas release activas: ${others.join(' ')}. Usa cherry-pick/X.Y.Z para elegir destino`
-        : `Otras ramas activas: ${others.join(' ')}. Comparten el environment qa: coordina el turno`,
-    );
+    core.warning(`Otras ramas release activas: ${others.join(' ')}. Usa cherry-pick/X.Y.Z para elegir destino`);
 
   const lines = [
-    `Tipo: ${type} (${branching}) · desde <code>${from}</code> (<code>${baseSha.slice(0, 7)}</code>)`,
+    `Tipo: ${type} · desde <code>${from}</code> (<code>${baseSha.slice(0, 7)}</code>)`,
     `Rama: <code>${branch}</code> (<code>${oid.slice(0, 7)}</code>) → workflow-qa.yml genera v${v}-rc.1`,
     ...(prUrl ? [`CHANGELOG en ${integ}: ${prUrl}`] : []),
     ...(type === 'hotfix'
-      ? [
-          branching === 'tbd'
-            ? `Fixes: PR <code>fix: ...</code> a ${main} con el label <code>cherry-pick/${v}</code>`
-            : `Fixes: PR <code>fix/*</code> → <code>${branch}</code> (al publicar, prod hace backmerge a ${develop})`,
-        ]
+      ? [`Fixes: PR <code>fix: ...</code> a ${main} con el label <code>cherry-pick/${v}</code>`]
       : []),
   ];
   await core.summary.addHeading(`Release cut · ${v}`, 3).addList(lines).write();

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido + CODEOWNERS + commits firmados en main/develop y en release/hotfix, que además se…",
+  "description": "Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido + CODEOWNERS + commits firmados en main y en release/hotfix, que además se…",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

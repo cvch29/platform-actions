@@ -1,6 +1,6 @@
 name: dependency-cache
 description: >-
-  Caché de dependencias de npm, Go o pip con la regla de la plataforma: write solo guarda si corre en main o develop
+  Caché de dependencias de npm, Go o pip con la regla de la plataforma: write solo guarda si corre en main
   (build de dev), read solo restaura y none no usa caché. En un tag siempre es none. Ejecutar después de instalar la
   toolchain. Java y Gradle usan la opción equivalente de su propio setup.
 author: DevSecOps
@@ -10,7 +10,7 @@ inputs:
     description: "Gestor de dependencias. Valores permitidos: npm | go | pip."
     required: true
   mode:
-    description: "read (solo lee) | write (lee y escribe, solo en main o develop) | none (sin caché)."
+    description: "read (solo lee) | write (lee y escribe, solo en main) | none (sin caché)."
     required: false
     default: "read"
   lock-files:
@@ -37,7 +37,7 @@ runs:
         [[ "$TOOL" =~ ^(npm|go|pip)$ ]] || { echo "::error::tool debe ser npm | go | pip"; exit 1; }
         [[ "$MODE" =~ ^(read|write|none)$ ]] || { echo "::error::mode debe ser read | write | none"; exit 1; }
         if [[ "$REF" == refs/tags/* ]]; then MODE="none"; fi
-        if [[ "$MODE" == "write" && ! "$REF" =~ ^refs/heads/(main|develop)$ ]]; then MODE="read"; fi
+        if [[ "$MODE" == "write" && "$REF" != "refs/heads/main" ]]; then MODE="read"; fi
         PATHS=""
         if [[ "$MODE" != "none" ]]; then
           case "$TOOL" in

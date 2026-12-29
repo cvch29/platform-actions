@@ -1,9 +1,9 @@
 name: library-build
 description: >-
   Librerías (maven | gradle | npm) en un solo paso visible. verify: build + pruebas + cobertura + Sonar (PR).
-  publish: fija la versión, empaqueta sin pruebas (ya verificadas en el PR) y publica en GitHub Packages
-  (Maven: maven.pkg.github.com/<owner>/<repo> · npm: npm.pkg.github.com con el scope @<owner>). Idempotente en
-  maven y npm: si la versión ya está publicada no la vuelve a subir (permite re-ejecutar el job).
+  package: fija la versión, empaqueta sin pruebas (ya verificadas en el PR) y deja el resultado en stage-dir, listo para
+  library/publish: maven y gradle como repositorio Maven local (pom, jar, sources, módulo y checksums), npm como tarball
+  (npm pack). No publica nada.
 author: DevSecOps
 
 inputs:
@@ -11,22 +11,18 @@ inputs:
     description: "Ecosistema. Valores permitidos: maven | gradle | npm."
     required: true
   mode:
-    description: "verify (pruebas + Sonar) | publish (versión + publicación en GitHub Packages)."
+    description: "verify (pruebas + Sonar) | package (versión + empaquetado en stage-dir, sin publicar)."
     required: true
   build-task:
     description: "verify: task ya validado con shared/build-task: goals de Maven, tasks de Gradle o scripts npm. Vacío = el estándar."
     required: false
     default: ""
   version:
-    description: "publish: versión SemVer a publicar (X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N)."
+    description: "package: versión SemVer (X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N)."
     required: false
     default: ""
-  npm-dist-tag:
-    description: "publish npm: dist-tag (dev | rc | latest)."
-    required: false
-    default: "latest"
-  github-token:
-    description: "publish: token con packages write (GITHUB_TOKEN del job)."
+  stage-dir:
+    description: "package: directorio (absoluto o relativo al workspace) donde queda el paquete; se vacía antes de empaquetar. Vacío = $RUNNER_TEMP/platform-stage."
     required: false
     default: ""
   working-directory:
@@ -58,20 +54,17 @@ inputs:
     required: false
     default: ""
   cache:
-    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main o develop; build de dev) | none (sin caché; prod). En un tag siempre es none."
+    description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main; build de dev) | none (sin caché; prod). En un tag siempre es none."
     required: false
     default: "read"
 
 outputs:
   package:
-    description: "publish: coordenadas publicadas (groupId:artifactId:version | @scope/name@version | proyecto gradle:version)."
-    value: ${{ steps.publish.outputs.package }}
-  published:
-    description: "publish: true si se subió en este run · false si la versión ya existía."
-    value: ${{ steps.publish.outputs.published }}
-  url:
-    description: "publish: página de paquetes del repositorio."
-    value: ${{ steps.publish.outputs.url }}
+    description: "package: coordenadas empaquetadas, separadas por coma (groupId:artifactId:version | name@version)."
+    value: ${{ steps.stage.outputs.package }}
+  stage-dir:
+    description: "package: ruta absoluta del directorio con el paquete."
+    value: ${{ steps.stage.outputs.stage-dir }}
   sonar-quality-gate:
     description: "Estado del Quality Gate de SonarQube: OK | ERROR | WARN | NONE (vacío si no corrió Sonar)."
     value: ${{ steps.sonar-jvm.outputs.quality-gate || steps.sonar-npm.outputs.quality-gate }}
@@ -92,24 +85,20 @@ runs:
         MODE: ${{ inputs.mode }}
         CACHE: ${{ inputs.cache }}
         V: ${{ inputs.version }}
-        DIST: ${{ inputs.npm-dist-tag }}
-        TOKEN: ${{ inputs.github-token }}
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
         [[ "$STACK" =~ ^(maven|gradle|npm)$ ]] || { echo "::error::stack debe ser maven|gradle|npm"; exit 1; }
         [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
-        [[ "$MODE" =~ ^(verify|publish)$ ]] || { echo "::error::mode debe ser verify|publish"; exit 1; }
+        [[ "$MODE" =~ ^(verify|package)$ ]] || { echo "::error::mode debe ser verify|package"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
         case "$STACK" in
           maven)  [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; } ;;
           gradle) [[ -x "$WD/gradlew" ]] || { echo "::error::Se requiere el Gradle wrapper ejecutable ($WD/gradlew)"; exit 1; } ;;
           npm)    [[ -f "$WD/package.json" ]] || { echo "::error::No existe $WD/package.json"; exit 1; } ;;
         esac
-        if [[ "$MODE" == "publish" ]]; then
+        if [[ "$MODE" == "package" ]]; then
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N"; exit 1; }
-          [[ "$DIST" =~ ^(dev|rc|latest)$ ]] || { echo "::error::npm-dist-tag debe ser dev|rc|latest"; exit 1; }
-          [[ -n "$TOKEN" ]] || { echo "::error::github-token requerido para publicar"; exit 1; }
         fi
 
     - name: Setup Java
@@ -128,7 +117,7 @@ runs:
         java-version: ${{ inputs.java-version }}
         cache: ${{ inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && 'gradle' || '' }}
         cache-jdk: "false"
-        cache-read-only: ${{ inputs.cache != 'write' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
+        cache-read-only: ${{ inputs.cache != 'write' || github.ref != 'refs/heads/main' }}
 
     - name: Setup Node.js
       if: inputs.stack == 'npm'
@@ -219,7 +208,7 @@ runs:
 
     - name: Set version
       id: version
-      if: inputs.mode == 'publish'
+      if: inputs.mode == 'package'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -241,90 +230,60 @@ runs:
         echo "Versión $V" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Package
-      if: inputs.mode == 'publish' && inputs.stack == 'npm'
+      if: inputs.mode == 'package' && inputs.stack == 'npm'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
         working-directory: ${{ inputs.working-directory }}
         build-task: build
         run-tests: "false"
 
-    - name: Publish to GitHub Packages
-      id: publish
-      if: inputs.mode == 'publish'
+    - name: Stage package
+      id: stage
+      if: inputs.mode == 'package'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         STACK: ${{ inputs.stack }}
         V: ${{ inputs.version }}
-        DIST: ${{ inputs.npm-dist-tag }}
-        GH_PACKAGES_TOKEN: ${{ inputs.github-token }}
-        GH_PACKAGES_USER: ${{ github.actor }}
-        REPO: ${{ github.repository }}
-        OWNER: ${{ github.repository_owner }}
-        SERVER: ${{ github.server_url }}
+        STAGE_IN: ${{ inputs.stage-dir }}
+        WS: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        REPO_LC="${REPO,,}"; OWNER_LC="${OWNER,,}"
-        MAVEN_URL="https://maven.pkg.github.com/$REPO_LC"
-        PUBLISHED=true
+        [[ -z "$STAGE_IN" || ( "$STAGE_IN" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$STAGE_IN" != *..* ) ]] || { echo "::error::stage-dir inválido"; exit 1; }
+        STAGE="${STAGE_IN:-$RUNNER_TEMP/platform-stage}"; [[ "$STAGE" == /* ]] || STAGE="$WS/$STAGE"
+        rm -rf "$STAGE"; mkdir -p "$STAGE"
         case "$STACK" in
           maven)
-            S="$HOME/.m2/settings.xml"; mkdir -p "$HOME/.m2"
-            SRV='<server><id>github</id><username>${env.GH_PACKAGES_USER}</username><password>${env.GH_PACKAGES_TOKEN}</password></server>'
-            if [[ -f "$S" ]] && grep -q '<servers>' "$S"; then
-              python3 -I -c 'import sys;p,s=sys.argv[1],sys.argv[2];t=open(p).read();open(p,"w").write(t.replace("<servers>","<servers>"+s,1))' "$S" "$SRV"
-            else
-              printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><servers>%s</servers></settings>\n' "$SRV" > "$S"
-            fi
-            G=$(mvn -B -q -ntp help:evaluate -Dexpression=project.groupId -DforceStdout)
-            A=$(mvn -B -q -ntp help:evaluate -Dexpression=project.artifactId -DforceStdout)
-            PKG="$G:$A:$V"
-            CODE=$(curl -sS -o /dev/null -w '%{http_code}' -u "$GH_PACKAGES_USER:$GH_PACKAGES_TOKEN" \
-              "$MAVEN_URL/${G//.//}/$A/$V/$A-$V.pom" || true)
-            if [[ "$CODE" == "200" ]]; then
-              PUBLISHED=false; echo "::notice::$PKG ya está publicado en GitHub Packages (no se vuelve a subir)"
-            else
-              mvn -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository="github::$MAVEN_URL"
-            fi ;;
+            mvn -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository="platform-stage::file://$STAGE" ;;
           gradle)
-            INIT="$RUNNER_TEMP/github-packages.init.gradle"
+            INIT="$RUNNER_TEMP/platform-stage.init.gradle"
             cat > "$INIT" <<'EOF'
         allprojects {
           pluginManager.withPlugin('maven-publish') {
             publishing {
               repositories {
                 maven {
-                  name = 'GitHubPackages'
-                  url = uri(System.getenv('GH_PACKAGES_URL'))
-                  credentials {
-                    username = System.getenv('GH_PACKAGES_USER')
-                    password = System.getenv('GH_PACKAGES_TOKEN')
-                  }
+                  name = 'PlatformStage'
+                  url = uri(System.getenv('PLATFORM_STAGE'))
                 }
               }
             }
           }
         }
         EOF
-            export GH_PACKAGES_URL="$MAVEN_URL"
-            ./gradlew --no-daemon -q -I "$INIT" -Pversion="$V" tasks --all | grep -q '^publishAllPublicationsToGitHubPackagesRepository' \
+            export PLATFORM_STAGE="$STAGE"
+            ./gradlew --no-daemon -q -I "$INIT" -Pversion="$V" tasks --all | grep -q '^publishAllPublicationsToPlatformStageRepository' \
               || { echo "::error::El proyecto no aplica maven-publish con al menos una publicación (MavenPublication)"; exit 1; }
-            ./gradlew --no-daemon -I "$INIT" -Pversion="$V" -x test publishAllPublicationsToGitHubPackagesRepository
-            PKG="$(./gradlew --no-daemon -q properties | sed -n 's/^name: //p' | head -1):$V" ;;
+            ./gradlew --no-daemon -I "$INIT" -Pversion="$V" -x test publishAllPublicationsToPlatformStageRepository ;;
           npm)
-            NAME=$(node -p "require('./package.json').name")
-            [[ "$NAME" == "@$OWNER_LC/"* ]] || { echo "::error::GitHub Packages exige el scope del owner: el name debe ser @$OWNER_LC/<paquete> (actual: $NAME)"; exit 1; }
-            NPMRC="$RUNNER_TEMP/github-packages.npmrc"; umask 077
-            { echo "@$OWNER_LC:registry=https://npm.pkg.github.com"
-              echo '//npm.pkg.github.com/:_authToken=${GH_PACKAGES_TOKEN}'; } > "$NPMRC"
-            PKG="$NAME@$V"
-            if [[ "$(npm view "$PKG" version --userconfig "$NPMRC" 2>/dev/null || true)" == "$V" ]]; then
-              PUBLISHED=false; echo "::notice::$PKG ya está publicado en GitHub Packages (no se vuelve a subir)"
-            else
-              npm publish --userconfig "$NPMRC" --registry https://npm.pkg.github.com --tag "$DIST" --ignore-scripts
-            fi ;;
+            npm pack --ignore-scripts --pack-destination "$STAGE" >/dev/null ;;
         esac
-        URL="$SERVER/$REPO/packages"
-        { echo "package=$PKG"; echo "published=$PUBLISHED"; echo "url=$URL"; } >> "$GITHUB_OUTPUT"
-        { echo "### GitHub Packages"; echo "| Paquete | Publicado en este run | |"; echo "|---|---|---|"
-          echo "| \`$PKG\` | $PUBLISHED | [paquetes]($URL) |"; } >> "$GITHUB_STEP_SUMMARY"
+        if [[ "$STACK" == "npm" ]]; then
+          PKG="$(node -p "require('./package.json').name")@$V"
+        else
+          PKG=$(find "$STAGE" -name "*-$V.pom" | sed "s|^$STAGE/||" | awk -F/ -v v="$V" '{n=NF; a=$(n-2); g=$1; for(i=2;i<=n-3;i++) g=g"."$i; print g":"a":"v}' | sort -u | paste -sd, -)
+          [[ -n "$PKG" ]] || { echo "::error::No se generó ningún pom $V en $STAGE"; exit 1; }
+        fi
+        { echo "package=$PKG"; echo "stage-dir=$STAGE"; } >> "$GITHUB_OUTPUT"
+        { echo "### Paquete $V"; echo "| Coordenadas | Archivos |"; echo "|---|---|"
+          echo "| \`$PKG\` | $(find "$STAGE" -type f | wc -l | tr -d ' ') |"; } >> "$GITHUB_STEP_SUMMARY"

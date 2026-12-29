@@ -1,11 +1,10 @@
-export const KNOWN = ['unidad', 'equipo', 'proyecto', 'dominio', 'stack', 'branching'] as const;
+export const KNOWN = ['unidad', 'equipo', 'proyecto', 'dominio', 'stack'] as const;
 
 const OPTIONAL = new Set(['proyecto']);
 
 const GROUPS: [string, (name: string) => boolean][] = [
   ['Ownership', (n) => n === 'unidad' || n === 'equipo' || n === 'proyecto'],
   ['Componente', (n) => n === 'dominio' || n === 'stack'],
-  ['Flujo', (n) => n === 'branching'],
   ['Calidad', (n) => n.includes('quality')],
 ];
 

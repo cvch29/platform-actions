@@ -59,12 +59,6 @@ export const DESIRED: Property[] = [
       'none',
     ],
   },
-  {
-    property_name: 'branching',
-    value_type: 'single_select',
-    description: 'Estrategia de ramas.',
-    allowed_values: ['tbd', 'gitflow'],
-  },
 ].map((p) => ({ ...p, ...editable }));
 
 const same = (a?: string[] | null, b?: string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

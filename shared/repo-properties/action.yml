@@ -1,7 +1,7 @@
 name: repo-properties
 description: >-
-  Lee las custom properties del repositorio (unidad, equipo, proyecto, dominio, stack, branching y las que se agreguen), las publica
-  en el summary del job agrupadas (ownership, componente, flujo, calidad, otras) y las entrega como outputs para los pasos
+  Lee las custom properties del repositorio (unidad, equipo, proyecto, dominio, stack y las que se agreguen), las publica
+  en el summary del job agrupadas (ownership, componente, calidad, otras) y las entrega como outputs para los pasos
   siguientes. Falla si no puede leerlas.
 author: DevSecOps
 
@@ -27,8 +27,6 @@ outputs:
     description: "Custom property dominio (vacío si no está definida)."
   stack:
     description: "Custom property stack (vacío si no está definida)."
-  branching:
-    description: "Custom property branching: tbd | gitflow (vacío si no está definida)."
 
 runs:
   using: node24

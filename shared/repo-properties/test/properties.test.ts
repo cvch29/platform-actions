@@ -28,7 +28,6 @@ suite('custom properties del repo', () => {
       ['', 'equipo', '—'],
       ['Componente', 'dominio', 'mobile'],
       ['', 'stack', 'android'],
-      ['Flujo', 'branching', '—'],
       ['Calidad', 'sonar_quality_gate', 'QG-Mobile'],
       ['Otras', 'zeta', 'z'],
     ]);

@@ -17,7 +17,7 @@ inputs:
     description: "Token con contents read (estado del GitHub Release)."
     required: true
   require-merged-to:
-    description: "Rama que debe contener el commit del tag (GitFlow: main). Vacío = no validar."
+    description: "Rama que debe contener el commit del tag (ej. main). Vacío = no validar."
     required: false
     default: ""
   app-slug:

@@ -1,0 +1,108 @@
+name: mobile-android-library-package
+description: >-
+  Librería Android (AAR) empaquetada sin publicar: publica las MavenPublication del proyecto en un repositorio Maven
+  local (stage-dir) con la versión del pipeline (-Pversion; el build no debe fijarla). El resultado (pom, aar, módulo y
+  checksums) lo sube library/publish a GitHub Packages o Nexus.
+author: DevSecOps
+
+inputs:
+  version:
+    description: "Versión: X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N."
+    required: true
+  stage-dir:
+    description: "Directorio (absoluto o relativo al workspace) donde queda el paquete; se vacía antes. Vacío = $RUNNER_TEMP/platform-stage."
+    required: false
+    default: ""
+  working-directory:
+    description: "Directorio del proyecto (settings.gradle[.kts])."
+    required: false
+    default: "."
+  java-version:
+    description: "JDK para AGP (17 | 21)."
+    required: false
+    default: "21"
+  cache:
+    description: "Caché de Gradle (read | write | none)."
+    required: false
+    default: "read"
+
+outputs:
+  package:
+    description: "Coordenadas Maven empaquetadas, separadas por coma."
+    value: ${{ steps.android.outputs.package }}
+  stage-dir:
+    description: "Ruta absoluta del directorio con el paquete."
+    value: ${{ steps.android.outputs.stage-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        V: ${{ inputs.version }}
+        STAGE_IN: ${{ inputs.stage-dir }}
+      run: |
+        set -euo pipefail
+        [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z, X.Y.Z-dev.N o X.Y.Z-rc.N"; exit 1; }
+        [[ -z "$STAGE_IN" || ( "$STAGE_IN" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$STAGE_IN" != *..* ) ]] || { echo "::error::stage-dir inválido"; exit 1; }
+
+    - name: Setup Android
+      id: android-setup
+      uses: cvch29/platform-actions/domains/mobile/android/config/setup@main
+      with:
+        java-version: ${{ inputs.java-version }}
+        working-directory: ${{ inputs.working-directory }}
+        cache: ${{ inputs.cache }}
+
+    - name: Package AAR
+      id: android
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GRADLE: ${{ steps.android-setup.outputs.gradle }}
+        V: ${{ inputs.version }}
+        STAGE_IN: ${{ inputs.stage-dir }}
+        WS: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::Comando Gradle inválido"; exit 1; }
+        STAGE="${STAGE_IN:-$RUNNER_TEMP/platform-stage}"; [[ "$STAGE" == /* ]] || STAGE="$WS/$STAGE"
+        rm -rf "$STAGE"; mkdir -p "$STAGE"
+        export PLATFORM_STAGE="$STAGE"
+        INIT="$RUNNER_TEMP/platform-stage.init.gradle"
+        cat > "$INIT" <<'GRADLE'
+        allprojects {
+          pluginManager.withPlugin('maven-publish') {
+            publishing {
+              repositories {
+                maven {
+                  name = 'PlatformStage'
+                  url = uri(System.getenv('PLATFORM_STAGE'))
+                }
+              }
+            }
+            tasks.register('platformPublications') {
+              doLast {
+                publishing.publications.withType(org.gradle.api.publish.maven.MavenPublication).each {
+                  println "PLATFORM_PUBLICATION ${it.groupId}:${it.artifactId}:${it.version}"
+                }
+              }
+            }
+          }
+        }
+        GRADLE
+        LISTED=$("$GRADLE" --no-daemon --no-configuration-cache -q -I "$INIT" -Pversion="$V" platformPublications)
+        mapfile -t COORDS < <(sed -n 's/^PLATFORM_PUBLICATION //p' <<<"$LISTED")
+        (( ${#COORDS[@]} > 0 )) || { echo "::error::El proyecto no aplica maven-publish con al menos una MavenPublication. En Android: android { publishing { singleVariant(\"release\") } } y una publicación from(components[\"release\"])"; exit 1; }
+        ROWS=""
+        for c in "${COORDS[@]}"; do
+          IFS=: read -r G A VER <<<"$c"
+          [[ "$G" =~ ^[A-Za-z0-9._-]+$ && "$A" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Coordenadas inválidas: $c"; exit 1; }
+          [[ "$VER" == "$V" ]] || { echo "::error::$G:$A quedó en la versión '$VER' y no en $V: no fijes version en la publicación"; exit 1; }
+          ROWS+="| \`$G:$A:$V\` |"$'\n'
+        done
+        "$GRADLE" --no-daemon -I "$INIT" -Pversion="$V" publishAllPublicationsToPlatformStageRepository
+        { echo "package=$(IFS=,; echo "${COORDS[*]}")"; echo "stage-dir=$STAGE"; } >> "$GITHUB_OUTPUT"
+        { echo "### Paquete android $V"; echo "| Publicación |"; echo "|---|"; printf '%s' "$ROWS"
+          echo; echo "Archivos: $(find "$STAGE" -type f | wc -l | tr -d ' ')"; } >> "$GITHUB_STEP_SUMMARY"

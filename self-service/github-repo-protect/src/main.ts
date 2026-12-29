@@ -3,7 +3,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { applyEnvironments, teamId } from '@platform-actions/lib/environments';
 import { client, fileAt, orNull } from '@platform-actions/lib/github';
-import { choice, int, list, RX, str } from '@platform-actions/lib/inputs';
+import { int, list, RX, str } from '@platform-actions/lib/inputs';
 import { repoOwnership } from '@platform-actions/lib/ownership';
 import { ensureLabel } from '@platform-actions/lib/pulls';
 import { expandReviewers, parseReviewers, resolveReviewers } from '@platform-actions/lib/reviewers';
@@ -13,7 +13,6 @@ import { CODEOWNERS_PATHS, codeownersProblems } from './codeowners.js';
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
   const repo = str('repository', { required: true, pattern: RX.repoName });
-  const branching = choice('branching-strategy', ['tbd', 'gitflow'] as const);
   const check = str('required-check', { required: true, pattern: /^[A-Za-z0-9 ./_()-]{1,100}$/ });
   const approvals = int('required-approvals', 1, 3);
   const releaseTeam = str('release-reviewers-team', { required: true, pattern: RX.team });
@@ -105,7 +104,7 @@ async function main(): Promise<void> {
     {
       name: 'platform-integration',
       target: 'branch',
-      include: branching === 'tbd' ? ['~DEFAULT_BRANCH'] : ['~DEFAULT_BRANCH', 'refs/heads/develop'],
+      include: ['~DEFAULT_BRANCH'],
       rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }, { type: 'required_signatures' }, review, checks],
       bypass: teamBypass,
       labels: teamLabels,
@@ -144,7 +143,7 @@ async function main(): Promise<void> {
     else await gh.request('POST /repos/{owner}/{repo}/rulesets', body as never);
   }
   await core.summary
-    .addHeading(`Gobierno de <code>${repo}</code> (${branching})`, 3)
+    .addHeading(`Gobierno de <code>${repo}</code>`, 3)
     .addList(
       rulesets.map(
         (r) =>
@@ -165,7 +164,7 @@ async function main(): Promise<void> {
       ])
       .write();
 
-  if (branching === 'tbd') {
+  {
     await ensureLabel(
       gh,
       org,
@@ -187,7 +186,6 @@ async function main(): Promise<void> {
   await applyEnvironments(gh, {
     org,
     repo,
-    branching,
     environments: ['dev', 'qa', 'release-approval', 'prod'],
     releaseTeam,
     prodTeam,

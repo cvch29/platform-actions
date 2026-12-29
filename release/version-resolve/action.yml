@@ -14,7 +14,7 @@ inputs:
     description: "Tipo de versión. Valores permitidos: dev | feat | rc | final."
     required: true
   expected-version:
-    description: "GitFlow: versión X.Y.Z que exige el nombre de la rama release/X.Y.Z o hotfix/X.Y.Z (vacío = no validar)."
+    description: "Versión X.Y.Z que exige el nombre de la rama release/X.Y.Z (vacío = no validar)."
     required: false
     default: ""
   changelog:
