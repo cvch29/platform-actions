@@ -80,6 +80,31 @@ runs:
         path: .chaos
         persist-credentials: false
 
+    - name: Install yq
+      shell: bash
+      env:
+        YQ_VERSION: v4.55.1
+        SHA_AMD64: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
+        SHA_ARM64: 69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
+      run: |
+        set -euo pipefail
+        if command -v yq >/dev/null && yq --version 2>&1 | grep -q mikefarah; then
+          echo "yq del runner: $(yq --version)"; exit 0
+        fi
+        command -v yq >/dev/null && echo "El yq del runner no es mikefarah/yq ($(yq --version 2>&1 | head -1)): se instala $YQ_VERSION"
+        case "$(uname -m)" in
+          x86_64|amd64) ARCH=amd64; SHA="$SHA_AMD64" ;;
+          aarch64|arm64) ARCH=arm64; SHA="$SHA_ARM64" ;;
+          *) echo "::error::Arquitectura $(uname -m) sin binario de yq"; exit 1 ;;
+        esac
+        BIN="$RUNNER_TEMP/yq-bin"
+        mkdir -p "$BIN"
+        curl -fsSLo "$BIN/yq" "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_$ARCH"
+        echo "$SHA  $BIN/yq" | sha256sum -c --quiet
+        chmod 0755 "$BIN/yq"
+        echo "$BIN" >> "$GITHUB_PATH"
+        "$BIN/yq" --version
+
     - name: Start ChaosEngine
       id: engine
       shell: bash
