@@ -146,12 +146,16 @@ runs:
         set -uo pipefail
         TAG=$(helm get values "$SVC" -n "$NS" --all -o json | jq -r '.image.tag')
         rollback() {
-          if (( REV > 1 )); then
-            echo "::error::$1: vuelvo a la revisión $(( REV - 1 ))"
-            helm rollback "$SVC" $(( REV - 1 )) -n "$NS" --wait=legacy --timeout "${TO}s"
-          else
-            echo "::error::$1"
-          fi
+          local r t
+          for (( r = REV - 1; r >= 1; r-- )); do
+            t=$(helm get values "$SVC" -n "$NS" --revision "$r" --all -o json 2>/dev/null | jq -r '.image.tag // ""')
+            if [[ -n "$t" && "$t" != "$TAG" ]]; then
+              echo "::error::$1: vuelvo a la revisión $r ($t)"
+              helm rollback "$SVC" "$r" -n "$NS" --wait=legacy --timeout "${TO}s"
+              exit 1
+            fi
+          done
+          echo "::error::$1 (no hay una revisión anterior con otra imagen)"
           exit 1
         }
         if kubectl -n "$NS" get rollout "$SVC" >/dev/null 2>&1 && \
@@ -159,6 +163,12 @@ runs:
           echo "kind=Rollout" >> "$GITHUB_OUTPUT"
           source "$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/rollout-status.sh"
           trap 'rs_summary "Progreso del rollout · $SVC $TAG"' EXIT
+          GRACE=0
+          if [[ "$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.status.abort}')" == "true" ]]; then
+            echo "::notice::El Rollout estaba abortado por un intento anterior: se reintenta"
+            kubectl -n "$NS" patch rollout "$SVC" --subresource=status --type merge -p '{"status":{"abort":false}}'
+            GRACE=$(( $(date +%s) + 45 ))
+          fi
           deadline=$(( $(date +%s) + TO ))
           while :; do
             if rs_rollout "$NS" "$SVC" "$TAG"; then
@@ -167,7 +177,7 @@ runs:
               PHASE="-"; IMG=""
               echo "$(date +%T) rollout no disponible"
             fi
-            if [[ "$PHASE" == "Degraded" ]]; then
+            if [[ "$PHASE" == "Degraded" ]] && (( $(date +%s) >= GRACE )); then
               rs_degraded "$NS" "$SVC"
               rollback "Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready"
             fi
