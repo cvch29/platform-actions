@@ -10,7 +10,7 @@ inputs:
     description: "Nombre de la imagen (kebab-case, ej. ms-products)."
     required: true
   registry:
-    description: "Login server de ACR (ej. acrcvch29.azurecr.io). Requerido si push es true."
+    description: "Login server de ACR (ej. acrcvch29.azurecr.io) o solo el nombre del ACR (se completa con .azurecr.io). Requerido si push es true."
     required: false
     default: ""
   tag:
@@ -64,7 +64,8 @@ runs:
         [[ -d "$DIST" && -n "$(ls -A "$DIST")" ]] || { echo "::error::$DIST vacío: generar el runtime (domains/*/dist) antes del build"; exit 1; }
         if [[ "$PUSH" == "true" ]]; then
           [[ -n "$REG" ]] || { echo "::error::registry vacío: el output registry del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': ACR_LOGIN_SERVER debe ser una variable (no un secret) y ningún secret (repo, environment u organización) puede tener un valor contenido en el login server."; exit 1; }
-          [[ "$REG" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io)"; exit 1; }
+          [[ "$REG" == *.* ]] || REG="$REG.azurecr.io"
+          [[ "$REG" =~ ^[a-z0-9]{5,50}\.azurecr\.io$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io) o el nombre del ACR"; exit 1; }
           [[ ! "$TAG" =~ ^(pr|nightly|manual)- ]] || { echo "::error::No se publican imágenes de verificación (pr-N, nightly-N, manual-N)"; exit 1; }
         fi
 
@@ -76,6 +77,7 @@ runs:
         REG: ${{ inputs.registry }}
         PUSH: ${{ inputs.push }}
       run: |
+        [[ -z "$REG" || "$REG" == *.* ]] || REG="$REG.azurecr.io"
         if [[ "$PUSH" == "true" ]]; then echo "image=$REG/$NAME" >> "$GITHUB_OUTPUT"; else echo "image=local/$NAME" >> "$GITHUB_OUTPUT"; fi
 
     - name: ACR login
