@@ -1,5 +1,5 @@
 name: backend-ms-java-setup
-description: Configura JDK (Temurin) y Maven con caché de dependencias. El registro corporativo lo configura shared/artifact-registry.
+description: Configura JDK (Temurin) y Maven con caché de dependencias. El registro corporativo lo configura shared/setup-artifact-registry.
 author: DevSecOps
 
 inputs:

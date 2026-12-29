@@ -1,5 +1,5 @@
 {
-  "name": "@platform-actions/artifact-registry",
+  "name": "@platform-actions/setup-artifact-registry",
   "version": "1.0.0",
   "private": true,
   "type": "module",

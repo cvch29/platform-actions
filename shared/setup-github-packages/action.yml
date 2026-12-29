@@ -1,0 +1,31 @@
+name: setup-github-packages
+description: >-
+  Agrega GitHub Packages del owner (Maven, Gradle y npm) a la configuración de dependencias. Va después de
+  setup-artifact-registry. Sin token no hace nada.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "PAT (classic) con read:packages (secret GH_PACKAGES_TOKEN). Vacío = no configura GitHub Packages."
+    required: false
+    default: ""
+  technology:
+    description: "maven | gradle | npm (varias separadas por espacio o coma) | auto (según los archivos de working-directory y de android/)."
+    required: false
+    default: "auto"
+  working-directory:
+    description: "Directorio donde se detectan los ecosistemas con technology auto."
+    required: false
+    default: "."
+
+outputs:
+  configured:
+    description: "true si se configuró GitHub Packages en algún ecosistema."
+  ecosystems:
+    description: "Ecosistemas configurados, separados por espacio."
+  maven-url:
+    description: "URL del repositorio Maven / Gradle de GitHub Packages del owner."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/setup-github-packages",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agrega GitHub Packages del owner (Maven, Gradle y npm) a la configuración de dependencias del job.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

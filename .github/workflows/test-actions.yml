@@ -68,7 +68,7 @@ jobs:
           [[ "$VARS" == "false" && "$HV" == "false" && "$KV" == "false" ]] || { echo "::error::Sin app-config no se debe cargar nada ($VARS/$HV/$KV)"; exit 1; }
 
   artifact-registry:
-    name: artifact-registry
+    name: setup-artifact-registry · setup-github-packages
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -93,13 +93,13 @@ jobs:
 
       - name: provider none
         id: none
-        uses: ./shared/artifact-registry
+        uses: ./shared/setup-artifact-registry
         with:
           provider: none
 
       - name: nexus · maven npm
         id: nexus
-        uses: ./shared/artifact-registry
+        uses: ./shared/setup-artifact-registry
         env:
           ARTIFACT_USERNAME: ci-user
           ARTIFACT_PASSWORD: ci-password
@@ -113,13 +113,26 @@ jobs:
       - name: Sin credenciales falla
         id: nocreds
         continue-on-error: true
-        uses: ./shared/artifact-registry
+        uses: ./shared/setup-artifact-registry
         with:
           provider: nexus
           url: https://nexus.example.com
           repository: libs
           technology: npm
           working-directory: fixture
+
+      - name: GitHub Packages sin token
+        id: notoken
+        uses: ./shared/setup-github-packages
+        with:
+          working-directory: fixture
+
+      - name: GitHub Packages
+        id: gh
+        uses: ./shared/setup-github-packages
+        with:
+          token: ci-token
+          technology: maven npm
 
       - name: Assert
         env:
@@ -130,6 +143,9 @@ jobs:
           NPM_URL: ${{ steps.nexus.outputs.npm-registry }}
           ENFORCED: ${{ steps.nexus.outputs.enforced }}
           NOCREDS: ${{ steps.nocreds.outcome }}
+          NOTOKEN: ${{ steps.notoken.outputs.configured }}
+          GH: ${{ steps.gh.outputs.configured }}
+          GH_ECOSYSTEMS: ${{ steps.gh.outputs.ecosystems }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
@@ -137,8 +153,12 @@ jobs:
           [[ "$CONFIGURED" == "true" && "$ECOSYSTEMS" == "maven npm" ]] || fail "ecosistemas: $ECOSYSTEMS"
           [[ "$MAVEN_URL" == "https://nexus.example.com/repository/maven-group/" ]] || fail "maven-url: $MAVEN_URL"
           [[ "$NPM_URL" == "https://nexus.example.com/repository/npm-group/" ]] || fail "npm-registry: $NPM_URL"
-          grep -q '<mirrorOf>\*</mirrorOf>' "$HOME/.m2/settings.xml" || fail "settings.xml sin mirror"
+          [[ "$NOTOKEN" == "false" ]] || fail "sin token no debe configurar GitHub Packages"
+          [[ "$GH" == "true" && "$GH_ECOSYSTEMS" == "maven npm" ]] || fail "GitHub Packages: $GH_ECOSYSTEMS"
+          grep -q '<mirrorOf>\*,!github</mirrorOf>' "$HOME/.m2/settings.xml" || fail "settings.xml sin mirror *,!github"
+          grep -q 'maven.pkg.github.com/' "$HOME/.m2/settings.xml" || fail "settings.xml sin repositorio github"
           grep -q 'registry=https://nexus.example.com/repository/npm-group/' "$HOME/.npmrc" || fail ".npmrc sin registry"
+          grep -q ':registry=https://npm.pkg.github.com/' "$HOME/.npmrc" || fail ".npmrc sin scope de GitHub Packages"
           (( ENFORCED >= 2 )) || fail "enforce debió corregir pom.xml y .npmrc (enforced=$ENFORCED)"
           ! grep -q '<repositories>' fixture/pom.xml || fail "pom.xml conserva repositories"
           [[ "$NOCREDS" == "failure" ]] || fail "sin ARTIFACT_USERNAME / ARTIFACT_PASSWORD debe fallar"

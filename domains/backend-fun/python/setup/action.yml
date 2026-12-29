@@ -1,5 +1,5 @@
 name: backend-fun-python-setup
-description: Python para Azure Functions con caché de pip. El índice corporativo lo configura shared/artifact-registry.
+description: Python para Azure Functions con caché de pip. El índice corporativo lo configura shared/setup-artifact-registry.
 author: DevSecOps
 
 inputs:

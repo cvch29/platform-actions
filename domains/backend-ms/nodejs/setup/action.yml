@@ -1,5 +1,5 @@
 name: backend-ms-nodejs-setup
-description: Node.js LTS con caché de npm. El registro corporativo lo configura shared/artifact-registry.
+description: Node.js LTS con caché de npm. El registro corporativo lo configura shared/setup-artifact-registry.
 author: DevSecOps
 
 inputs:
