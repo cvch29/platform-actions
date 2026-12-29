@@ -1,8 +1,7 @@
 name: aks-diagnostics
 description: >-
-  Diagnóstico de solo lectura de un servicio en AKS: estado del Rollout/Deployment, pods (reinicios y último motivo de
-  terminación), consumo (metrics-server), HPA y eventos recientes del namespace. Opcionalmente las últimas líneas de log
-  (solo dev/qa). No ejecuta describe ni lee ConfigMaps/Secrets para no exponer configuración. Ejecutar después de aks-connect.
+  Diagnóstico de solo lectura de un servicio en AKS: workload, pods, consumo, HPA y eventos. Ejecutar después de
+  aks-connect.
 author: DevSecOps
 
 inputs:

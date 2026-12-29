@@ -1,21 +1,6 @@
 name: tbd-cherry-pick
 description: >-
-  TBD: lleva un fix ya fusionado en main a la rama de estabilización release/X.Y.Z. Sin conflictos (on-clean: push) agrega
-  el commit firmado directo a release/X.Y.Z y ese push genera el rc.N+1; requiere que la App esté en el bypass del ruleset
-  de release/* y, si el push es rechazado, abre el PR. Con on-clean: pr o con conflictos abre el PR
-  hotfix/<X.Y.Z>-pr-<N> -> release/X.Y.Z (pasa por workflow-pr.yml y su merge genera el rc.N+1).
-  El commit se crea por la API GraphQL (createCommitOnBranch) con el token de la App: GitHub lo firma, como
-  exigen el ruleset de release/* y commit-lint. El CHANGELOG no se copia del commit de main ([Unreleased]):
-  sus líneas nuevas se agregan bajo "## [X.Y.Z]" / "### Fixed" de la rama de release.
-  Destino: target-branch o, si está vacío, los labels del PR: "cherry-pick/X.Y.Z" (rama explícita) o "cherry-pick"
-  (ramas release/X.Y.Z cuyo vX.Y.Z aún no está publicado; normalmente una). Idempotente: si el PR de cherry-pick ya
-  existe o el cambio ya está en la rama, no hace nada.
-  Disparo: pr-number (platform-selfservice, a demanda) o commit-sha + only-labeled (pipeline de dev en el push a main:
-  busca el PR que fusionó ese commit y actúa solo si tiene un label cherry-pick*).
-  Conflictos fuera del CHANGELOG (on-conflict: draft-pr): abre el PR en borrador con las marcas de conflicto y comenta en
-  el PR original los pasos para resolverlas; pr-governance lo bloquea mientras queden marcas. Conflictos no representables
-  (binarios, borrados) o on-conflict: fail: comenta los pasos manuales y falla.
-  Requiere checkout con fetch-depth 0 y merges por squash (estándar de la plataforma).
+  Lleva un fix ya fusionado en main a release/X.Y.Z (push directo o PR, según conflictos). Requiere fetch-depth 0.
 author: DevSecOps
 
 inputs:

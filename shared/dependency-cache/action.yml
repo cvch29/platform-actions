@@ -1,8 +1,7 @@
 name: dependency-cache
 description: >-
-  Caché de dependencias de npm, Go o pip con la regla de la plataforma: write solo guarda si corre en main
-  (build de dev), read solo restaura y none no usa caché. En un tag siempre es none. Ejecutar después de instalar la
-  toolchain. Java y Gradle usan la opción equivalente de su propio setup.
+  Caché de dependencias de npm, Go o pip: write solo en main, read solo restaura, none sin caché. Ejecutar después de
+  instalar la toolchain.
 author: DevSecOps
 
 inputs:

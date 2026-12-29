@@ -1,9 +1,7 @@
 name: mobile-android-google-play
 description: >-
-  Google Play Console vía fastlane supply:
-    upload  -> sube el AAB a un track (internal | alpha | beta | production) con rollout escalonado opcional
-    promote -> promueve un versionCode existente de un track a otro (mismo binario probado)
-    halt    -> detiene el rollout escalonado en producción (rollback móvil)
+  Google Play con fastlane supply: upload (AAB a un track), promote (entre tracks) y halt (detiene el rollout en
+  producción).
 author: DevSecOps
 
 inputs:

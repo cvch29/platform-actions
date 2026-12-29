@@ -1,10 +1,7 @@
 name: backend-ms-java-dist
 description: >-
-  Deja en target/extracted el runtime ya compilado y probado en el runner, según cómo empaqueta el proyecto (se detecta
-  solo, cualquier finalName): jar ejecutable (Spring Boot, uber-jar, Quarkus *-runner.jar, shade) =
-  target/extracted/app.jar tal cual · Quarkus fast-jar = el contenido de target/quarkus-app (quarkus-run.jar, lib, app,
-  quarkus). El Dockerfile solo copia
-  target/extracted: la imagen contiene exactamente lo que pasó las pruebas.
+  Deja en target/extracted el runtime Java ya probado (jar ejecutable o Quarkus fast-jar, se detecta solo) para que el
+  Dockerfile lo copie.
 author: DevSecOps
 
 inputs:

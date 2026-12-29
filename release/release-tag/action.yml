@@ -1,10 +1,6 @@
 name: release-tag
 description: >-
-  Crea el tag Git del pipeline vía API (sin credenciales persistidas). rc: sobre el commit actual.
-  final: sobre el MISMO commit del último rc y crea el GitHub Release con las notas del CHANGELOG (leído por API en el
-  commit del rc, sin checkout). Con prerelease=true el Release final queda como pre-release (no "Latest") hasta que
-  release-publish lo publique tras verificar prod. Idempotente: si el tag ya existe sobre el mismo commit o el Release
-  ya existe, continúa (re-ejecución de un deploy fallido o dos jobs en paralelo).
+  Crea el tag rc o final vía API; el final va sobre el commit del último rc con su GitHub Release. Idempotente.
 author: DevSecOps
 
 inputs:

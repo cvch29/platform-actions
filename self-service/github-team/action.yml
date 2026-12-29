@@ -1,8 +1,6 @@
 name: github-team
 description: >-
-  Equipo por rol de una unidad (<unidad>-dev, <unidad>-dev-lt o <unidad>-qa) y sus miembros, directo por la API de GitHub (sin
-  Terraform ni state). create: crea el equipo (visible, sin padre) o lo regulariza si ya existe, y agrega a los usuarios.
-  add / remove: alta o baja de usuarios. Solo usuarios que ya son miembros de la organización; siempre con rol member.
+  Crea o regulariza un equipo por rol de una unidad (<unidad>-dev, -dev-lt o -qa) y da de alta o baja a sus miembros.
   Idempotente.
 author: DevSecOps
 

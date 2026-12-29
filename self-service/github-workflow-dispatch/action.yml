@@ -1,8 +1,6 @@
 name: github-workflow-dispatch
 description: >-
-  Ejecuta (workflow_dispatch) un workflow de un repositorio con sus inputs, valida antes de disparar (el workflow existe,
-  está activo y acepta workflow_dispatch; los inputs enviados existen en el workflow y están los obligatorios), y
-  opcionalmente espera a que termine y reporta la conclusión. El run queda a nombre de la App de self-service.
+  Dispara un workflow con sus inputs después de validarlos y, opcionalmente, espera a que termine.
 author: DevSecOps
 
 inputs:

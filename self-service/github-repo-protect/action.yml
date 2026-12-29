@@ -1,12 +1,7 @@
 name: github-repo-protect
 description: >-
-  Aplica el gobierno estándar de un repositorio de servicio (idempotente): rulesets de ramas (PR + check requerido +
-  revisión de CODEOWNERS + aprobaciones por equipo + commits firmados en main y en release/hotfix, que además se
-  pueden borrar tras liberar), ruleset de tags v* inmutables, bypass de release/hotfix para las GitHub Apps indicadas
-  (cherry-pick sin conflictos directo), bypass por equipo (solo vía PR o break-glass; el bypass_actors se reconcilia, lo
-  agregado a mano se elimina), environments dev, qa, release-approval, prod y prod-approval (reviewers y deployment refs
-  de Trunk-Based Development) y los labels cherry-pick y release-only. Antes de aplicar exige un CODEOWNERS sin errores, con
-  dueño por defecto y /.github/ a cargo de platform-reviewers-team: sin él la revisión de CODEOWNERS no exige nada.
+  Aplica el gobierno estándar del repo: rulesets de ramas y tags, bypass, environments y labels. Exige un CODEOWNERS
+  válido. Idempotente.
 author: DevSecOps
 
 inputs:

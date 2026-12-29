@@ -1,9 +1,7 @@
 name: mobile-experiment
 description: >-
-  Ejecuta un experimento de chaos móvil (platform-chaos-engineering/mobile-experiments) en dispositivos reales de Kobiton.
-  El Policy Engine del repo de chaos valida el experimento y lo une al perfil de la app; el runner Appium de
-  platform-testing-automation/mobile (suite chaos) inyecta el fallo: blackbox desde el dispositivo, whitebox mediante una
-  política firmada (HMAC) que activa el Chaos SDK de un build de testing. Falla si el verdict no es Pass.
+  Ejecuta un experimento de chaos móvil en dispositivos reales de Kobiton (blackbox o whitebox con el Chaos SDK).
+  Falla si el verdict no es Pass.
 author: DevSecOps
 
 inputs:

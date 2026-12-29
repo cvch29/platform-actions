@@ -1,8 +1,7 @@
 name: mobile-android-library-package
 description: >-
-  Librería Android (AAR) empaquetada sin publicar: publica las MavenPublication del proyecto en un repositorio Maven
-  local (stage-dir) con la versión del pipeline (-Pversion; el build no debe fijarla). El resultado (pom, aar, módulo y
-  checksums) lo sube library/publish a GitHub Packages o Nexus.
+  Empaqueta una librería Android (AAR) en un repositorio Maven local (stage-dir) con la versión del pipeline, para
+  library/publish.
 author: DevSecOps
 
 inputs:

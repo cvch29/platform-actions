@@ -1,8 +1,6 @@
 name: terraform-policy
 description: >-
-  Políticas como código sobre el plan de Terraform con Conftest (OPA / Rego): convierte el plan (tfplan, generado por
-  la action terraform en el mismo working-directory) a JSON y lo evalúa contra las políticas del repositorio (p. ej.
-  regiones permitidas, tags obligatorios, sin IPs públicas, SKUs). Las violaciones (deny) fallan; las warn se anotan.
+  Evalúa el plan de Terraform con Conftest (OPA / Rego) contra las políticas del repo: deny falla, warn se anota.
 author: DevSecOps
 
 inputs:

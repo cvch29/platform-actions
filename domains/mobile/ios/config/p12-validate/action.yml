@@ -1,8 +1,6 @@
 name: mobile-ios-p12-validate
 description: >-
-  Valida un certificado de firma .p12: que la contraseña lo abra, que esté vigente (aviso si vence pronto) y
-  expone su identidad de firma (tipo, Team ID, huella SHA-1) para configurar el proyecto y validar perfiles.
-  No crea keychains persistentes ni deja archivos temporales.
+  Valida un certificado .p12 (contraseña y vigencia) y expone su identidad de firma, Team ID y huella.
 author: DevSecOps
 
 inputs:

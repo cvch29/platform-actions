@@ -1,8 +1,7 @@
 name: kobiton-appium
 description: >-
-  Pruebas E2E móviles en dispositivos reales de Kobiton: ejecuta la suite Appium (WebdriverIO) de
-  platform-testing-automation/mobile/<suite> contra una versión ya subida (kobiton-app, output de
-  android/distribute/kobiton-upload o ios/distribute/kobiton-upload) o, si no se indica, sube antes el APK/IPA de app-path.
+  Pruebas E2E móviles con Appium en dispositivos reales de Kobiton, sobre una versión ya subida o el APK / IPA
+  indicado.
 author: DevSecOps
 
 inputs:

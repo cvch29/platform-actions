@@ -1,8 +1,6 @@
 name: mobile-android-dynatrace-symbols
 description: >-
-  Sube el mapping.txt de R8/ProGuard de un build Android a Dynatrace (Mobile Symbolication API, PUT
-  /api/config/v1/symfiles/...) para desofuscar los crashes de esa versión. Token con scope DssFileManagement. Límite de
-  Dynatrace: 100 MiB por archivo.
+  Sube el mapping.txt de un build Android a Dynatrace para desofuscar crashes. Token con scope DssFileManagement.
 author: DevSecOps
 
 inputs:

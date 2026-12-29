@@ -1,14 +1,7 @@
 name: fleet-base-image-patch
 description: >-
-  Parche de imagen base en una flota de repositorios (p. ej. CVE en el runtime Java de la imagen base). Por repo, solo
-  por API (sin checkout): toma la ÚLTIMA versión publicada vX.Y.Z (lo que corre en prod), y si su Dockerfile usa la
-  imagen crea la rama de parche X.Y.(Z+1) desde ese tag (release/X.Y.Z) con UN commit
-  firmado (GraphQL createCommitOnBranch, token de la App): FROM <imagen>:<tag>@<digest nuevo> + "### Security" en el
-  CHANGELOG. La rama dispara el workflow-qa.yml del repo: rc -> qa -> gates -> prod (con su aprobación). No toca main:
-  ahí llega el mismo digest por Renovate. Idempotente: un repo ya parchado o con el parche en curso se reporta y no se
-  repite; cada ejecución es una ola de hasta "limit" repos nuevos. Con platform-reviewers-team, antes de crear la
-  rama agrega ese equipo como reviewer adicional de los environments release-approval y prod-approval (conserva los reviewers del
-  equipo, wait timer y deployment refs) para que plataforma pueda aprobar la ola en lote (scripts/fleet-approve.sh).
+  Parchea la imagen base en una flota de repos: crea desde la última versión publicada una rama release/X.Y.(Z+1) con
+  el FROM actualizado. Idempotente.
 author: DevSecOps
 
 inputs:

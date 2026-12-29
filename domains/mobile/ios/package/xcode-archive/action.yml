@@ -1,8 +1,6 @@
 name: mobile-ios-xcode-archive
 description: >-
-  Genera un .xcarchive con xcodebuild archive (configuración, destino y toolchain explícitos, p. ej. iXGuard).
-  DerivedData y paquetes SPM quedan en RUNNER_TEMP, que el runner vacía en cada job, para no compartir estado entre
-  jobs en runners macOS persistentes. Verifica que el archive exista y tenga Info.plist.
+  Genera un .xcarchive con xcodebuild archive, con DerivedData en RUNNER_TEMP para no compartir estado entre jobs.
 author: DevSecOps
 
 inputs:

@@ -1,11 +1,6 @@
 name: e2e-mocks
 description: >-
-  Pruebas E2E rápidas con las dependencias simuladas, configuradas en e2e/e2e.yaml. Cada dependencia se levanta con
-  Prism a partir de su contrato OpenAPI (local o de otro repositorio en un tag), con respuestas del contrato o con un
-  mock de Karate detrás; Prism valida cada llamada y cada respuesta contra el contrato. En backend levanta el servicio
-  compilado (java | nodejs | golang), corre Schemathesis sobre su propio api/openapi.yaml y los escenarios Karate de
-  e2e/features. En mobile (android | ios | react-native) corre las pruebas e2e de la app con las URLs de los mocks.
-  Requiere Node 24, y según lo configurado Java 17+ con Maven (Karate) y Python 3.11+ (Schemathesis).
+  Pruebas E2E con dependencias simuladas por Prism desde sus contratos OpenAPI (e2e/e2e.yaml), para backend y mobile.
 author: DevSecOps
 
 inputs:

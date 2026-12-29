@@ -1,9 +1,7 @@
 name: js-actions-publish
 description: >-
-  Publica la versión actualizada de las actions JavaScript: commitea en la rama, por la API y firmado por la GitHub App,
-  los archivos de dist/ que recompiló js-actions-build (fast-forward desde base-sha; si la rama avanzó no hace nada y
-  lo resuelve la ejecución siguiente) y crea el tag vX.Y.Z del repositorio con su GitHub Release (Latest). La versión sale
-  de los commits convencionales desde el último tag (feat = minor, ! o BREAKING CHANGE = major, resto = patch).
+  Commitea firmados los dist/ recompilados y crea el tag vX.Y.Z con su GitHub Release según los commits
+  convencionales.
 author: DevSecOps
 
 inputs:

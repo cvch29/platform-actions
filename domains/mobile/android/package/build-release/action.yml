@@ -1,8 +1,6 @@
 name: mobile-android-build-release
 description: >-
-  Genera el Android App Bundle (AAB) y el APK release con versionName/versionCode del pipeline (variables VERSION_NAME y VERSION_CODE). La firma la
-  configura el proyecto (signingConfig con los secretos de plataforma ya exportados al entorno); la acción verifica que el AAB
-  y el APK salgan firmados; el workflow publica los binarios.
+  Genera el AAB y el APK release con la versión del pipeline y verifica que salgan firmados.
 author: DevSecOps
 
 inputs:

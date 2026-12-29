@@ -1,10 +1,7 @@
 name: github-repo-environments
 description: >-
-  Crea o actualiza (idempotente) los GitHub Environments que exigen los pipelines de plataforma: dev, qa,
-  release-approval y prod, más prod-approval junto con prod. Reviewers de equipo en release-approval (sign-off de QA: crea el tag final vX.Y.Z) y prod-approval
-  (job approval de los orquestadores de prod y rollback, más el equipo de plataforma si se indica, para aprobar parches de flota en
-  lote); prod queda sin reviewers porque lo usan build, package y deploy. Deployment refs de Trunk-Based Development (main, release/* y tags vX.Y.Z).
-  La usan github-repo-protect (alta de repo) y el self-service github-repo-environments (repos existentes).
+  Crea o actualiza los environments de plataforma (dev, qa, release-approval, prod, prod-approval) con reviewers y
+  deployment refs. Idempotente.
 author: DevSecOps
 
 inputs:

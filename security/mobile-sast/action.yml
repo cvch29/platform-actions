@@ -1,10 +1,6 @@
 name: mobile-sast
 description: >-
-  SAST específico móvil con mobsfscan (reglas OWASP MASVS: almacenamiento inseguro, criptografía débil,
-  WebViews, logging de datos sensibles, red sin TLS) para Kotlin/Java, Swift/ObjC y JS de React Native.
-  Publica SARIF en Code Scanning. Complementa a CodeQL. En Android lee targetSdk de Gradle: si es >= 29 omite
-  android_task_hijacking1/2 (mobsfscan solo lo busca en el AndroidManifest). Falla con WARNING/ERROR o si el análisis
-  no se completó.
+  SAST móvil con mobsfscan (OWASP MASVS) para Android, iOS y React Native; publica SARIF en Code Scanning.
 author: DevSecOps
 
 inputs:

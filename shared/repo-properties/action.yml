@@ -1,8 +1,6 @@
 name: repo-properties
 description: >-
-  Lee las custom properties del repositorio (unidad, equipo, proyecto, dominio, stack y las que se agreguen), las publica
-  en el summary del job agrupadas (ownership, componente, calidad, otras) y las entrega como outputs para los pasos
-  siguientes. Falla si no puede leerlas.
+  Lee las custom properties del repositorio, las muestra en el resumen y las expone como outputs.
 author: DevSecOps
 
 inputs:

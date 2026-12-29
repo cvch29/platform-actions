@@ -1,9 +1,6 @@
 name: secrets-hv-plan
 description: >-
-  Resuelve los archivos de secrets-hv en orden (del más general al más específico; si un env se repite, gana el último)
-  y los agrupa por path de HashiCorp Vault. Cada archivo puede declarar vault.path: sus secretos se leen de ese path y los
-  archivos siguientes lo heredan si no declaran otro. Un secreto puede declarar path para leerse de otro path. Genera un
-  archivo por path (máximo 6) con solo los secretos ganadores, para pasarlo a load-secrets.
+  Resuelve los archivos de secrets-hv por capas y los agrupa por path de Vault (máximo 6) para load-secrets.
 author: DevSecOps
 
 inputs:

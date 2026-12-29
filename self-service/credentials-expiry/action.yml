@@ -1,8 +1,7 @@
 name: credentials-expiry
 description: >-
-  Inventario de vencimientos de credenciales: certificados (PEM, DER, P12), perfiles de aprovisionamiento de iOS,
-  tokens de SonarQube (los del usuario del token) y de Dynatrace, más fechas declaradas a mano (secretos de Azure, Apple
-  Push, Firebase…). Anota las vencidas y las que vencen dentro de warn-days; deja un reporte para notificar por Teams.
+  Inventario de vencimientos de credenciales (certificados, perfiles iOS, tokens y fechas declaradas) con aviso de las
+  que vencen pronto.
 author: DevSecOps
 
 inputs:

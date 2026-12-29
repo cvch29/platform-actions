@@ -1,8 +1,6 @@
 name: terraform-cost
 description: >-
-  Estimación de costo mensual del plan de Terraform con Infracost (tfplan generado por la action terraform en el mismo
-  working-directory): total y diferencia en el resumen del job y como outputs; opcionalmente falla sobre un umbral
-  de aumento mensual.
+  Estima el costo mensual del plan de Terraform con Infracost; opcionalmente falla sobre un umbral de aumento.
 author: DevSecOps
 
 inputs:

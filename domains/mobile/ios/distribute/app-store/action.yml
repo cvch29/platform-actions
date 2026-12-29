@@ -1,9 +1,7 @@
 name: mobile-ios-app-store
 description: >-
-  App Store Connect vía fastlane / Spaceship con API key (sin usuario/contraseña):
-    testflight -> sube la IPA a TestFlight (grupo interno de QA)
-    submit     -> envía un build ya probado a revisión con lanzamiento por fases (phased release)
-    pause      -> pausa el phased release en producción (rollback móvil)
+  App Store Connect con fastlane y API key: testflight (sube la IPA), submit (revisión con phased release) y pause
+  (rollback).
 author: DevSecOps
 
 inputs:

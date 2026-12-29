@@ -1,8 +1,6 @@
 name: dast-fortify-sc
 description: >-
-  DAST con OpenText/Fortify ScanCentral DAST vía SSC sobre el ambiente QA en la etapa del rc: inicia el escaneo con los
-  settings del servicio, espera a que termine y falla si no completa. Resultados y política en SSC. fcli se instala con la
-  action oficial fortify/github-action/setup.
+  DAST con Fortify ScanCentral sobre QA: espera a que termine y falla si no completa.
 author: DevSecOps
 
 inputs:

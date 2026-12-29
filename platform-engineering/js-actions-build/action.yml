@@ -1,8 +1,7 @@
 name: js-actions-build
 description: >-
-  Compila las actions JavaScript (TypeScript) de un workspace pnpm: instala con el lockfile congelado, verifica
-  (formato, typecheck y tests) y empaqueta cada action en <action>/dist/index.mjs. Devuelve los archivos de dist/ que
-  cambiaron respecto del checkout, para que js-actions-publish los commitee.
+  Compila las actions TypeScript de un workspace pnpm (formato, typecheck, tests y dist) y devuelve los dist/ que
+  cambiaron.
 author: DevSecOps
 
 inputs:

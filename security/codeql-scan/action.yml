@@ -1,8 +1,6 @@
 name: codeql-scan
 description: >-
-  SAST con GitHub Advanced Security (CodeQL). Publica los hallazgos en Code Scanning. Con config (<dominio>/<tecnología>)
-  usa el archivo de análisis de plataforma security/codeql-config/<dominio>/<tecnología>/<perfil>.yml: perfil pr en
-  pull_request (security-extended) y analysis en push / workflow_dispatch / schedule (security-and-quality).
+  SAST con CodeQL; publica en Code Scanning. Con config usa el perfil de plataforma (pr o analysis).
 author: DevSecOps
 
 inputs:

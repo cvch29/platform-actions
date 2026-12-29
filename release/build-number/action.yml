@@ -1,9 +1,6 @@
 name: build-number
 description: >-
-  Build number móvil secuencial (versionCode Android / CFBundleVersion iOS): último tag build/N del repo + 1 (sin tags
-  empieza en 1; para apps que ya publicaron, crear una vez el tag build/<último publicado>). Con reserve=true crea el
-  tag build/N vía API (atómico: dos ejecuciones simultáneas nunca obtienen el mismo número; si existe, prueba el
-  siguiente). Sin reservar devuelve el siguiente disponible sin consumirlo.
+  Build number móvil secuencial: último tag build/N + 1. Con reserve crea el tag de forma atómica.
 author: DevSecOps
 
 inputs:

@@ -1,10 +1,7 @@
 name: github-package-download
 description: >-
-  Descarga la ÚLTIMA versión final (X.Y.Z, sin -rc/-dev/-SNAPSHOT) de un package de GitHub Packages de la organización:
-  maven (pom + jar/war/aar según packaging, y -sources si existe), npm (tarball de npm pack) o container (imagen
-  docker save comprimida). Deja los archivos y sus SHA-256 en un directorio para publicarlos como artifact.
-  La API de packages no admite tokens de GitHub App: usa un token con read:packages (PAT clásico) o el GITHUB_TOKEN
-  con packages: read si el package da acceso al repositorio que ejecuta (Package settings → Manage Actions access).
+  Descarga la última versión final de un package de GitHub Packages (maven, npm o container) con sus SHA-256. Requiere
+  token con read:packages.
 author: DevSecOps
 
 inputs:

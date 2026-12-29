@@ -1,9 +1,6 @@
 name: commit-lint
 description: >-
-  Buenas prácticas de commits del PR: Conventional Commits (commitlint con @commitlint/config-conventional empaquetado
-  en la action, sin instalar nada en el runner), sin merge commits (exige rebase) y, opcionalmente, commits firmados y
-  verificados. Las reglas son de plataforma (commitlint.yml de la action, iguales para todos los repos); un
-  .commitlintrc del repo se ignora con un aviso. Los commits se leen por la API.
+  Valida los commits del PR: Conventional Commits, sin merge commits y, opcionalmente, firmados. Reglas de plataforma.
 author: DevSecOps
 
 inputs:

@@ -1,8 +1,6 @@
 name: license-check
 description: >-
-  Licencias de las dependencias (Trivy): lista las prohibidas por la plataforma y, con mode=block, falla. En el PR,
-  Dependency Review ya bloquea las que se agregan; esto cubre las que ya estaban. Node.js requiere las dependencias
-  instaladas (node_modules) para leer todas las licencias.
+  Lista con Trivy las licencias prohibidas de las dependencias; con mode=block falla.
 author: DevSecOps
 
 inputs:

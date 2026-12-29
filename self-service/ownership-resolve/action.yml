@@ -1,8 +1,6 @@
 name: ownership-resolve
 description: >-
-  Resuelve la propiedad unidad / equipo y los equipos por rol de la unidad (<unidad>-dev, <unidad>-dev-lt, <unidad>-qa; sin
-  jerarquía: el equipo es solo una custom property, para reportes). Desde inputs (alta de repos) o desde un repositorio
-  existente (custom properties unidad/equipo; si faltan, topics unidad-* / equipo-*). Opcionalmente exige que los equipos existan.
+  Resuelve la unidad, el equipo y los equipos por rol de un repo (desde inputs o sus custom properties).
 author: DevSecOps
 
 inputs:

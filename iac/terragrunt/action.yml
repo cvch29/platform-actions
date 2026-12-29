@@ -1,8 +1,7 @@
 name: terragrunt
 description: >-
-  Planifica o aplica UNA unidad de Terragrunt (carpeta con terragrunt.hcl). Requiere azure-login previo. El state, el
-  provider y las dependencias los define el repositorio (root.hcl). El plan queda en module-dir/tfplan para
-  terraform-policy, terraform-cost y checkov-scan; apply aplica ese mismo plan.
+  Planifica o aplica una unidad de Terragrunt; el plan queda en tfplan para policy, cost y checkov. Requiere
+  azure-login previo.
 author: DevSecOps
 
 inputs:

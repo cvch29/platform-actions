@@ -1,7 +1,7 @@
 name: backend-ms-golang-build-test
 description: >-
-  go mod verify, go vet, pruebas con race detector y cobertura (coverage.out), umbral mínimo de cobertura (sin cmd/)
-  y govulncheck (vulnerabilidades alcanzables desde el código). Con run-tests false solo verifica módulos, formato y vet.
+  Go: verify, vet, pruebas con race detector y cobertura mínima, y govulncheck. Con run-tests false solo verifica
+  módulos, formato y vet.
 author: DevSecOps
 
 inputs:

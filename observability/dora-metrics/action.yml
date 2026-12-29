@@ -1,9 +1,7 @@
 name: dora-metrics
 description: >-
-  Métricas DORA por repositorio: frecuencia de despliegue (deployments exitosos en prod, sin rollbacks), lead time (del
-  commit a producción), tasa de fallos (despliegues revertidos con rollback) y tiempo de recuperación, más los despliegues
-  exitosos, fallidos y rollbacks por ambiente (dev, qa, prod) de la API de Deployments. Lead time, fallos y recuperación
-  usan los runs de workflow-prod.yml y workflow-rollback.yml.
+  Calcula las métricas DORA del repositorio (frecuencia de despliegue, lead time, tasa de fallos y recuperación) desde
+  Deployments y los runs de prod y rollback.
 author: DevSecOps
 
 inputs:

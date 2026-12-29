@@ -1,8 +1,6 @@
 name: contract-deploy
 description: >-
-  Contratos Pact de un despliegue con la imagen oficial pact-cli: can-i-deploy (antes de producción) o
-  record-deployment (después). La versión en el Broker es el commit que probó el PR: para vX.Y.Z se resuelve desde el PR
-  que originó ese commit, porque el squash / merge cambia el SHA.
+  Contratos Pact de un despliegue: can-i-deploy antes de producción o record-deployment después.
 author: DevSecOps
 
 inputs:

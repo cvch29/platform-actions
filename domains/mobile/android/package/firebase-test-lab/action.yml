@@ -1,8 +1,7 @@
 name: mobile-android-firebase-test-lab
 description: >-
-  Pruebas en dispositivos reales / virtuales de Firebase Test Lab con gcloud, autenticando por Workload Identity Federation
-  (requiere id-token write): robo (exploración automática del APK, sin escribir pruebas) o instrumentation (APK de la
-  app + APK de pruebas). Resultados en el bucket de Test Lab y resumen en el job; falla si alguna prueba falla.
+  Pruebas Android en Firebase Test Lab (robo o instrumentation) con Workload Identity Federation. Falla si alguna
+  prueba falla.
 author: DevSecOps
 
 inputs:

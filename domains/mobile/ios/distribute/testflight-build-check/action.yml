@@ -1,7 +1,6 @@
 name: mobile-ios-testflight-build-check
 description: >-
-  Consulta App Store Connect (API key .p8, JWT ES256) y comprueba si el build number ya existe para la versión.
-  Recorre todas las páginas y calcula el build más alto en orden numérico. Por defecto falla si el build ya existe.
+  Comprueba en App Store Connect si el build number ya existe para la versión; por defecto falla si existe.
 author: DevSecOps
 
 inputs:

@@ -1,8 +1,7 @@
 name: mobile-android-app-size
 description: >-
-  Tamaño de los binarios Android (APK / AAB) en el resumen del job y presupuesto opcional: falla si un binario
-  supera max-mb o crece más que max-growth-percent respecto de baseline-bytes (p. ej. la versión anterior del mismo binario).
-  Sin herramientas externas.
+  Muestra el tamaño de APK / AAB y falla si supera max-mb o crece más que max-growth-percent respecto de la versión
+  anterior.
 author: DevSecOps
 
 inputs:

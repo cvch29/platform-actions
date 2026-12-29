@@ -1,7 +1,6 @@
 name: mobile-ios-xcode-export
 description: >-
-  Exporta la IPA de un .xcarchive con xcodebuild -exportArchive y un ExportOptions.plist validado con plutil.
-  No pide perfiles a Apple salvo que se habilite allow-provisioning-updates. Publica la ruta y el sha256 de la IPA.
+  Exporta la IPA de un .xcarchive con un ExportOptions.plist validado y publica su ruta y sha256.
 author: DevSecOps
 
 inputs:

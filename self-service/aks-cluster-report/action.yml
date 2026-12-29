@@ -1,13 +1,7 @@
 name: aks-cluster-report
 description: >-
-  Reporte de solo lectura de un clúster AKS, por secciones para no cargar el API server:
-  cluster (solo Azure/ARM, no toca Kubernetes): versión, SKU, red (plugin, policy, CIDRs, DNS, salida e IPs públicas),
-  API server, identidad, add-ons y node pools (VM, familia, vCPU, RAM, nodos, autoscaling, zonas, max pods).
-  nodes: por nodo pool, VM, zona, estado, IP, capacidad vs. uso (CPU/memoria, metrics-server) y pods.
-  pods: totales por namespace y fase, capacidad de pods del clúster y pods con problemas.
-  network: Services LoadBalancer e Ingress con sus IPs.
-  Cada sección de Kubernetes hace UNA lectura (list) del recurso. Requiere az login y, para nodes/pods/network,
-  kubectl conectado (shared/aks-connect) con el ClusterRole platform-selfservice-readonly.
+  Reporte de solo lectura de un clúster AKS por secciones (cluster, nodes, pods, network). Requiere az login y
+  aks-connect para Kubernetes.
 author: DevSecOps
 
 inputs:

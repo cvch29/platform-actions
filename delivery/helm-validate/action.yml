@@ -1,10 +1,7 @@
 name: helm-validate
 description: >-
-  Valida el contrato de values del servicio contra el chart base de plataforma (values.schema.json),
-  renderiza los manifiestos por ambiente y los evalúa con las políticas Kyverno de la plataforma (shift-left).
-  Por ambiente combina, en el mismo orden que Argo CD: helm/values.yaml (base del servicio) →
-  helm/values-<env>.yaml (servicio, obligatorio) → platform-gitops-aks/envs/<env>/<servicio>/values.yaml (GitOps, si se
-  indica gitops-path). El chart base y las políticas salen de platform-charts.
+  Valida los values del servicio contra el chart base, renderiza los manifiestos por ambiente y los evalúa con las
+  políticas Kyverno de la plataforma.
 author: DevSecOps
 
 inputs:

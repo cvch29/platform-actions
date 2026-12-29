@@ -1,8 +1,6 @@
 name: mobile-ios-xcode-build-settings
 description: >-
-  Lee los build settings de un scheme (xcodebuild -showBuildSettings -json) y expone versión, build number, bundle id
-  y rutas del target de aplicación (o del target indicado). Solo outputs: no exporta variables de entorno que
-  xcodebuild podría tomar como build settings en pasos posteriores.
+  Lee los build settings de un scheme y expone versión, build number, bundle id y rutas como outputs.
 author: DevSecOps
 
 inputs:

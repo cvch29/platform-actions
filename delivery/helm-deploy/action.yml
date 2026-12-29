@@ -1,12 +1,7 @@
 name: helm-deploy
 description: >-
-  Despliega un microservicio con Helm desde el pipeline, para servicios con deployer: helm en
-  platform-gitops-aks/envs/<ambiente>/<servicio>/app.yaml (sin Argo CD). Combina los values igual que el
-  ApplicationSet: helm/values.yaml y helm/values-<ambiente>.yaml del servicio en sourceRevision + values GitOps, con
-  el chart microservice-base de platform-charts en chartRevision. Crea y etiqueta el namespace (Pod Security
-  restricted; istio-injection si el clúster tiene Istio), toma la propiedad de recursos que antes gestionaba Argo CD,
-  espera el Rollout o el Deployment y, si falla, vuelve a la revisión anterior. Requiere aks-connect previo y el commit
-  GitOps ya hecho (gitops-promote).
+  Despliega el microservicio con Helm (deployer: helm) y vuelve a la revisión anterior si falla. Requiere aks-connect
+  y gitops-promote previos.
 author: DevSecOps
 
 inputs:
@@ -162,19 +157,35 @@ runs:
         if kubectl -n "$NS" get rollout "$SVC" >/dev/null 2>&1 && \
            [[ "$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}')" == "$SVC" ]]; then
           echo "kind=Rollout" >> "$GITHUB_OUTPUT"
+          source "$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/rollout-status.sh"
+          trap 'rs_summary "Progreso del rollout · $SVC $TAG"' EXIT
           deadline=$(( $(date +%s) + TO ))
           while :; do
-            PHASE=$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.status.phase}' 2>/dev/null)
-            IMG=$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
-            echo "$(date +%T) rollout=$PHASE image=${IMG##*/}"
-            [[ "$PHASE" != "Degraded" ]] || { echo "::error::Rollout Degraded: el análisis falló y Argo Rollouts volvió a la versión estable"; exit 1; }
+            if rs_rollout "$NS" "$SVC" "$TAG"; then
+              echo "$(date +%T) rollout=$PHASE image=${IMG##*/}$DETAIL"
+            else
+              PHASE="-"; IMG=""
+              echo "$(date +%T) rollout no disponible"
+            fi
+            if [[ "$PHASE" == "Degraded" ]]; then
+              rs_degraded "$NS" "$SVC"
+              echo "::error::Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready; Argo Rollouts volvió a la versión estable"; exit 1
+            fi
             [[ "$PHASE" == "Healthy" && "$IMG" == *":$TAG" ]] && break
             (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe rollout "$SVC" | tail -40; rollback "Timeout esperando el Rollout"; }
             sleep 15
           done
         else
           echo "kind=Deployment" >> "$GITHUB_OUTPUT"
-          kubectl -n "$NS" rollout status "deployment/$SVC" --timeout="${TO}s" || { kubectl -n "$NS" describe deployment "$SVC" | tail -40; rollback "El Deployment no quedó disponible"; }
+          deadline=$(( $(date +%s) + TO ))
+          while :; do
+            read -r GEN OBS WANT UPD AVAIL <<<"$(kubectl -n "$NS" get deployment "$SVC" -o jsonpath='{.metadata.generation} {.status.observedGeneration} {.spec.replicas} {.status.updatedReplicas} {.status.availableReplicas}' 2>/dev/null)"
+            IMG=$(kubectl -n "$NS" get deployment "$SVC" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
+            echo "$(date +%T) deployment image=${IMG##*/} | réplicas nuevas ${UPD:-0}/${WANT:-?} disponibles ${AVAIL:-0}"
+            [[ -n "${GEN:-}" && "${OBS:-}" == "$GEN" && "${UPD:-0}" == "${WANT:-x}" && "${AVAIL:-0}" == "${WANT:-x}" && "$IMG" == *":$TAG" ]] && break
+            (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe deployment "$SVC" | tail -40; rollback "El Deployment no quedó disponible"; }
+            sleep 10
+          done
         fi
         echo "### Helm · $SVC $TAG → \`$NS\` (revisión $REV)" >> "$GITHUB_STEP_SUMMARY"
 

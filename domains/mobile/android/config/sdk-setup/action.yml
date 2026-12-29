@@ -1,8 +1,7 @@
 name: mobile-android-sdk-setup
 description: >-
-  Android SDK listo para Gradle: reutiliza el SDK del runner (ANDROID_HOME) si trae sdkmanager; si no, instala las
-  Command-line Tools oficiales de Google (versión fijada y verificada por SHA-256, solo Linux). Acepta las licencias,
-  instala los paquetes pedidos y deja ANDROID_HOME / ANDROID_SDK_ROOT y el PATH para los pasos siguientes.
+  Deja el Android SDK listo para Gradle: reutiliza el del runner o instala las Command-line Tools verificadas, acepta
+  licencias e instala paquetes.
 author: DevSecOps
 
 inputs:

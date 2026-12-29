@@ -1,8 +1,6 @@
 name: image-verify
 description: >-
-  Verifica antes de promover o desplegar que la imagen esté firmada con Cosign keyless por un workflow de la
-  plataforma y que tenga la SBOM atestada (SPDX). Es el mismo control que aplica Kyverno al admitir el pod, pero
-  adelantado al pipeline. Requiere login previo al registry (azure-login).
+  Verifica que la imagen esté firmada con Cosign por la plataforma y tenga SBOM atestada. Requiere login al registry.
 author: DevSecOps
 
 inputs:

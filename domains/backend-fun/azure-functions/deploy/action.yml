@@ -1,7 +1,6 @@
 name: backend-fun-azure-functions-deploy
 description: >-
-  Despliega un paquete zip (Run-From-Package) en una Function App o en su slot de staging, fija APP_VERSION
-  y espera que el host responda. En prod se despliega al slot "staging" y luego se hace swap (blue/green).
+  Despliega un zip (Run-From-Package) en una Function App o su slot staging y espera al host; en prod hace swap.
   Requiere azure-login previo.
 author: DevSecOps
 

@@ -1,7 +1,7 @@
 name: backend-ms-test
 description: >-
-  Pruebas del microservicio según su stack (java | nodejs | golang) en un solo paso visible: setup + build con pruebas
-  y cobertura + Sonar (Quality Gate) + reporte de pruebas. Para el PR (quality-backend-ms); no genera el runtime.
+  Pruebas del microservicio según su stack: build con pruebas y cobertura, Sonar (Quality Gate) y reporte. No genera
+  el runtime.
 author: DevSecOps
 
 inputs:

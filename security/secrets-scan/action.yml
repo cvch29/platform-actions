@@ -1,8 +1,6 @@
 name: secrets-scan
 description: >-
-  Detección de secretos con gitleaks (CLI fijado por versión y SHA256; complementa GHAS Secret Scanning + Push Protection).
-  pull_request: solo los commits del PR · push: commits del push · schedule / workflow_dispatch: historial completo.
-  Usa .gitleaks.toml / .gitleaksignore del repo si existen (CODEOWNERS de DevSecOps). Hallazgos redactados.
+  Detección de secretos con gitleaks en los commits del PR, del push o en todo el historial (schedule).
 author: DevSecOps
 
 inputs:

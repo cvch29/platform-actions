@@ -1,9 +1,7 @@
 name: platform-config-register
 description: >-
-  Abre un PR en platform-workflows con la configuración de plataforma de un repo nuevo o adoptado:
-  env-vars/apps/<repo>.yml, secrets-hv/apps/<repo>.yml y secrets-kv/apps/<repo>.yml, vacíos para que el equipo los
-  complete. Solo para dominios con pipeline que la carga (backend-ms, backend-fun, mobile). Omite los archivos que ya
-  existen y no hace nada si ya hay un PR abierto para el repo.
+  Abre un PR en platform-workflows con los archivos de configuración (env-vars, secrets-hv, secrets-kv) vacíos de un
+  repo nuevo.
 author: DevSecOps
 
 inputs:

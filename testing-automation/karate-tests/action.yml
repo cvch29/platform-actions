@@ -1,8 +1,6 @@
 name: karate-tests
 description: >-
-  Ejecuta pruebas funcionales (Karate) de platform-testing-automation contra el servicio desplegado.
-  suite=smoke corre @smoke (post-deploy, rápido) y suite=regression corre @regression.
-  target-mode=port-forward llega al Service interno vía kubectl (requiere aks-connect previo).
+  Pruebas Karate (smoke o regression) de platform-testing-automation contra el servicio desplegado.
 author: DevSecOps
 
 inputs:

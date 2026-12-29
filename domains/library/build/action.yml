@@ -1,9 +1,7 @@
 name: library-build
 description: >-
-  Librerías (maven | gradle | npm) en un solo paso visible. verify: build + pruebas + cobertura + Sonar (PR).
-  package: fija la versión, empaqueta sin pruebas (ya verificadas en el PR) y deja el resultado en stage-dir, listo para
-  library/publish: maven y gradle como repositorio Maven local (pom, jar, sources, módulo y checksums), npm como tarball
-  (npm pack). No publica nada.
+  Librerías maven | gradle | npm. verify: pruebas, cobertura y Sonar. package: empaqueta la versión en stage-dir para
+  library/publish. No publica.
 author: DevSecOps
 
 inputs:

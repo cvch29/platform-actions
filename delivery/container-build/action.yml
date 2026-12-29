@@ -1,8 +1,7 @@
 name: container-build
 description: >-
-  Construye la imagen SOLO de runtime con Buildx a partir del binario ya compilado y probado en el runner
-  (generado por domains/backend-ms/<stack>/dist en dist-path: target/extracted en Java, .dist en Node.js/Go). No compila dentro del Dockerfile.
-  En PR la carga localmente para escanearla; en CI la publica en ACR (requiere azure-login previo).
+  Construye la imagen de runtime con Buildx desde el binario ya compilado (no compila en el Dockerfile). En PR la
+  carga localmente; en CI la publica en ACR (requiere azure-login previo).
 author: DevSecOps
 
 inputs:

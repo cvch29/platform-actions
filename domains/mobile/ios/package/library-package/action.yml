@@ -1,8 +1,6 @@
 name: mobile-ios-library-package
 description: >-
-  Librería iOS binaria empaquetada sin publicar: compila un XCFramework (iphoneos + simulador,
-  BUILD_LIBRARY_FOR_DISTRIBUTION) del scheme del framework y deja en stage-dir el zip y ios-library.env (módulo y iOS
-  mínimo). library/publish lo sube al repositorio raw y publica el podspec y el Package.swift.
+  Compila una librería iOS como XCFramework y la deja en stage-dir para library/publish. No publica.
 author: DevSecOps
 
 inputs:

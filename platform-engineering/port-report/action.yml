@@ -1,8 +1,6 @@
 name: port-report
 description: >-
-  Registra el estado del pipeline en Port (portal interno de desarrolladores): hace UPSERT de una entidad
-  (service, release, deployment...) con sus propiedades y relaciones. Alimenta catálogo, scorecards y
-  trazabilidad de despliegues por ambiente. No falla el pipeline si Port no responde (fail-on-error false).
+  Hace UPSERT de una entidad en Port (service, release, deployment…). No falla el pipeline si Port no responde.
 author: DevSecOps
 
 inputs:

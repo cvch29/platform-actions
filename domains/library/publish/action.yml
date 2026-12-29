@@ -1,10 +1,7 @@
 name: library-publish
 description: >-
-  Publica tal cual el paquete que dejó el job de build en stage-dir (no compila nada). maven | gradle | android: sube el
-  repositorio Maven local (pom, jar/aar, sources, módulo y checksums; el registro regenera maven-metadata) a GitHub Packages o a
-  Nexus. npm: npm publish del tarball. ios: sube el XCFramework al repositorio raw del registro y publica el podspec y el
-  Package.swift con ios/distribute/library-distribute. Idempotente: si la versión ya está publicada no la vuelve a subir.
-  Credenciales del registro por entorno: ARTIFACT_USERNAME y ARTIFACT_PASSWORD.
+  Publica tal cual el paquete de stage-dir en GitHub Packages, Nexus o el registro (ios). Idempotente. Credenciales:
+  ARTIFACT_USERNAME y ARTIFACT_PASSWORD.
 author: DevSecOps
 
 inputs:

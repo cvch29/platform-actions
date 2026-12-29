@@ -1,8 +1,7 @@
 name: terraform
 description: >-
-  Ejecuta un root module de Terraform con estado en Azure Storage (backend azurerm con Entra ID, sin llaves; requiere
-  azure-login previo): init (lockfile de solo lectura) → validate → plan (resumen en el job) → apply / destroy del
-  mismo plan. command=output solo inicializa y devuelve los outputs del state (para leer-modificar-aplicar).
+  Ejecuta un root module de Terraform con estado en Azure Storage: init, validate, plan y apply / destroy del mismo
+  plan. Requiere azure-login previo.
 author: DevSecOps
 
 inputs:

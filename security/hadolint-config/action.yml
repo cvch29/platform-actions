@@ -1,8 +1,7 @@
 name: hadolint-config
 description: >-
-  Configuración de Hadolint de plataforma: hadolint.yaml de esta action (umbral warning y registries de confianza, igual
-  para todos los repos) más las reglas de exceptions/<repo>.txt, aprobadas por PR a platform-actions. Un .hadolint.yaml
-  del repo se ignora con un aviso. Escribe .platform-hadolint.yaml en el workspace (sirve también a actions Docker).
+  Escribe la configuración de Hadolint de plataforma (más las excepciones del repo aprobadas) en
+  .platform-hadolint.yaml.
 author: DevSecOps
 
 outputs:

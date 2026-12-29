@@ -1,8 +1,7 @@
 name: k6-performance
 description: >-
-  Prueba de rendimiento distribuida dentro de AKS con k6-operator (TestRun). Toma el script de
-  platform-testing-automation, apunta al Service interno y falla si algún threshold no se cumple (exit 99).
-  Requiere aks-connect previo.
+  Prueba de rendimiento con k6-operator dentro de AKS; falla si algún threshold no se cumple. Requiere aks-connect
+  previo.
 author: DevSecOps
 
 inputs:

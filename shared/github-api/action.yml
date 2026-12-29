@@ -1,8 +1,7 @@
 name: github-api
 description: >-
-  Deja disponible para los pasos siguientes del job el cliente de la API de GitHub de plataforma
-  (lib/github-api.sh: REST / GraphQL con curl + jq, sin GitHub CLI). Exporta GITHUB_API_SH; en cada paso:
-  github_api() { bash "$GITHUB_API_SH" "$@"; }  y luego  github_api "repos/$REPO" --jq .default_branch
+  Deja disponible el cliente de la API de GitHub de plataforma (REST / GraphQL con curl + jq) para los pasos
+  siguientes.
 author: DevSecOps
 
 outputs:

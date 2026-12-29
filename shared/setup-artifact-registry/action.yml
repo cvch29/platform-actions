@@ -1,8 +1,7 @@
 name: setup-artifact-registry
 description: >-
-  Configura el registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) para Maven, Gradle, npm, pip, Go y
-  SwiftPM. Borra antes la configuración previa de la plataforma; provider none usa los registries públicos. Con enforce,
-  quita del repo cualquier otro repositorio. Credenciales por entorno: ARTIFACT_USERNAME y ARTIFACT_PASSWORD.
+  Configura el registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) o los registries públicos (provider
+  none) para Maven, Gradle, npm, pip, Go y SwiftPM.
 author: DevSecOps
 
 inputs:

@@ -1,7 +1,6 @@
 name: checkov-scan
 description: >-
-  Checkov sobre Terraform: código (directory) o plan (plan-directory, con el tfplan de terraform o terragrunt, que ya
-  tiene los valores reales de cada ambiente). Cualquier hallazgo falla; las excepciones van en .checkov.yaml con su motivo.
+  Checkov sobre Terraform (código o plan). Cualquier hallazgo falla; las excepciones van en .checkov.yaml.
 author: DevSecOps
 
 inputs:

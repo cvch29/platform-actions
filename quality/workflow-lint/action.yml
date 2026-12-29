@@ -1,11 +1,7 @@
 name: workflow-lint
 description: >-
-  Linters para cambios en .github/ y configuración de CI: nombres de workflows (solo .yml; workflow-qa.yml en lugar de
-  workflow-release.yml), configuración de plataforma (sin plantilla de PR propia: se usa la del repo .github de la
-  organización; renovate.json solo con extends del preset de la organización), yamllint, actionlint (+shellcheck),
-  zizmor (seguridad de GitHub Actions: inyección, permisos, credenciales persistidas, triggers peligrosos)
-  y verificación de pinning por SHA de actions de terceros, que además deben ser oficiales (GitHub o el fabricante de la
-  herramienta); para lo demás se crea una action propia en platform-actions.
+  Linters de .github/: nombres de workflows, configuración de plataforma, yamllint, actionlint, zizmor y pinning por
+  SHA de actions de terceros.
 author: DevSecOps
 
 inputs:

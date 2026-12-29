@@ -1,8 +1,7 @@
 name: artifact-attest
 description: >-
-  Provenance SLSA (attestation firmada por Sigstore y guardada en GitHub) de artefactos de build: archivos (AAB, IPA,
-  JAR, paquetes) o una imagen por digest. Se verifica con `gh attestation verify`. El job necesita permissions
-  id-token: write y attestations: write (y packages: write si push-to-registry con GHCR).
+  Genera provenance SLSA firmada (Sigstore) de archivos o de una imagen. Requiere id-token: write y attestations:
+  write.
 author: DevSecOps
 
 inputs:

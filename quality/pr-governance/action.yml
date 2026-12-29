@@ -1,9 +1,6 @@
 name: pr-governance
 description: >-
-  Buenas prácticas del PR en Trunk-Based Development: estructura del título
-  (Conventional Commits + ticket), rama origen/destino permitidas, versión de ramas release/*,
-  plantilla de descripción (en PRs borrador solo avisa), tamaño máximo, CHANGELOG y etiqueta de tamaño.
-  fix/* -> release/* solo con el label release-only puesto por un maintainer/admin distinto del autor.
+  Buenas prácticas del PR en TBD: título, ramas permitidas, plantilla, tamaño, CHANGELOG y etiqueta de tamaño.
 author: DevSecOps
 
 inputs:

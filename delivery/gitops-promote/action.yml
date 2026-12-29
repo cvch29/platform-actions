@@ -1,8 +1,7 @@
 name: gitops-promote
 description: >-
-  Actualiza image.tag (values.yaml) y sourceRevision (app.yaml) del servicio en platform-gitops-aks/envs/<ambiente>/<servicio>/ y hace push
-  con reintentos. Con deploy-mode fija en el mismo commit quién despliega (app.yaml → deployer): helm = deployer: helm (el ApplicationSet
-  lo ignora y despliega helm-deploy) · gitops = sin deployer (Argo CD reconcilia el cambio). Devuelve el commit GitOps.
+  Actualiza image.tag y sourceRevision del servicio en platform-gitops-aks y hace push; con deploy-mode fija quién
+  despliega (helm o Argo CD).
 author: DevSecOps
 
 inputs:

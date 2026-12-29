@@ -1,10 +1,7 @@
 name: jira-config
 description: >-
-  Configuración de Jira Cloud como código desde una carpeta del repositorio: estados (statuses.json), workflows
-  (workflows/*.json), esquema de tipos de issue (issuetype-scheme.json), esquema de workflows (workflow-scheme.json) y
-  reglas de Automation (automation/*.json, tal como las devuelve la Automation Rule Management API). plan muestra las
-  diferencias sin tocar Jira; apply crea o actualiza (idempotente; valida cada workflow con Jira antes de aplicarlo);
-  create-project crea un proyecto de software con los esquemas compartidos. Nunca borra estados, workflows ni reglas.
+  Configuración de Jira Cloud como código (estados, workflows, esquemas y Automation): plan, apply o create-project.
+  Nunca borra.
 author: DevSecOps
 
 inputs:

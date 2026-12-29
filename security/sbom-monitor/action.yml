@@ -1,8 +1,6 @@
 name: sbom-monitor
 description: >-
-  Vuelve a analizar imágenes ya desplegadas con la SBOM atestada en el build (Cosign + SPDX): detecta CVE publicados
-  después del despliegue sin reconstruir nada. Requiere login previo al registry. Una imagen que no se puede analizar
-  se informa como tal, nunca como limpia.
+  Vuelve a analizar imágenes desplegadas con su SBOM atestada para detectar CVE nuevos. Requiere login al registry.
 author: DevSecOps
 
 inputs:

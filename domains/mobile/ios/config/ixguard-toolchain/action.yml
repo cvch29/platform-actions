@@ -1,7 +1,6 @@
 name: mobile-ios-ixguard-toolchain
 description: >-
-  Agrega al ArchiveAction del scheme compartido la post-action que procesa el .xcarchive con el toolchain de iXGuard
-  y exporta TOOLCHAINS. Es idempotente: reemplaza la post-action previa en vez de duplicarla. Usa la gem xcodeproj.
+  Agrega al scheme la post-action de archive que procesa el .xcarchive con iXGuard. Idempotente.
 author: DevSecOps
 
 inputs:

@@ -1,8 +1,6 @@
 name: sca-scan
 description: >-
-  SCA de dependencias y licencias con Trivy (filesystem). Publica SARIF en Code Scanning y bloquea por severidad. Las
-  excepciones (CVE aceptados) son de plataforma: exceptions/<repo>.trivyignore de esta action, aprobadas por PR a
-  platform-actions; un .trivyignore del repo se ignora con un aviso.
+  SCA de dependencias con Trivy; publica SARIF y bloquea por severidad. Excepciones de plataforma por repo.
 author: DevSecOps
 
 inputs:

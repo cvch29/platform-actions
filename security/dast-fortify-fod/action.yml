@@ -1,8 +1,6 @@
 name: dast-fortify-fod
 description: >-
-  DAST con Fortify on Demand (DAST Automated) sobre el ambiente QA en la etapa del rc: inicia el escaneo del release ya
-  configurado en FoD. Es asíncrono: resultados y política en FoD. fcli se instala con la action oficial
-  fortify/github-action/setup.
+  Inicia un DAST con Fortify on Demand sobre QA. Asíncrono: resultados en FoD.
 author: DevSecOps
 
 inputs:

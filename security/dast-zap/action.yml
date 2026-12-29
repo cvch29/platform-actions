@@ -1,8 +1,6 @@
 name: dast-zap
 description: >-
-  DAST con OWASP ZAP sobre el ambiente QA en la etapa del rc: baseline o API scan con el OpenAPI del servicio. Falla con
-  hallazgos bloqueantes según las reglas de plataforma (rules.tsv de la action, iguales para todos los repos); un .zap/
-  del repo se ignora con un aviso. Las excepciones se piden a DevSecOps y se agregan aquí.
+  DAST con OWASP ZAP sobre QA (baseline o API scan). Falla con hallazgos bloqueantes según las reglas de plataforma.
 author: DevSecOps
 
 inputs:

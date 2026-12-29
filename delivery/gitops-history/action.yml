@@ -1,10 +1,7 @@
 name: gitops-history
 description: >-
-  Resuelve la versión destino de un rollback a partir del historial Git del repo GitOps
-  (envs/<ambiente>/<servicio>/values.yaml). Solo permite volver a versiones que YA estuvieron
-  desplegadas en ese ambiente y devuelve también el sourceRevision que tenían. En prod, con github-token,
-  descarta las versiones cuyo GitHub Release sigue en pre-release (su despliegue nunca se verificó).
-  Requiere checkout del repo GitOps con fetch-depth 0.
+  Resuelve la versión destino de un rollback desde el historial del repo GitOps: solo versiones ya desplegadas en ese
+  ambiente. Requiere checkout con fetch-depth 0.
 author: DevSecOps
 
 inputs:

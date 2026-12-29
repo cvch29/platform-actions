@@ -1,10 +1,7 @@
 name: gitops-diff
 description: >-
-  En un PR del repo GitOps (platform-gitops-aks) renderiza con Helm cada app afectada (envs/<env>/<servicio>/app.yaml o values.yaml) en la
-  base y en el head, igual que el ApplicationSet (chart en chartRevision + helm/values.yaml y values-<env>.yaml del
-  servicio en sourceRevision + values GitOps), y publica el diff de manifiestos en un comentario fijo del PR (Secrets
-  redactados). El chart sale de un checkout de platform-charts (charts-path). Requiere checkout de ambos repos con
-  fetch-depth 0 y helm en el PATH.
+  En un PR de platform-gitops-aks, renderiza con Helm las apps afectadas en base y head y comenta el diff de
+  manifiestos. Requiere checkout de ambos repos con fetch-depth 0.
 author: DevSecOps
 
 inputs:

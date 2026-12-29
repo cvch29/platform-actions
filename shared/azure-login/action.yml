@@ -1,10 +1,7 @@
 name: azure-login
 description: >-
-  Login a Azure con OIDC (federated credential, sin secreto; requiere permissions id-token write en el job) o con service
-  principal y client secret. El modo lo elige auth-type. Con identities (variable de organización AZURE_GH_IDENTITIES) y
-  OIDC, la identidad sale de los claims del token: repo_property_unidad, repo_property_equipo, repo_property_dominio,
-  repo_property_stack y environment forman la clave <unidad>/<equipo>/<dominio>/<stack>/<ambiente>. Si el repo no tiene esas
-  custom properties o la clave no existe, usa client-id.
+  Login a Azure con OIDC (requiere id-token: write) o con service principal; con identities elige la identidad según
+  las custom properties del repo.
 author: DevSecOps
 
 inputs:

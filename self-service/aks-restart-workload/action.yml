@@ -1,8 +1,7 @@
 name: aks-restart-workload
 description: >-
-  Reinicia los pods de un workload en AKS sin cambiar la versión: Rollout de Argo Rollouts (spec.restartAt, igual que
-  "kubectl argo rollouts restart" / la acción Restart de Argo CD) o Deployment (rollout restart). Rechaza el reinicio si
-  hay un despliegue en curso y espera a que el workload vuelva a estar sano. Ejecutar después de aks-connect.
+  Reinicia los pods de un Rollout o Deployment sin cambiar la versión y espera que vuelva a estar sano. Ejecutar
+  después de aks-connect.
 author: DevSecOps
 
 inputs:

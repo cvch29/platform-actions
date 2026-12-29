@@ -1,9 +1,7 @@
 name: mobile-ios-library-distribute
 description: >-
-  Librerías iOS binarias: con el XCFramework ya subido al registro, publica el podspec (Specs/<name>/<version>/<name>.podspec.json,
-  fuente http con sha256 y vendored_frameworks) en el repo de Specs de CocoaPods y, si la url es https, el Package.swift con
-  binaryTarget en el repo de distribución SPM más el tag <version>. Commits firmados por la App. Idempotente: si la versión ya
-  está publicada con el mismo contenido no hace nada; con otro contenido falla (una versión no se reemplaza).
+  Publica una librería iOS binaria ya subida al registro: podspec en el repo de Specs y Package.swift en el repo SPM.
+  Idempotente.
 author: DevSecOps
 
 inputs:

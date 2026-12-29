@@ -1,12 +1,7 @@
 name: platform-secrets-hv
 description: >-
-  Carga los secretos de plataforma de una app desde HashiCorp Vault. Las rutas están en platform-workflows
-  por capas, de general a específico (si un env se repite, gana la más específica): secrets-hv/<type>.yml,
-  secrets-hv/<type>-<unidad>-<stack>.yml (custom properties del repo) y secrets-hv/apps/<app-config>.yml.
-  Las que no existen se omiten. Cada archivo puede declarar vault.path (los siguientes lo heredan) y cada secreto
-  path propio: se hace una lectura por path (máximo 6). Los valores se exportan enmascarados al resto del job. Si un path no
-  se puede leer, sigue con los demás y avisa si no existe (404) o falta permiso (403); también avisa por cada key que
-  no existe en su path.
+  Carga los secretos de una app desde HashiCorp Vault (rutas por capas en platform-workflows) y los exporta
+  enmascarados.
 author: DevSecOps
 
 inputs:

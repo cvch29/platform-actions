@@ -1,7 +1,6 @@
 name: mobile-ios-dynatrace-symbols
 description: >-
-  Procesa y sube los dSYM de un build iOS a Dynatrace con DTXDssClient (solo macOS; se descarga de un repositorio
-  interno y se verifica su sha256) para simbolizar los crashes de esa versión. Token con scope DssFileManagement.
+  Sube los dSYM de un build iOS a Dynatrace para simbolizar crashes (solo macOS). Token con scope DssFileManagement.
 author: DevSecOps
 
 inputs:

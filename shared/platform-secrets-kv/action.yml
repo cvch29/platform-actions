@@ -1,10 +1,7 @@
 name: platform-secrets-kv
 description: >-
-  Carga los secretos de plataforma de una app desde Azure Key Vault (login por OIDC o service principal). Las referencias están en
-  platform-workflows por capas, de general a específico (si un env se repite, gana la más específica): secrets-kv/<type>.yml,
-  secrets-kv/<type>-<unidad>-<stack>.yml (custom properties del repo) y secrets-kv/apps/<app-config>.yml.
-  Las que no existen se omiten; cada capa puede declarar su propio Key Vault. Los valores se exportan enmascarados al resto
-  del job. Si un Key Vault no existe o no hay permiso, avisa y sigue con los demás.
+  Carga los secretos de una app desde Azure Key Vault (referencias por capas en platform-workflows) y los exporta
+  enmascarados.
 author: DevSecOps
 
 inputs:

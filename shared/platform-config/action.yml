@@ -1,10 +1,6 @@
 name: platform-config
 description: >-
-  Carga las variables de plataforma de una app desde platform-workflows (env-vars), versionadas y con historial. Lee el
-  por capas, de general a específico (si una variable se repite, gana la más específica): env-vars/<type>.yml (ej.
-  mobile-android, backend-ms, backend-fun), env-vars/<type>-<unidad>-<stack>.yml (custom properties del repo) y
-  env-vars/apps/<app-config>.yml. Las que no existen se omiten. Las exporta al resto del job. Los secretos se cargan con
-  platform-secrets-hv (HashiCorp Vault) o platform-secrets-kv (Azure Key Vault).
+  Carga las variables de plataforma de una app desde platform-workflows (env-vars por capas) y las exporta al job.
 author: DevSecOps
 
 inputs:

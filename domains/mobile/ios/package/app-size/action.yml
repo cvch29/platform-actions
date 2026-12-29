@@ -1,8 +1,7 @@
 name: mobile-ios-app-size
 description: >-
-  Tamaño de las IPA en el resumen del job (comprimido y payload sin comprimir) y presupuesto opcional: falla si una IPA
-  supera max-mb o crece más que max-growth-percent respecto de baseline-bytes (p. ej. la versión anterior de la misma IPA).
-  Sin herramientas externas.
+  Muestra el tamaño de las IPA y falla si superan max-mb o crecen más que max-growth-percent respecto de la versión
+  anterior.
 author: DevSecOps
 
 inputs:

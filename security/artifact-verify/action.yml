@@ -1,9 +1,7 @@
 name: artifact-verify
 description: >-
-  Verifica antes de desplegar que cada archivo tenga provenance SLSA (artifact-attest) firmada por un workflow de la
-  plataforma: busca las attestations por sha256 en la API de GitHub (sin GitHub CLI) y valida el bundle con Cosign
-  (firma, certificado e identidad del workflow). Cubre attestations de Sigstore public-good (repos públicos); un bundle
-  de la instancia de Sigstore de GitHub (repos privados con GHEC) falla con aviso. El job necesita attestations: read.
+  Verifica que cada archivo tenga provenance SLSA firmada por un workflow de la plataforma. Requiere attestations:
+  read.
 author: DevSecOps
 
 inputs:

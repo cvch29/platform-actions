@@ -1,11 +1,7 @@
 name: github-repo-create
 description: >-
-  Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su unidad/equipo:
-  custom properties unidad, equipo, dominio, stack; topics; permisos por rol (<unidad>-dev, <unidad>-dev-lt,
-  <unidad>-qa y seguridad write, operación read, plataforma admin; retira los equipos jerárquicos tribu-*/squad-*); ajustes de merge, seguridad (secret scanning + push protection, alertas de Dependabot)
-  y CODEOWNERS generado (* → <unidad>-dev-lt). Reejecutable: si el repo ya existe y pertenece al mismo equipo, reconcilia la configuración.
-  adopt: regulariza un repo EXISTENTE creado fuera del self-service y sin dueño (sin custom property ni topic de equipo):
-  le aplica la misma configuración sin crearlo. Nunca reasigna un repo que ya es de otro equipo.
+  Crea un repositorio (vacío o desde template) con su dueño, permisos, seguridad y CODEOWNERS; adopt regulariza uno
+  existente sin dueño.
 author: DevSecOps
 
 inputs:

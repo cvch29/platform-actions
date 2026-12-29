@@ -1,8 +1,6 @@
 name: mobile-ios-app-config
 description: >-
-  Configura el proyecto iOS antes de compilar: reemplaza placeholders en archivos con valores de variables de
-  entorno (una sola pasada, por palabra completa, sin sed), fija MARKETING_VERSION y CURRENT_PROJECT_VERSION en el
-  project.pbxproj y copia archivos (los .plist se validan con plutil). Los valores se enmascaran en el log.
+  Configura el proyecto iOS antes de compilar: reemplaza placeholders, fija versión y build number y copia archivos.
 author: DevSecOps
 
 inputs:

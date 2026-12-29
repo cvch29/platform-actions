@@ -1,8 +1,6 @@
 name: mobile-ios-keychain-import
 description: >-
-  Crea un keychain temporal con contraseña aleatoria, importa el certificado .p12 de firma (ruta o base64),
-  autoriza a codesign/xcodebuild sin diálogos y lo agrega al search list sin cambiar el keychain por defecto.
-  Al terminar el job (post) lo retira del search list y lo borra, también si el job falla.
+  Importa el certificado .p12 en un keychain temporal autorizado para codesign y lo borra al terminar el job.
 author: DevSecOps
 
 inputs:

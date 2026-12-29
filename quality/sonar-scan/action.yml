@@ -1,16 +1,7 @@
 name: sonar-scan
 description: >-
-  Análisis de calidad con SonarQube esperando el Quality Gate (falla el job si no pasa), para cualquier stack:
-  scanner maven (Java con Maven), gradle (Android / Kotlin / Java con Gradle) o cli (Node.js, Go, Python, Swift/iOS,
-  React Native). Dos tipos de análisis según el evento: pull_request → análisis de PR (pullrequest.key/branch/base);
-  push, workflow_dispatch o schedule (nocturno) → análisis de rama (branch.name). Siempre informa projectName y
-  projectVersion (<versión>-<run>). maven y gradle NO necesitan el plugin en el build del repo: maven lo invoca con
-  la versión fijada aquí y gradle lo inyecta con un init script (si el repo ya aplica org.sonarqube, usa el suyo).
-  Visibilidad para el desarrollador: descubre los reportes JaCoCo (maven / gradle) y genera un reporte de
-  cobertura interactivo (artifact jacoco-coverage-report); tras el análisis espera a SonarQube y publica
-  Quality Gate, métricas, issues y hotspots en el resumen del job, como anotaciones en el diff del PR y en un
-  reporte HTML (artifact sonar-report) con las líneas sin cubrir, el código de cada issue y la explicación de su
-  regla. El token necesita el permiso See Source Code para mostrar el código. El Quality Gate corta el job en el último paso, con el reporte ya publicado.
+  Análisis SonarQube para cualquier stack (maven, gradle o cli) esperando el Quality Gate; publica métricas, issues y
+  cobertura en el job.
 author: DevSecOps
 
 inputs:

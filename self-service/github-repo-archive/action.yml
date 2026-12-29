@@ -1,8 +1,6 @@
 name: github-repo-archive
 description: >-
-  Baja (archivado) de un repositorio de componente por la API de GitHub, sin Terraform: exige confirmación con el
-  nombre, nunca platform-*, y que no siga desplegado en GitOps (envs/<env>/<repo>). Agrega el topic decommissioned y
-  archiva. Idempotente: un repo ya archivado no se toca.
+  Archiva un repositorio de componente (con confirmación, nunca platform-* ni repos aún desplegados). Idempotente.
 author: DevSecOps
 
 inputs:

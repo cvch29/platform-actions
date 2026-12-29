@@ -1,8 +1,6 @@
 name: mobile-ios-firebase-test-lab
 description: >-
-  Pruebas en dispositivos reales / virtuales de Firebase Test Lab con gcloud, autenticando por Workload Identity Federation
-  (requiere id-token write): XCTest sobre el zip de xcodebuild build-for-testing. Resultados en el bucket de Test Lab y
-  resumen en el job; falla si alguna prueba falla.
+  Pruebas XCTest en Firebase Test Lab con Workload Identity Federation. Falla si alguna prueba falla.
 author: DevSecOps
 
 inputs:

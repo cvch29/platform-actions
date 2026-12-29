@@ -1,8 +1,7 @@
 name: build-task
 description: >-
-  Permite o rechaza el task de build que envía una app según allowlist.yml, que mantiene DevSecOps: stack, ambiente,
-  unidad dueña (custom property unidad) y repositorio. Un task que no está en la lista no se ejecuta. En produccion
-  exige además el mismo task con el que QA certificó el rc.
+  Permite o rechaza el task de build de una app según la allowlist de DevSecOps; en producción exige el mismo task que
+  certificó QA.
 author: DevSecOps
 
 inputs:

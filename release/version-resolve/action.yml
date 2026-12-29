@@ -1,12 +1,6 @@
 name: version-resolve
 description: >-
-  Calcula la versión desde el primer encabezado versionado de CHANGELOG.md (## [X.Y.Z]).
-  dev   -> vX.Y.Z-dev.<run_number> (si X.Y.Z ya fue liberada, la siguiente según los commits desde su tag:
-           ! o BREAKING CHANGE = major, feat = minor, resto = patch, igual que release-cut). Sin tag Git.
-  feat  -> vX.Y.Z-feat.<run_number>, misma versión que dev, para builds de ramas feat/feature/fix. Sin tag Git.
-  rc    -> siguiente vX.Y.Z-rc.N.
-  final -> vX.Y.Z y el último rc que se promoverá.
-  Requiere checkout con fetch-depth 0 (tags).
+  Calcula la versión (dev, feat, rc o final) desde CHANGELOG.md y los tags. Requiere fetch-depth 0.
 author: DevSecOps
 
 inputs:

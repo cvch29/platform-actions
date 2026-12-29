@@ -1,10 +1,7 @@
 name: mobile-android-dexguard-setup
 description: >-
-  Prepara DexGuard para el build de Gradle. Modo distribution: descarga el zip por HTTPS (TLS verificado), comprueba
-  su sha256, lo extrae en destination y exporta DEXGUARD_HOME. Modo gradle-plugin: escribe las credenciales del Maven
-  de Guardsquare en ~/.gradle/gradle.properties y, si se indica, una llave SSH con known_hosts explícito vía
-  GIT_SSH_COMMAND. Al final del job retira credenciales y llave. La licencia no pasa por esta action: DexGuard la lee
-  de DEXGUARD_LICENSE en el env del step de Gradle.
+  Prepara DexGuard para Gradle (distribución verificada por sha256 o plugin Maven de Guardsquare) y retira las
+  credenciales al terminar el job.
 author: DevSecOps
 
 inputs:

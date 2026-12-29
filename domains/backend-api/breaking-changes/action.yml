@@ -1,8 +1,7 @@
 name: backend-api-breaking-changes
 description: >-
-  Detecta cambios incompatibles en el contrato OpenAPI respecto a la rama base del PR (oasdiff).
-  Un breaking change exige versión MAJOR en el CHANGELOG o una nueva versión de ruta (/api/v2).
-  Requiere checkout con fetch-depth 0.
+  Detecta breaking changes en el contrato OpenAPI respecto a la rama base (oasdiff); exigen versión MAJOR o ruta
+  nueva. Requiere fetch-depth 0.
 author: DevSecOps
 
 inputs:

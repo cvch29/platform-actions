@@ -1,8 +1,6 @@
 name: db-migration
 description: >-
-  Migraciones de base de datos versionadas con Flyway o Liquibase (imágenes oficiales fijadas por digest):
-  validate / info para el PR y migrate antes del despliegue (el esquema debe ser compatible hacia atrás con la versión
-  que sigue corriendo durante el canary). Credenciales solo por variables de entorno del contenedor.
+  Migraciones de base de datos con Flyway o Liquibase: validate / info en el PR y migrate antes del despliegue.
 author: DevSecOps
 
 inputs:

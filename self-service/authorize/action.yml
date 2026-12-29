@@ -1,8 +1,7 @@
 name: authorize
 description: >-
-  Autoriza una operación de autoservicio: quien ejecuta el workflow debe pertenecer (con el rol pedido) a alguno de los
-  equipos dueños (equipo / unidad) o al equipo administrador de plataforma. Si el workflow lo dispara un dispatcher de
-  confianza (ej. el bot de Port), la autorización ya la hizo el portal y se registra el solicitante informado.
+  Autoriza una operación de autoservicio: quien ejecuta debe pertenecer a un equipo dueño o al de plataforma, salvo
+  que la dispare un dispatcher de confianza.
 author: DevSecOps
 
 inputs:

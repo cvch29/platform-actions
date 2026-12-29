@@ -1,8 +1,6 @@
 name: scorecard
 description: >-
-  OpenSSF Scorecard del repositorio (branch protection, pinning, tokens, revisiones, SAST, dependencias…): sube el
-  SARIF a Code scanning y deja el puntaje en el resumen. El job necesita security-events: write, id-token: write (si
-  publish-results) y contents/actions: read; checkout con persist-credentials: false.
+  OpenSSF Scorecard del repositorio: sube el SARIF a Code Scanning y deja el puntaje en el resumen.
 author: DevSecOps
 
 inputs:

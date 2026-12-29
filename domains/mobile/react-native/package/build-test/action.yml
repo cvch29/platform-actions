@@ -1,9 +1,7 @@
 name: mobile-react-native-build-test
 description: >-
-  Calidad de la capa JS/TS de una app React Native: type-check, lint, pruebas (jest) con cobertura lcov
-  y verificación de configuración Expo (expo-doctor). Si el script de pruebas ejecuta jest, genera además el reporte
-  de ejecución de pruebas para Sonar (Generic Test Execution) con los archivos bajo tests-dir. Ejecutar después de
-  mobile/react-native/config/setup.
+  Calidad JS/TS de React Native: type-check, lint, jest con cobertura y expo-doctor. Ejecutar después de
+  react-native/config/setup.
 author: DevSecOps
 
 inputs:

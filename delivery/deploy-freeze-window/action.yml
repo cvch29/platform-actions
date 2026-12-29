@@ -1,7 +1,7 @@
 name: deploy-freeze-window
 description: >-
-  Administra las ventanas de congelamiento de producción en la variable de organización DEPLOY_FREEZE (JSON): enable
-  crea o actualiza una ventana, except exceptúa un repositorio y disable la elimina. Las ventanas vencidas se depuran.
+  Administra las ventanas de congelamiento de producción (variable de organización DEPLOY_FREEZE): enable, except o
+  disable.
 author: DevSecOps
 
 inputs:

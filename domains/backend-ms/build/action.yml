@@ -1,7 +1,6 @@
 name: backend-ms-build
 description: >-
-  Build del microservicio según su stack (java | nodejs | golang) en un solo paso visible: setup + build sin pruebas
-  (ya corrieron en el PR con backend-ms/test) + runtime listo para la imagen. Sin Sonar: no descarga sus actions.
+  Build del microservicio según su stack (java | nodejs | golang) sin pruebas y deja el runtime listo para la imagen.
 author: DevSecOps
 
 inputs:

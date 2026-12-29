@@ -1,9 +1,6 @@
 name: platform-azure-login
 description: >-
-  Login a Azure de los pipelines de apps según el origen de los secretos (variable SECRETS_PROVIDER). hv: service
-  principal con AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID y AZURE_SUBSCRIPTION_ID leídos de HashiCorp Vault
-  (declarados en platform-workflows/secrets-hv por capas; si el job ya leyó Vault con platform-secrets-hv para ese ambiente, no se vuelve a leer; tenant y
-  subscription pueden venir de los inputs). kv o none: OIDC con client-id o la identidad de AZURE_GH_IDENTITIES.
+  Login a Azure de las apps según SECRETS_PROVIDER: hv = service principal leído de Vault; kv o none = OIDC.
 author: DevSecOps
 
 inputs:

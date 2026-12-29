@@ -1,9 +1,7 @@
 name: mobile-android-crashlytics-symbols
 description: >-
-  Sube los símbolos de un build Android a Firebase Crashlytics: mapping.txt de R8/ProGuard con firebase-tools
-  (crashlytics:mappingfile:upload) y el recurso XML con el mapping file id que el plugin de Gradle de Crashlytics
-  compiló en la app, más los símbolos nativos .so opcionales. Autentica por Workload Identity Federation (requiere
-  id-token write).
+  Sube los símbolos de un build Android (mapping.txt y .so opcionales) a Firebase Crashlytics. Autentica por Workload
+  Identity Federation.
 author: DevSecOps
 
 inputs:

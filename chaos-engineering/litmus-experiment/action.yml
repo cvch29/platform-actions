@@ -1,8 +1,6 @@
 name: litmus-experiment
 description: >-
-  Ejecuta un experimento de chaos engineering (plantilla ChaosEngine de platform-chaos-engineering)
-  contra el servicio y valida la hipótesis de estado estable (probes). Las plantillas son genéricas:
-  __SERVICE__, __NAMESPACE__, __PORT__ y __PROBE_PATH__ se sustituyen aquí. Falla si el verdict no es Pass.
+  Ejecuta un experimento Litmus de platform-chaos-engineering contra el servicio y falla si el verdict no es Pass.
   Requiere aks-connect previo.
 author: DevSecOps
 

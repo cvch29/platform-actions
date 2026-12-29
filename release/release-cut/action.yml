@@ -1,16 +1,7 @@
 name: release-cut
 description: >-
-  Corta la rama de estabilización desde la base correcta (camino recomendado; si se crea a mano, shared-validation
-  rechaza en la etapa release una rama que no parta de su base).
-  Trunk-Based Development · release: release/X.Y.Z desde main · hotfix: release/X.Y.Z desde el tag publicado.
-  type release: desde main; versión indicada o calculada de los commits desde la última versión publicada
-  (! o BREAKING CHANGE = major, feat = minor, resto = patch). Mueve [Unreleased] a "## [X.Y.Z] - fecha" en la rama y abre
-  el PR chore/release-X.Y.Z -> main con el mismo cambio (auto-merge tras revisión), para que la próxima versión no repita
-  esas entradas. Si el CHANGELOG ya tiene "## [X.Y.Z]" como primera versión, solo crea la rama.
-  type hotfix: desde el tag publicado (from-tag o el último); versión = patch siguiente. Agrega "## [X.Y.Z] - fecha" vacía:
-  los fixes llegan de main con el label cherry-pick/X.Y.Z (o cherry-pick, la rama queda activa hasta publicarse).
-  Los commits se crean con la API GraphQL (createCommitOnBranch) y el token de la App: GitHub los firma. La rama nueva
-  dispara workflow-qa.yml (push a release/*): rc.1 -> qa -> gates -> prod. Requiere checkout con fetch-depth 0 y tags.
+  Corta release/X.Y.Z desde main (release) o desde el tag publicado (hotfix) y actualiza el CHANGELOG. Requiere
+  fetch-depth 0 y tags.
 author: DevSecOps
 
 inputs:

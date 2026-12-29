@@ -1,13 +1,7 @@
 name: backend-api-apim-api
 description: >-
-  APIs en Azure API Management definidas en el repo: <api-directory>/api.yml (id, ruta pública, productos, suscripción y
-  backend por ambiente), el contrato OpenAPI, policy.xml de la API (opcional; sin él aplica la base de plataforma) y
-  operations/<operationId>.xml. validate revisa todo sin tocar Azure (cada política debe tener <base /> en sus cuatro
-  secciones). publish crea una revisión nueva con el contrato y las políticas, vincula la API a sus productos, la marca
-  como actual y conserva solo las últimas keep-revisions. Idempotente: si la versión ya es la actual no hace nada; si es
-  una revisión anterior (rollback) solo la vuelve a marcar como actual. smoke llama sin credenciales a las operaciones GET
-  sin parámetros de ruta en gateway-url: falla con 404 o 5xx, y si la API exige suscripción espera 401. Instancia, productos y named values los gestiona
-  plataforma con Terraform. publish requiere azure-login previo con API Management Service Contributor sobre la instancia.
+  APIs de Azure API Management definidas en el repo: validate (sin tocar Azure), publish (revisión nueva) y smoke.
+  publish requiere azure-login previo.
 author: DevSecOps
 
 inputs:

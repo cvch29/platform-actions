@@ -1,8 +1,7 @@
 name: dynatrace-deployment
 description: >-
-  Registra el despliegue en Dynatrace (evento CUSTOM_DEPLOYMENT de la Events API v2 sobre las entidades del servicio,
-  con versión, ambiente, commit y enlace al pipeline) para correlacionarlo con los problemas que detecte Davis. Con
-  verify-minutes > 0 espera ese tiempo y revisa los problemas abiertos desde el despliegue.
+  Registra el despliegue en Dynatrace (evento CUSTOM_DEPLOYMENT); con verify-minutes revisa los problemas abiertos
+  después.
 author: DevSecOps
 
 inputs:

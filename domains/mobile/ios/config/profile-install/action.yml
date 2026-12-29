@@ -1,8 +1,6 @@
 name: mobile-ios-profile-install
 description: >-
-  Instala perfiles .mobileprovision como <UUID>.mobileprovision en la carpeta clásica
-  (~/Library/MobileDevice/Provisioning Profiles) y en la de Xcode 16+ (~/Library/Developer/Xcode/UserData/Provisioning
-  Profiles). Con suffix deja además una copia <nombre>_<suffix>.mobileprovision en el directorio de trabajo.
+  Instala perfiles .mobileprovision en las carpetas de Xcode (clásica y 16+).
 author: DevSecOps
 
 inputs:

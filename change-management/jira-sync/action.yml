@@ -1,11 +1,7 @@
 name: jira-sync
 description: >-
-  Sincroniza con Jira los tickets de un cambio: los obtiene de claves explícitas, de un texto (título del PR) o de los
-  commits entre dos refs del repositorio, y a cada uno le agrega un comentario, la fixVersion (la crea en el proyecto si
-  falta; opcionalmente la marca liberada) y una transición de estado. Jira Cloud (user-email + API token, API v3) o
-  Server / Data Center (Personal Access Token, API v2). Una subtarea se resuelve a su historia padre: comentario, fixVersion y transición van al padre, una vez por
-  historia. Con validate, un ticket inexistente, cerrado o épica falla el paso;
-  los demás errores de Jira son avisos salvo fail-on-error.
+  Sincroniza los tickets Jira de un cambio (claves, título del PR o commits): comentario, fixVersion y transición.
+  Jira Cloud o Server / Data Center.
 author: DevSecOps
 
 inputs:

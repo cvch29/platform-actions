@@ -1,7 +1,6 @@
 name: mobile-ios-xcode-select
 description: >-
-  Selecciona una versión de Xcode ya instalada en el runner macOS (xcode-select, sin descargar nada). latest-stable =
-  la mayor sin beta ni release candidate; "26.1" = Xcode_26.1 o el mayor 26.1.x; "26" = el mayor 26.x estable.
+  Selecciona una versión de Xcode ya instalada en el runner macOS (latest-stable, mayor o mayor.menor).
 author: DevSecOps
 
 inputs:

@@ -1,12 +1,7 @@
 name: release-readiness
 description: >-
-  Verifica que una versión certificada por QA puede desplegarse a producción (orquestadores workflow-*-prod).
-  El tag final vX.Y.Z lo crea SOLO el sign-off de QA del pipeline de release (environment release-approval, después de los
-  gates de qa) con la App de plataforma, junto con su GitHub Release en pre-release. Comprueba: el tag existe, su
-  Release sigue en pre-release (publicado = ya está en prod: usar rollback para volver a una versión), el Release lo
-  creó la App de plataforma, el rc de origen apunta al mismo commit y (opcional) el commit ya está integrado en la
-  rama de producción. Reintento: un despliegue a prod fallido deja el Release en pre-release, así que se puede
-  re-ejecutar con la misma versión. Requiere checkout con fetch-depth 0.
+  Verifica que una versión certificada por QA puede ir a producción (tag, Release en pre-release y rc de origen).
+  Requiere fetch-depth 0.
 author: DevSecOps
 
 inputs:
