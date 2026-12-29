@@ -74,6 +74,30 @@ outputs:
   sonar-summary:
     description: "JSON con el detalle del análisis de SonarQube (vacío si no corrió Sonar)."
     value: ${{ steps.sonar-jvm.outputs.summary || steps.sonar-npm.outputs.summary }}
+  reports-artifact-name:
+    description: "Reportes de pruebas: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.build-maven.outputs.reports-artifact-name || steps.build-npm.outputs.reports-artifact-name }}
+  reports-artifact-path:
+    description: "Reportes de pruebas: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.build-maven.outputs.reports-artifact-path || steps.build-npm.outputs.reports-artifact-path }}
+  test-results-artifact-name:
+    description: "Resultados de pruebas (JUnit y cobertura): nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-test-results.outputs.name }}
+  test-results-artifact-path:
+    description: "Resultados de pruebas (JUnit y cobertura): rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-test-results.outputs.path }}
+  sonar-report-artifact-name:
+    description: "Reporte de Sonar: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.sonar-jvm.outputs.sonar-report-artifact-name || steps.sonar-npm.outputs.sonar-report-artifact-name }}
+  sonar-report-artifact-path:
+    description: "Reporte de Sonar: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.sonar-jvm.outputs.sonar-report-artifact-path || steps.sonar-npm.outputs.sonar-report-artifact-path }}
+  jacoco-report-artifact-name:
+    description: "Reporte HTML de JaCoCo: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.sonar-jvm.outputs.jacoco-report-artifact-name || steps.sonar-npm.outputs.jacoco-report-artifact-name }}
+  jacoco-report-artifact-path:
+    description: "Reporte HTML de JaCoCo: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.sonar-jvm.outputs.jacoco-report-artifact-path || steps.sonar-npm.outputs.jacoco-report-artifact-path }}
 
 runs:
   using: composite
@@ -128,6 +152,7 @@ runs:
         working-directory: ${{ inputs.working-directory }}
 
     - name: Build and test
+      id: build-maven
       if: inputs.mode == 'verify' && inputs.stack == 'maven'
       uses: cvch29/platform-actions/domains/backend-ms/java/build-test@main
       with:
@@ -147,6 +172,7 @@ runs:
         ./gradlew --no-daemon "${ARGS[@]}"
 
     - name: Build and test
+      id: build-npm
       if: inputs.mode == 'verify' && inputs.stack == 'npm'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/build-test@main
       with:
@@ -169,13 +195,15 @@ runs:
           **/build/reports/jacoco/**/*.xml
           **/coverage/lcov.info
 
-    - name: Upload test results
+    - name: Artifact · test results
+      id: artifact-test-results
       if: always() && inputs.mode == 'verify' && steps.tests.outputs.results-path != ''
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: test-results-${{ github.run_attempt }}
-        path: ${{ steps.tests.outputs.results-path }}
-        retention-days: 30
+      shell: bash
+      env:
+        ARTIFACT_NAME: test-results-${{ github.run_attempt }}
+        ARTIFACT_PATH: ${{ steps.tests.outputs.results-path }}
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
     - name: Sonar
       id: sonar-jvm

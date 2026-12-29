@@ -20,6 +20,14 @@ inputs:
     required: false
     default: "read"
 
+outputs:
+  dist-artifact-name:
+    description: "Nombre del artifact del runtime; el workflow lo sube con actions/upload-artifact."
+    value: ${{ steps.runtime-java.outputs.dist-artifact-name || steps.runtime-nodejs.outputs.dist-artifact-name || steps.runtime-golang.outputs.dist-artifact-name }}
+  dist-artifact-path:
+    description: "Ruta del runtime (target/extracted o .dist) a subir como artifact."
+    value: ${{ steps.runtime-java.outputs.dist-artifact-path || steps.runtime-nodejs.outputs.dist-artifact-path || steps.runtime-golang.outputs.dist-artifact-path }}
+
 runs:
   using: composite
   steps:
@@ -44,10 +52,9 @@ runs:
         run-tests: "false"
 
     - name: Runtime
+      id: runtime-java
       if: inputs.stack == 'java'
       uses: cvch29/platform-actions/domains/backend-ms/java/dist@main
-      with:
-        upload: "false"
 
     - name: Setup Node.js
       if: inputs.stack == 'nodejs'
@@ -63,10 +70,9 @@ runs:
         run-tests: "false"
 
     - name: Runtime
+      id: runtime-nodejs
       if: inputs.stack == 'nodejs'
       uses: cvch29/platform-actions/domains/backend-ms/nodejs/dist@main
-      with:
-        upload: "false"
 
     - name: Setup Go
       if: inputs.stack == 'golang'
@@ -82,10 +88,10 @@ runs:
         run-tests: "false"
 
     - name: Runtime
+      id: runtime-golang
       if: inputs.stack == 'golang'
       uses: cvch29/platform-actions/domains/backend-ms/golang/dist@main
       with:
         build-task: ${{ inputs.build-task || 'build ./cmd/server' }}
         version: ${{ inputs.version }}
-        upload: "false"
 

@@ -50,6 +50,14 @@ inputs:
     required: false
     default: ""
 
+outputs:
+  reports-artifact-name:
+    description: "Reportes de Kobiton: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.name }}
+  reports-artifact-path:
+    description: "Reportes de Kobiton: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.path }}
+
 runs:
   using: composite
   steps:
@@ -122,12 +130,13 @@ runs:
         npm ci --no-audit --no-fund
         npx wdio run "wdio.$PLATFORM.conf.ts" --suite "$SUITE"
 
-    - name: Upload reports
+    - name: Artifact · reports
+      id: artifact-reports
       if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: kobiton-${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
-        path: .testing/mobile/reports/
-        retention-days: 14
-        if-no-files-found: warn
-        include-hidden-files: true
+      shell: bash
+      env:
+        ARTIFACT_NAME: kobiton-${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+        ARTIFACT_PATH: .testing/mobile/reports/
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
+

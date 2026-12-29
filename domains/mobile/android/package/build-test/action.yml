@@ -21,6 +21,12 @@ outputs:
   variant:
     description: "Variante para Sonar: <flavor>Debug del primer task test, lint o assemble con flavor; si no hay, debug (con flavors, Sonar usa los isDefault)."
     value: ${{ steps.test.outputs.variant }}
+  reports-artifact-name:
+    description: "Reportes de pruebas: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.name }}
+  reports-artifact-path:
+    description: "Reportes de pruebas: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.path }}
 
 runs:
   using: composite
@@ -44,13 +50,15 @@ runs:
         read -ra TASKS <<< "$TASK"
         "$GRADLE" --no-daemon "${TASKS[@]}"
 
-    - name: Upload reports
+    - name: Artifact · reports
+      id: artifact-reports
       if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: android-reports-${{ github.run_id }}-${{ github.run_attempt }}
-        path: |
+      shell: bash
+      env:
+        ARTIFACT_NAME: android-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        ARTIFACT_PATH: |
           ${{ inputs.working-directory }}/*/build/reports/
           ${{ inputs.working-directory }}/*/build/test-results/
-        retention-days: 7
-        if-no-files-found: warn
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
+

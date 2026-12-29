@@ -12,29 +12,24 @@ inputs:
     description: "Jar ejecutable en target/ cuando hay más de uno. Vacío = se detecta (Quarkus fast-jar, *-runner.jar o el único jar ejecutable)."
     required: false
     default: ""
-  upload:
-    description: "Publicar el runtime como artifact (false cuando la imagen se construye en el mismo job)."
-    required: false
-    default: "true"
-  artifact-name:
-    description: "Nombre del artifact a publicar (evidencia del runtime probado)."
-    required: false
-    default: "app-dist"
   working-directory:
     description: "Directorio del proyecto Maven."
     required: false
     default: "."
 
 outputs:
-  artifact-name:
-    description: "Nombre del artifact publicado."
-    value: ${{ inputs.artifact-name }}
   layout:
     description: "Empaquetado detectado: spring-boot | quarkus | jar."
     value: ${{ steps.extract.outputs.layout }}
   jar:
     description: "Jar de origen (relativo al proyecto)."
     value: ${{ steps.extract.outputs.jar }}
+  dist-artifact-name:
+    description: "Nombre del artifact del runtime; el workflow lo sube con actions/upload-artifact."
+    value: ${{ steps.artifact-dist.outputs.name }}
+  dist-artifact-path:
+    description: "Ruta del runtime a subir como artifact."
+    value: ${{ steps.artifact-dist.outputs.path }}
 
 runs:
   using: composite
@@ -99,12 +94,11 @@ runs:
           echo "| $LAYOUT | \`$SRC\` | \`$OUT\` |"; } >> "$GITHUB_STEP_SUMMARY"
         du -sh "$OUT"/* 2>/dev/null || true
 
-    - name: Upload artifact
-      if: inputs.upload == 'true'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: ${{ inputs.artifact-name }}
-        path: ${{ inputs.working-directory }}/target/extracted/
-        include-hidden-files: true
-        retention-days: 3
-        if-no-files-found: error
+    - name: Artifact · dist
+      id: artifact-dist
+      shell: bash
+      env:
+        ARTIFACT_NAME: app-dist
+        ARTIFACT_PATH: ${{ inputs.working-directory }}/target/extracted/
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path=$ARTIFACT_PATH"; } >> "$GITHUB_OUTPUT"

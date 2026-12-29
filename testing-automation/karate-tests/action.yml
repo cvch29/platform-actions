@@ -51,6 +51,14 @@ inputs:
     required: false
     default: ""
 
+outputs:
+  reports-artifact-name:
+    description: "Reportes de Karate: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.name }}
+  reports-artifact-path:
+    description: "Reportes de Karate: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.path }}
+
 runs:
   using: composite
   steps:
@@ -125,15 +133,15 @@ runs:
         mvn -B -ntp test -Dtest=KarateRunnerTest \
           -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL"
 
-    - name: Upload reports
+    - name: Artifact · reports
+      id: artifact-reports
       if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: karate-${{ inputs.suite }}-${{ inputs.environment }}-${{ github.run_id }}-${{ github.run_attempt }}
-        path: .testing/target/karate-reports/
-        retention-days: 14
-        if-no-files-found: warn
-        include-hidden-files: true
+      shell: bash
+      env:
+        ARTIFACT_NAME: karate-${{ inputs.suite }}-${{ inputs.environment }}-${{ github.run_id }}-${{ github.run_attempt }}
+        ARTIFACT_PATH: .testing/target/karate-reports/
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
     - name: Stop port-forward
       if: always() && steps.pf.outputs.pid != ''

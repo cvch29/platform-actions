@@ -58,7 +58,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 |---|---|---|---|---|---|---|---|
 | `setup` | Temurin + Maven | Node + npm | Go | Python + pip | JDK + SDK + Gradle | Xcode + XcodeGen + Pods | Node + `expo prebuild` |
 | `build-test` (`run-tests: false` = solo compilar) | `mvn verify` + JaCoCo | `npm ci` + audit signatures + lint + jest + build | gofmt + vet + `-race` + cobertura + govulncheck | ruff + pytest-cov + pip-audit | lint + unit + JaCoCo + assembleDebug | xcodebuild test + xccov→Sonar | tsc + eslint + jest + expo-doctor |
-| artefacto (`dist`: `upload: false` cuando la imagen se construye en el mismo job) | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
+| artefacto (`dist` deja el runtime en `target/extracted` o `.dist` y expone `dist-artifact-*`; el workflow lo sube como `app-dist`) | `dist`: capas Spring Boot | `dist`: `dist/` + deps prod | `dist`: binario estático | `package`: zip Run-From-Package | `build-release`: AAB/APK firmados | `build-release`: IPA firmado | android/ios `build-release` |
 
 **Caché de dependencias** (input `cache` de cada `setup`; misma regla en todos los stacks):
 
@@ -199,6 +199,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 - Datos controlables por usuarios solo vía `env:`; nunca se escribe en `GITHUB_ENV`/`GITHUB_PATH` (se usan outputs de step), salvo rutas de herramientas validadas que los pasos siguientes necesitan como entorno (`shared/github-api`, `android/config/sdk-setup`).
 - `ci-lint.yml` exige la estructura `<dominio>/<action>/action.yml`, inputs documentados y usados, y pinning; y para las actions JavaScript, formato + typecheck + tests + build (pnpm).
 - `domains/` agrupa las actions específicas de un tipo de componente; el resto de dominios son transversales a todos los stacks.
+- Ninguna action sube artifacts: las que generan reportes o binarios exponen los outputs `<tipo>-artifact-name` y `<tipo>-artifact-path` (`reports`, `test-results`, `sonar-report`, `jacoco-report`, `dist`), y el workflow que las llama sube con `actions/upload-artifact` en su propio step, con `if: ${{ !cancelled() && steps.<id>.outputs.<tipo>-artifact-path != '' }}`, la retención y `if-no-files-found`. Así el artifact queda visible en el workflow y no se pierde dentro de la action. Las actions que agrupan a otras (`backend-ms/test`, `library/build`, `mobile/*/package/test`) reenvían esos outputs.
 - SemVer: mover o renombrar una action = MAJOR (v2 → v3 al crear `domains/` y mover `setup-java-maven`, `maven-verify` y `java-app-dist`).
 
 ## Actions JavaScript

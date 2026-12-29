@@ -18,6 +18,14 @@ inputs:
     required: false
     default: "/v3/api-docs"
 
+outputs:
+  reports-artifact-name:
+    description: "Reporte de ZAP (api): nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.name }}
+  reports-artifact-path:
+    description: "Reporte de ZAP (api): rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.path }}
+
 runs:
   using: composite
   steps:
@@ -66,11 +74,13 @@ runs:
           zap-api-scan.py -t "${URL}${OAS}" -f openapi -c rules.tsv -r report.html -J report.json -I || RC=$?
         [[ "${RC:-0}" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
 
-    - name: Report
+    - name: Artifact · reports
+      id: artifact-reports
       if: always() && inputs.scan-type == 'api'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: zap-api-${{ github.run_id }}-${{ github.run_attempt }}
-        path: zap-out/
-        retention-days: 30
-        if-no-files-found: warn
+      shell: bash
+      env:
+        ARTIFACT_NAME: zap-api-${{ github.run_id }}-${{ github.run_attempt }}
+        ARTIFACT_PATH: zap-out/
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
+

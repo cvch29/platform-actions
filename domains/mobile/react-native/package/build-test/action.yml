@@ -24,6 +24,12 @@ outputs:
   test-execution-report:
     description: "Ruta del reporte de ejecución para Sonar relativa a working-directory (vacío si no se generó)."
     value: ${{ steps.report.outputs.path }}
+  reports-artifact-name:
+    description: "Reportes de pruebas: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.name }}
+  reports-artifact-path:
+    description: "Reportes de pruebas: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-reports.outputs.path }}
 
 runs:
   using: composite
@@ -60,11 +66,13 @@ runs:
         node "$GITHUB_ACTION_PATH/jest.mjs" convert "$RUNNER_TEMP/jest-results.json" coverage/sonar-test-execution.xml "$TESTS_DIR"
         [[ -f coverage/sonar-test-execution.xml ]] && echo "path=coverage/sonar-test-execution.xml" >> "$GITHUB_OUTPUT" || true
 
-    - name: Upload reports
+    - name: Artifact · reports
+      id: artifact-reports
       if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: rn-reports-${{ github.run_id }}-${{ github.run_attempt }}
-        path: ${{ inputs.working-directory }}/coverage/
-        retention-days: 7
-        if-no-files-found: warn
+      shell: bash
+      env:
+        ARTIFACT_NAME: rn-reports-${{ github.run_id }}-${{ github.run_attempt }}
+        ARTIFACT_PATH: ${{ inputs.working-directory }}/coverage/
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
+

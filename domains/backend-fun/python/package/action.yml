@@ -28,6 +28,12 @@ outputs:
   sha256:
     description: "sha256 del zip."
     value: ${{ steps.zip.outputs.sha256 }}
+  dist-artifact-name:
+    description: "Paquete .dist: nombre del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-dist.outputs.name }}
+  dist-artifact-path:
+    description: "Paquete .dist: rutas del artifact que sube el workflow (vacío = nada que subir)."
+    value: ${{ steps.artifact-dist.outputs.path }}
 
 runs:
   using: composite
@@ -57,10 +63,12 @@ runs:
         echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
         echo "### Paquete \`function-$VERSION.zip\` sha256 \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Upload artifact
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: ${{ inputs.artifact-name }}
-        path: ${{ inputs.working-directory }}/.dist/
-        retention-days: 7
-        if-no-files-found: error
+    - name: Artifact · package
+      id: artifact-dist
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        ARTIFACT_PATH: ${{ inputs.working-directory }}/.dist/
+      run: |
+        { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
+
