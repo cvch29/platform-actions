@@ -2,7 +2,7 @@ name: platform-azure-login
 description: >-
   Login a Azure de los pipelines de apps según el origen de los secretos (variable SECRETS_PROVIDER). hv: service
   principal con AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID y AZURE_SUBSCRIPTION_ID leídos de HashiCorp Vault
-  (declarados en platform-workflows/secrets-hv por capas; si el job ya los cargó, no se vuelven a leer; tenant y
+  (declarados en platform-workflows/secrets-hv por capas; si el job ya leyó Vault con platform-secrets-hv para ese ambiente, no se vuelve a leer; tenant y
   subscription pueden venir de los inputs). kv o none: OIDC con client-id o la identidad de AZURE_GH_IDENTITIES.
 author: DevSecOps
 
@@ -93,19 +93,26 @@ runs:
         PROVIDER: ${{ inputs.secrets-provider }}
         ENVIRONMENT: ${{ inputs.environment }}
         HAS_SP: ${{ env.AZURE_CLIENT_ID != '' && env.AZURE_CLIENT_SECRET != '' }}
+        HV_LOADED: ${{ env.PLATFORM_SECRETS_HV_LOADED }}
       run: |
         set -euo pipefail
         [[ "$PROVIDER" =~ ^(hv|kv|none)$ ]] || { echo "::error::secrets-provider (variable SECRETS_PROVIDER) debe ser hv | kv | none: '$PROVIDER'"; exit 1; }
-        case "$ENVIRONMENT" in
-          dev|desarrollo) CFG=desarrollo ;;
-          qa|release|calidad) CFG=calidad ;;
-          prod|produccion) CFG=produccion ;;
-          *) CFG="" ;;
-        esac
+        cfg() {
+          case "$1" in
+            dev|desarrollo) echo desarrollo ;;
+            qa|release|calidad) echo calidad ;;
+            prod|produccion) echo produccion ;;
+          esac
+        }
+        CFG=$(cfg "$ENVIRONMENT")
         LOAD=false
         if [[ "$PROVIDER" == "hv" && "$HAS_SP" != "true" ]]; then
           [[ -n "$CFG" ]] || { echo "::error::environment inválido para leer el service principal de Vault: '$ENVIRONMENT'"; exit 1; }
-          LOAD=true
+          if [[ -n "$HV_LOADED" && "$(cfg "$HV_LOADED")" == "$CFG" ]]; then
+            echo "Vault ($CFG) ya se leyó en este job (Platform secrets · HashiCorp Vault): no se vuelve a consultar"
+          else
+            LOAD=true
+          fi
         fi
         { echo "auth=$([[ "$PROVIDER" == "hv" ]] && echo service-principal || echo oidc)"; echo "environment=$CFG"; echo "load=$LOAD"; } >> "$GITHUB_OUTPUT"
         echo "Azure login · secrets-provider $PROVIDER → $([[ "$PROVIDER" == "hv" ]] && echo 'service principal (Vault)' || echo OIDC)"
@@ -142,6 +149,7 @@ runs:
         HAS_SECRET: ${{ env.AZURE_CLIENT_SECRET != '' }}
         HAS_TENANT: ${{ env.AZURE_TENANT_ID != '' || inputs.tenant-id != '' }}
         HAS_SUB: ${{ env.AZURE_SUBSCRIPTION_ID != '' || inputs.subscription-id != '' }}
+        HV_LOADED: ${{ env.PLATFORM_SECRETS_HV_LOADED }}
       run: |
         set -euo pipefail
         MISSING=()
@@ -150,6 +158,7 @@ runs:
         [[ "$HAS_TENANT" == "true" ]] || MISSING+=(AZURE_TENANT_ID)
         [[ "$HAS_SUB" == "true" ]] || MISSING+=(AZURE_SUBSCRIPTION_ID)
         if (( ${#MISSING[@]} )); then
+          [[ -z "$HV_LOADED" ]] || echo "::error::El paso Platform secrets · HashiCorp Vault de este job no cargó ${MISSING[*]}: revisa sus advertencias y su resumen (path inexistente, sin permiso o key faltante)"
           echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} del service principal. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<unidad>-<stack>.yml o apps/<app>.yml) y créalos en Vault"
           exit 1
         fi

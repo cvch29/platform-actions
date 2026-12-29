@@ -232,6 +232,7 @@ runs:
       env:
         VAULT_URL: ${{ inputs.vault-url }}
         PREFIX: ${{ inputs.vault-prefix || inputs.environment }}
+        ENVIRONMENT: ${{ inputs.environment }}
         ROLE_ID: ${{ inputs.vault-role-id }}
         SECRET_ID: ${{ inputs.vault-secret-id }}
         F1: ${{ steps.plan.outputs.file-1 }}
@@ -293,6 +294,7 @@ runs:
           printf '%s' "$ROWS"
         } >> "$GITHUB_STEP_SUMMARY"
         [[ "$FAILED" -eq 0 ]] || echo "::notice::$FAILED path(s) de Vault sin cargar completos: el job continúa sin esas variables"
+        echo "PLATFORM_SECRETS_HV_LOADED=$ENVIRONMENT" >> "$GITHUB_ENV"
 
     - name: Clean platform config
       if: always() && inputs.app-config != ''
