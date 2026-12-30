@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 
-import type { Cleaned, Ecosystem } from './types.js';
+import { DETECT } from '@platform-actions/lib/dependency-config';
+
+import type { Ecosystem } from './types.js';
 
 const xml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -42,58 +44,9 @@ export function mavenSettings(o: MavenOptions): string {
   ].join('\n');
 }
 
-const POM_BLOCKS =
-  /[ \t]*<(repositories|pluginRepositories|distributionManagement)\b[^>]*?(\/>|>[\s\S]*?<\/\1\s*>)[ \t]*\r?\n?/g;
-const POM_PROPS =
-  /[ \t]*<(altDeploymentRepository|altReleaseDeploymentRepository|altSnapshotDeploymentRepository)>[\s\S]*?<\/\1\s*>[ \t]*\r?\n?/g;
-
-export function cleanPom(xml: string): Cleaned {
-  const removed: string[] = [];
-  const text = xml
-    .replace(POM_BLOCKS, (_m, tag: string) => {
-      removed.push(`<${tag}>`);
-      return '';
-    })
-    .replace(POM_PROPS, (_m, tag: string) => {
-      removed.push(`<${tag}>`);
-      return '';
-    });
-  return { text, removed: [...new Set(removed)] };
-}
-
-const MAVEN_FLAG_WITH_VALUE = new Set(['-s', '--settings', '-gs', '--global-settings']);
-const MAVEN_FLAG_INLINE =
-  /^(--settings=|--global-settings=|-DaltDeploymentRepository=|-DaltReleaseDeploymentRepository=|-DaltSnapshotDeploymentRepository=)/;
-
-export function cleanMavenConfig(text: string): Cleaned {
-  const removed: string[] = [];
-  const lines = text.split(/\r?\n/).map((line) => {
-    const tokens = line.split(/\s+/).filter(Boolean);
-    const kept: string[] = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const t = tokens[i]!;
-      if (MAVEN_FLAG_WITH_VALUE.has(t)) {
-        removed.push(t);
-        i++;
-      } else if (MAVEN_FLAG_INLINE.test(t)) removed.push(t.split('=')[0]!);
-      else kept.push(t);
-    }
-    return kept.join(' ');
-  });
-  return { text: lines.filter(Boolean).join('\n') + (lines.some(Boolean) ? '\n' : ''), removed: [...new Set(removed)] };
-}
-
-export const MAVEN_SETTINGS_FILE = /^settings\.xml$|(^|\/)\.mvn\/[^/]*settings[^/]*\.xml$|(^|\/)\.m2\//;
-
 export const maven: Ecosystem = {
   id: 'maven',
-  detect: (p) => p.has('pom.xml') || p.has('android/pom.xml'),
-  enforce(file, name) {
-    if (MAVEN_SETTINGS_FILE.test(file)) return { remove: 'settings de Maven eliminado' };
-    if (name === 'pom.xml') return { clean: cleanPom };
-    if (file === '.mvn/maven.config' || file.endsWith('/.mvn/maven.config')) return { clean: cleanMavenConfig };
-    return undefined;
-  },
+  detect: DETECT.maven,
   configure(ctx) {
     const url = ctx.url('maven', ctx.repository);
     ctx.write(

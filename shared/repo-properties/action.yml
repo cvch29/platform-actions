@@ -13,6 +13,13 @@ inputs:
     required: false
     default: "true"
 
+  expected:
+    description: >-
+      Custom properties que siempre salen en la tabla del summary, separadas por coma; si al repo le falta alguna se muestra
+      con —. Las demás propiedades del repo salen solo si tienen valor.
+    required: false
+    default: "cp_vertical,cp_technology"
+
 outputs:
   properties:
     description: "Todas las custom properties del repo como JSON {nombre: valor}."

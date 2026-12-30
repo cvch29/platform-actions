@@ -1,20 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { bool, list, str } from '@platform-actions/lib/inputs';
 
-import {
-  GITHUB_GRADLE_INIT,
-  GRADLE_INIT,
-  isPlatformMavenSettings,
-  isPlatformNpmrc,
-  stripPlatformProperties,
-} from './cleanup.js';
-import { ECOSYSTEM_IDS, ECOSYSTEMS, SKIP_DIRS } from './ecosystems/index.js';
+import { ECOSYSTEM_IDS, ECOSYSTEMS } from './ecosystems/index.js';
 import type { Context, Ecosystem } from './ecosystems/types.js';
 import {
   checkRepo,
@@ -45,86 +38,11 @@ function write(path: string, content: string): void {
 }
 
 const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
-const posix = (p: string) => p.split('\\').join('/');
-
-function walk(root: string, dir = root, out: string[] = []): string[] {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.isSymbolicLink()) continue;
-    const full = join(dir, e.name);
-    if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name)) walk(root, full, out);
-    } else if (e.isFile()) out.push(posix(relative(root, full)));
-  }
-  return out;
-}
-
-function enforceRepo(wd: string, active: readonly Ecosystem[]): string[][] {
-  const rows: string[][] = [];
-  const note = (file: string, what: string) => {
-    core.warning(`${what}: lo configura la plataforma (setup-artifact-registry). Quítalo del repositorio.`, {
-      file: posix(relative(process.env.GITHUB_WORKSPACE ?? wd, join(wd, file))),
-    });
-    rows.push([file, what]);
-  };
-  for (const file of walk(wd)) {
-    const name = file.split('/').pop()!;
-    for (const eco of active) {
-      const rule = eco.enforce?.(file, name);
-      if (!rule) continue;
-      const path = join(wd, file);
-      if ('remove' in rule) {
-        rmSync(path, { force: true });
-        note(file, rule.remove);
-      } else {
-        const r = rule.clean(readFileSync(path, 'utf8'));
-        if (r.removed.length) {
-          writeFileSync(path, r.text);
-          note(file, `se quitó ${r.removed.join(', ')}`);
-        }
-      }
-      break;
-    }
-  }
-  return rows;
-}
-
-function cleanPlatformConfig(): void {
-  const home = homedir();
-  const cleaned: string[] = [];
-  const settings = join(home, '.m2', 'settings.xml');
-  const npmrcPath = join(home, '.npmrc');
-  const props = join(home, '.gradle', 'gradle.properties');
-  if (isPlatformMavenSettings(read(settings))) {
-    rmSync(settings, { force: true });
-    cleaned.push('~/.m2/settings.xml');
-  }
-  for (const init of [GRADLE_INIT, GITHUB_GRADLE_INIT]) {
-    if (existsSync(join(home, init))) {
-      rmSync(join(home, init), { force: true });
-      cleaned.push(`~/${init}`);
-    }
-  }
-  if (existsSync(props)) {
-    const current = read(props);
-    const stripped = stripPlatformProperties(current);
-    if (stripped !== current) {
-      writeFileSync(props, stripped, { mode: 0o600 });
-      cleaned.push('~/.gradle/gradle.properties');
-    }
-  }
-  if (isPlatformNpmrc(read(npmrcPath))) {
-    rmSync(npmrcPath, { force: true });
-    cleaned.push('~/.npmrc');
-  }
-  if (cleaned.length) core.info(`Configuración anterior de la plataforma eliminada: ${cleaned.join(', ')}`);
-}
 
 async function main(): Promise<void> {
   for (const o of OUTPUTS) core.setOutput(o, '');
   core.setOutput('configured', 'false');
-  core.setOutput('enforced', '0');
   const provider = core.getInput('provider') || 'none';
-  cleanPlatformConfig();
   if (provider === 'none') {
     core.info('provider none: se usan los registries públicos');
     return;
@@ -159,7 +77,8 @@ async function main(): Promise<void> {
   } else {
     const ids = list(wanted);
     for (const id of ids)
-      if (!ECOSYSTEM_IDS.includes(id)) fail(`technology: ${id} no soportado (${ECOSYSTEM_IDS.join(' ')} | auto)`);
+      if (!(ECOSYSTEM_IDS as readonly string[]).includes(id))
+        fail(`technology: ${id} no soportado (${ECOSYSTEM_IDS.join(' ')} | auto)`);
     active = ECOSYSTEMS.filter((e) => ids.includes(e.id));
   }
   if (!active.length) {
@@ -174,16 +93,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  const enforce = bool('enforce');
-  const enforced = enforce ? enforceRepo(wd, active) : [];
-
   const netrcHosts = new Set<string>();
   const ctx: Context = {
     provider: p,
     username,
     password,
     home: homedir(),
-    enforce,
+    enforce: bool('enforce'),
     repository,
     url: (kind, repo) => guard(() => repoUrl(p, base, kind, repoFor(repo, kind))),
     write,
@@ -208,20 +124,8 @@ async function main(): Promise<void> {
 
   core.setOutput('configured', 'true');
   core.setOutput('ecosystems', active.map((e) => e.id).join(' '));
-  core.setOutput('enforced', String(enforced.length));
   core.info(`Registro de artefactos · ${p}`);
   for (const [eco, url, conf] of rows) core.info(`  ${eco}  ${url}  ${conf}`);
-  if (enforced.length)
-    await core.summary
-      .addHeading('Configuración de repositorios eliminada del repo', 4)
-      .addTable([
-        [
-          { data: 'Archivo', header: true },
-          { data: 'Cambio', header: true },
-        ],
-        ...enforced,
-      ])
-      .write();
 }
 
 run(main);

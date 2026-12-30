@@ -88,7 +88,8 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `platform-secrets-hv` | Carga los secretos de una app desde HashiCorp Vault con las rutas de `secrets-hv/` por capas; los exporta enmascarados |
 | | `platform-azure-login` | Login a Azure de las apps según `SECRETS_PROVIDER`: `hv` = service principal que `platform-secrets-hv` dejó antes en el entorno del job (la acción no hace checkout ni lee Vault); `kv` / `none` = OIDC |
 | | `platform-secrets-kv` | Carga los secretos de una app desde Azure Key Vault con las referencias de `secrets-kv/` por capas; los exporta enmascarados |
-| | `setup-artifact-registry` | Registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) o registries públicos (`provider: none`) para Maven, Gradle, npm, pip, Go y SwiftPM. Con `enforce` quita del repo otros repositorios |
+| | `clean-dependency-config` | Step previo a `setup-artifact-registry`, con cualquier provider: borra lo que la plataforma dejó en el home del runner en una corrida anterior (`~/.m2/settings.xml`, `~/.npmrc`, init scripts y credenciales de Gradle) y quita del repo los repositorios propios: `<repositories>`, `<pluginRepositories>` y `<distributionManagement>` del `pom.xml`, settings de Maven, `.mvn/maven.config`, registries de `.npmrc` y `.yarnrc`, índices de pip, registries de SwiftPM. Cada archivo corregido deja un warning y una fila en el summary. `repo-files: false` limpia solo el home |
+| | `setup-artifact-registry` | Registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) o registries públicos (`provider: none`) para Maven, Gradle, npm, pip, Go y SwiftPM. Con `enforce` (por defecto), Gradle redirige al registro los repositorios que declare el proyecto |
 | | `setup-github-packages` | Agrega GitHub Packages del owner (Maven, Gradle y npm) después de `setup-artifact-registry`. Input `token` (`GH_PACKAGES_TOKEN`; vacío = no hace nada) |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD, CHANGELOG, plantilla (la de la organización, en el repo `.github`), tamaño |
 | | `commit-lint` | Valida los commits del PR: Conventional Commits, sin merge commits y firmados. Reglas de plataforma (`commitlint.yml` de la action) |
@@ -227,7 +228,7 @@ platform-actions/
 
 ```
 quality/               commit-lint · pr-gate
-shared/                actor-validate · repo-properties · build-task
+shared/                actor-validate · repo-properties · build-task · clean-dependency-config
 release/               release-tag · build-number · release-publish · release-cut · tbd-cherry-pick · release-readiness
 delivery/              gitops-history
 platform-engineering/  js-actions-publish

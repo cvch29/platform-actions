@@ -1,7 +1,9 @@
 import { join } from 'node:path';
 
+import { DETECT } from '@platform-actions/lib/dependency-config';
+
 import type { Provider } from '../providers.js';
-import { filterLines, type Cleaned, type Ecosystem } from './types.js';
+import type { Ecosystem } from './types.js';
 
 export function npmrc(provider: Provider, registry: string, username: string, password: string): string {
   const u = new URL(registry);
@@ -17,58 +19,9 @@ export function npmrc(provider: Provider, registry: string, username: string, pa
   return lines.join('\n') + '\n';
 }
 
-const NPMRC_KEY =
-  /^\s*(registry|@[^:\s]+:registry|always-auth|_auth|_authToken|_password|username|email|\/\/[^=]*)\s*=/;
-
-export function cleanNpmrc(text: string): Cleaned {
-  return filterLines(text, NPMRC_KEY, (m) => (m[1]!.startsWith('//') ? '//<host>:<auth>' : m[1]!));
-}
-
-const YARNRC_KEY = /^\s*"?(registry|@[^:\s"]+:registry)"?\s/;
-
-export function cleanYarnrc(text: string): Cleaned {
-  return filterLines(text, YARNRC_KEY, (m) => m[1]!);
-}
-
-const YARN_YML_KEYS = new Set([
-  'npmRegistryServer',
-  'npmAuthToken',
-  'npmAuthIdent',
-  'npmAlwaysAuth',
-  'npmScopes',
-  'npmRegistries',
-]);
-
-export function cleanYarnrcYml(text: string): Cleaned {
-  const removed: string[] = [];
-  const out: string[] = [];
-  let skipping = false;
-  for (const l of text.split(/\r?\n/)) {
-    const top = /^([A-Za-z][A-Za-z0-9]*)\s*:/.exec(l);
-    if (top) {
-      skipping = YARN_YML_KEYS.has(top[1]!);
-      if (skipping) {
-        removed.push(top[1]!);
-        continue;
-      }
-    } else if (skipping && (/^\s+\S/.test(l) || !l.trim())) {
-      if (l.trim()) continue;
-      skipping = false;
-    }
-    out.push(l);
-  }
-  return { text: out.join('\n'), removed: [...new Set(removed)] };
-}
-
 export const npm: Ecosystem = {
   id: 'npm',
-  detect: (p) => p.has('package.json'),
-  enforce(_file, name) {
-    if (name === '.npmrc') return { clean: cleanNpmrc };
-    if (name === '.yarnrc') return { clean: cleanYarnrc };
-    if (name === '.yarnrc.yml') return { clean: cleanYarnrcYml };
-    return undefined;
-  },
+  detect: DETECT.npm,
   configure(ctx) {
     const url = ctx.url('npm', ctx.repository);
     ctx.write(join(ctx.home, '.npmrc'), npmrc(ctx.provider, url, ctx.username, ctx.password));

@@ -1,8 +1,10 @@
+import { DETECT } from '@platform-actions/lib/dependency-config';
+
 import type { Ecosystem } from './types.js';
 
 export const go: Ecosystem = {
   id: 'go',
-  detect: (p) => p.has('go.mod'),
+  detect: DETECT.go,
   configure(ctx) {
     const url = ctx.url('go', ctx.repository);
     ctx.netrc(url);

@@ -8,20 +8,3 @@ import type { Ecosystem } from './types.js';
 
 export const ECOSYSTEMS: readonly Ecosystem[] = [maven, gradle, npm, pip, go, spm];
 export const ECOSYSTEM_IDS = ECOSYSTEMS.map((e) => e.id);
-
-export const SKIP_DIRS = new Set([
-  '.git',
-  'node_modules',
-  'target',
-  'build',
-  '.build',
-  '.gradle',
-  'vendor',
-  '.venv',
-  'venv',
-  'Pods',
-  'DerivedData',
-  '.platform-config',
-  '.platform-charts',
-  '.platform-gitops-aks',
-]);

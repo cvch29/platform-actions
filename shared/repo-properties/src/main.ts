@@ -2,9 +2,9 @@ import * as core from '@actions/core';
 
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, message, splitRepo } from '@platform-actions/lib/github';
-import { str } from '@platform-actions/lib/inputs';
+import { list, str } from '@platform-actions/lib/inputs';
 
-import { domainOf, normalize, ownerGroup, rows } from './properties.js';
+import { DEFAULT_EXPECTED, domainOf, normalize, ownerGroup, rows } from './properties.js';
 
 async function main(): Promise<void> {
   const gh = client(str('github-token', { required: true }));
@@ -32,10 +32,14 @@ async function main(): Promise<void> {
   core.setOutput('stack', props.cp_technology ?? '');
   core.setOutput('dominio', dominio);
   if (core.getInput('summary') === 'false') return;
+  const expected = list(core.getInput('expected'));
 
   await core.summary
     .addHeading(`Custom properties · ${full}`, 3)
-    .addTable([['Grupo', 'Propiedad', 'Valor'].map((data) => ({ data, header: true })), ...rows(props)])
+    .addTable([
+      ['Grupo', 'Propiedad', 'Valor'].map((data) => ({ data, header: true })),
+      ...rows(props, expected.length ? expected : DEFAULT_EXPECTED),
+    ])
     .write();
 }
 

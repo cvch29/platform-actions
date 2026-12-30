@@ -68,7 +68,7 @@ jobs:
           [[ "$VARS" == "false" && "$HV" == "false" && "$KV" == "false" ]] || { echo "::error::Sin app-config no se debe cargar nada ($VARS/$HV/$KV)"; exit 1; }
 
   artifact-registry:
-    name: setup-artifact-registry · setup-github-packages
+    name: clean-dependency-config · setup-artifact-registry · setup-github-packages
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -96,6 +96,13 @@ jobs:
         uses: ./shared/setup-artifact-registry
         with:
           provider: none
+
+      - name: Clean dependency config
+        id: clean
+        uses: ./shared/clean-dependency-config
+        with:
+          technology: maven npm
+          working-directory: fixture
 
       - name: nexus · maven npm
         id: nexus
@@ -141,7 +148,7 @@ jobs:
           ECOSYSTEMS: ${{ steps.nexus.outputs.ecosystems }}
           MAVEN_URL: ${{ steps.nexus.outputs.maven-url }}
           NPM_URL: ${{ steps.nexus.outputs.npm-registry }}
-          ENFORCED: ${{ steps.nexus.outputs.enforced }}
+          CLEANED: ${{ steps.clean.outputs.cleaned }}
           NOCREDS: ${{ steps.nocreds.outcome }}
           NOTOKEN: ${{ steps.notoken.outputs.configured }}
           GH: ${{ steps.gh.outputs.configured }}
@@ -159,7 +166,8 @@ jobs:
           grep -q 'maven.pkg.github.com/' "$HOME/.m2/settings.xml" || fail "settings.xml sin repositorio github"
           grep -q 'registry=https://nexus.example.com/repository/npm-group/' "$HOME/.npmrc" || fail ".npmrc sin registry"
           grep -q ':registry=https://npm.pkg.github.com/' "$HOME/.npmrc" || fail ".npmrc sin scope de GitHub Packages"
-          (( ENFORCED >= 2 )) || fail "enforce debió corregir pom.xml y .npmrc (enforced=$ENFORCED)"
+          (( CLEANED >= 2 )) || fail "clean-dependency-config debió corregir pom.xml y .npmrc (cleaned=$CLEANED)"
+          ! grep -q 'registry=https://registry.npmjs.org/' fixture/.npmrc || fail ".npmrc conserva registry"
           ! grep -q '<repositories>' fixture/pom.xml || fail "pom.xml conserva repositories"
           [[ "$NOCREDS" == "failure" ]] || fail "sin ARTIFACT_USERNAME / ARTIFACT_PASSWORD debe fallar"
 

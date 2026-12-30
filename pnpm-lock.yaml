@@ -753,6 +753,15 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
+  shared/clean-dependency-config:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   shared/hashicorp-vault-login:
     dependencies:
       '@actions/core':

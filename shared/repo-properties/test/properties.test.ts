@@ -44,6 +44,10 @@ suite('custom properties del repo', () => {
       zeta: 'z',
     });
     expect(rows({ cp_team: 'apificacion' })[1]).toEqual(['', 'cp_team', 'apificacion']);
+    expect(rows({}, ['cp_vertical', 'cp_owner_email'])).toEqual([
+      ['Ownership', 'cp_vertical', '—'],
+      ['Otras', 'cp_owner_email', '—'],
+    ]);
     expect(r).toEqual([
       ['Ownership', 'cp_vertical', 'tribu-canales-digitales'],
       ['', 'cp_squad', 'cash'],

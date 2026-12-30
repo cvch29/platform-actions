@@ -1,0 +1,30 @@
+name: clean-dependency-config
+description: >-
+  Limpia la configuración de dependencias antes del build: borra lo que la plataforma dejó en el home del runner en una
+  corrida anterior y quita del repo los repositorios y registries que declare (pom.xml, settings de Maven, .npmrc,
+  .yarnrc, pip, SwiftPM). Va antes de setup-artifact-registry y setup-github-packages.
+author: DevSecOps
+
+inputs:
+  technology:
+    description: "maven | gradle | npm | pip | go | spm (varias separadas por espacio o coma) | auto (según los archivos de working-directory y de android/ o ios/)."
+    required: false
+    default: "auto"
+  repo-files:
+    description: "Quitar del repo los repositorios y registries que declare (true | false). false = solo limpia el home del runner."
+    required: false
+    default: "true"
+  working-directory:
+    description: "Directorio donde se detectan los ecosistemas y se limpian los archivos del repo."
+    required: false
+    default: "."
+
+outputs:
+  ecosystems:
+    description: "Ecosistemas revisados, separados por espacio."
+  cleaned:
+    description: "Cantidad de archivos del repo corregidos o eliminados."
+
+runs:
+  using: node24
+  main: dist/index.mjs

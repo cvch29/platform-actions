@@ -1,8 +1,6 @@
 export { DOMAIN_PREFIXES, domainOf } from '@platform-actions/lib/ownership';
 
-export const KNOWN = ['cp_vertical', 'cp_squad', 'cp_team', 'cp_technology', 'cp_sonar_quality_gate'] as const;
-
-const OPTIONAL = new Set(['cp_squad', 'cp_team', 'cp_sonar_quality_gate']);
+export const DEFAULT_EXPECTED = ['cp_vertical', 'cp_technology'];
 
 const GROUPS: [string, (name: string) => boolean][] = [
   ['Ownership', (n) => ['cp_vertical', 'cp_squad', 'cp_team'].includes(n)],
@@ -32,8 +30,8 @@ export function ownerGroup(props: Properties): { kind: 'squad' | 'team' | ''; va
 
 export const label = (name: string): string => name.replace(/^property_/, '');
 
-export function rows(props: Properties): string[][] {
-  const names = [...new Set([...KNOWN.filter((n) => !OPTIONAL.has(n) || props[n]), ...Object.keys(props).sort()])];
+export function rows(props: Properties, expected: string[] = DEFAULT_EXPECTED): string[][] {
+  const names = [...new Set([...expected, ...Object.keys(props).sort()])];
   const group = (n: string) => GROUPS.find(([, match]) => match(n))?.[0] ?? 'Otras';
   const order = [...GROUPS.map(([g]) => g), 'Otras'];
   const sorted = names

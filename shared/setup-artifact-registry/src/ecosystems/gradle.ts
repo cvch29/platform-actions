@@ -1,10 +1,9 @@
 import { join } from 'node:path';
 
+import { DETECT, GRADLE_INIT, GRADLE_PASSWORD, GRADLE_USER } from '@platform-actions/lib/dependency-config';
+
 import { isHttp } from '../providers.js';
 import type { Ecosystem } from './types.js';
-
-export const GRADLE_USER = 'platformArtifactsUsername';
-export const GRADLE_PASSWORD = 'platformArtifactsPassword';
 
 export const GRADLE_HTTP: Record<string, string> = {
   'systemProp.org.gradle.internal.http.connectionTimeout': '120000',
@@ -73,14 +72,12 @@ export function mergeProperties(current: string, values: Record<string, string>)
   return [...kept, ...Object.entries(values).map(([k, v]) => `${k}=${esc(v)}`)].join('\n') + '\n';
 }
 
-const GRADLE_FILES = ['settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts'];
-
 export const gradle: Ecosystem = {
   id: 'gradle',
-  detect: (p) => ['', 'android/'].some((dir) => GRADLE_FILES.some((f) => p.has(dir + f))),
+  detect: DETECT.gradle,
   configure(ctx) {
     const url = ctx.url('maven', ctx.repository);
-    ctx.write(join(ctx.home, '.gradle', 'init.d', 'platform-artifact-registry.gradle'), gradleInit(url, ctx.enforce));
+    ctx.write(join(ctx.home, GRADLE_INIT), gradleInit(url, ctx.enforce));
     const props = join(ctx.home, '.gradle', 'gradle.properties');
     ctx.write(
       props,

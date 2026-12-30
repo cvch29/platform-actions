@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/clean-dependency-config",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Limpia la configuración de dependencias antes del build: lo que dejó la plataforma en el home del runner y los repositorios o registries que declare el repo.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

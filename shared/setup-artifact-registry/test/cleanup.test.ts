@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { isPlatformMavenSettings, isPlatformNpmrc, stripPlatformProperties } from '../src/cleanup.js';
+import { isPlatformMavenSettings, isPlatformNpmrc } from '@platform-actions/lib/dependency-config';
+
 import { mavenSettings } from '../src/ecosystems/maven.js';
 import { npmrc } from '../src/ecosystems/npm.js';
 
@@ -17,12 +18,5 @@ describe('limpieza de la configuración de la plataforma', () => {
       true,
     );
     expect(isPlatformNpmrc('save-exact=true\n')).toBe(false);
-  });
-
-  it('quita las credenciales del registro y de GitHub Packages de gradle.properties', () => {
-    const old =
-      'org.gradle.jvmargs=-Xmx2g\nplatformArtifactsUsername=u\nplatformArtifactsPassword=p\nplatformGithubPackagesUsername=b\nplatformGithubPackagesToken=t\n';
-    expect(stripPlatformProperties(old)).toBe('org.gradle.jvmargs=-Xmx2g\n');
-    expect(stripPlatformProperties('platformArtifactsUsername=u\n')).toBe('');
   });
 });

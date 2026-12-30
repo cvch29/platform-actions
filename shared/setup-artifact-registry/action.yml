@@ -1,7 +1,8 @@
 name: setup-artifact-registry
 description: >-
   Configura el registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) o los registries públicos (provider
-  none) para Maven, Gradle, npm, pip, Go y SwiftPM.
+  none) para Maven, Gradle, npm, pip, Go y SwiftPM. La limpieza previa (home del runner y archivos del repo) la hace
+  clean-dependency-config en el step anterior.
 author: DevSecOps
 
 inputs:
@@ -26,11 +27,11 @@ inputs:
     required: false
     default: "auto"
   enforce:
-    description: "Quitar la configuración de repositorios y registries que traiga el repositorio y forzar la de la plataforma (true | false)."
+    description: "Gradle: redirigir al registro los repositorios Maven que declare el proyecto (true | false). Los archivos del repo los limpia clean-dependency-config."
     required: false
     default: "true"
   working-directory:
-    description: "Directorio donde se detectan los ecosistemas con technology auto y donde se aplica enforce."
+    description: "Directorio donde se detectan los ecosistemas con technology auto."
     required: false
     default: "."
 
@@ -49,8 +50,6 @@ outputs:
     description: "GOPROXY configurado."
   spm-registry:
     description: "URL del registry de Swift Package Manager (también en la variable PLATFORM_SPM_REGISTRY)."
-  enforced:
-    description: "Cantidad de archivos del repositorio corregidos o eliminados por enforce."
 
 runs:
   using: node24

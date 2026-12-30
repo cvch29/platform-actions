@@ -1,8 +1,9 @@
 import { join } from 'node:path';
 
-import type { Ecosystem, Probe } from './types.js';
+import { DETECT } from '@platform-actions/lib/dependency-config';
 
-export const SPM_CONFIG_FILE = /(^|\/)(\.swiftpm|xcshareddata\/swiftpm)\/configuration\/(registries|mirrors)\.json$/;
+import type { Ecosystem } from './types.js';
+
 export const SPM_ENV = 'PLATFORM_SPM_REGISTRY';
 
 export function registriesJson(url: string): string {
@@ -20,24 +21,9 @@ export function registriesJson(url: string): string {
   );
 }
 
-function usesSpm(p: Probe, dir: string): boolean {
-  if (p.has(`${dir}Package.swift`)) return true;
-  return p
-    .list(dir || '.')
-    .some(
-      (n) =>
-        (n.endsWith('.xcodeproj') && p.has(`${dir}${n}/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`)) ||
-        (n.endsWith('.xcworkspace') && p.has(`${dir}${n}/xcshareddata/swiftpm/Package.resolved`)),
-    );
-}
-
 export const spm: Ecosystem = {
   id: 'spm',
-  detect: (p) => usesSpm(p, '') || usesSpm(p, 'ios/'),
-  enforce(file) {
-    if (SPM_CONFIG_FILE.test(file)) return { remove: 'configuración de registries / mirrors de SwiftPM eliminada' };
-    return undefined;
-  },
+  detect: DETECT.spm,
   configure(ctx) {
     const url = ctx.url('spm', ctx.repository);
     const json = registriesJson(url);

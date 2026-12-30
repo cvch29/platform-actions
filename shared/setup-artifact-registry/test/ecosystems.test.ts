@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Probe } from '@platform-actions/lib/dependency-config';
+
 import { gradleInit, mergeProperties } from '../src/ecosystems/gradle.js';
 import { ECOSYSTEMS } from '../src/ecosystems/index.js';
-import { cleanMavenConfig, cleanPom, mavenSettings } from '../src/ecosystems/maven.js';
-import { cleanNpmrc, cleanYarnrc, cleanYarnrcYml, npmrc } from '../src/ecosystems/npm.js';
-import { cleanRequirements } from '../src/ecosystems/pip.js';
+import { mavenSettings } from '../src/ecosystems/maven.js';
+import { npmrc } from '../src/ecosystems/npm.js';
 import { registriesJson } from '../src/ecosystems/spm.js';
-import type { Ecosystem, Probe } from '../src/ecosystems/types.js';
+import type { Ecosystem } from '../src/ecosystems/types.js';
 
 const probe = (files: string[]): Probe => ({
   has: (f) => files.some((x) => x === f || x.startsWith(`${f}/`)),
@@ -21,15 +22,6 @@ const detected = (files: string[]) =>
     .map((e) => e.id)
     .join(' ');
 
-const rule = (file: string) => {
-  const name = file.split('/').pop()!;
-  for (const e of ECOSYSTEMS) {
-    const r = e.enforce?.(file, name);
-    if (r) return { id: e.id, kind: 'remove' in r ? 'remove' : 'clean' };
-  }
-  return undefined;
-};
-
 describe('detección', () => {
   it('detecta cada ecosistema por sus archivos', () => {
     expect(detected(['pom.xml'])).toBe('maven');
@@ -43,45 +35,6 @@ describe('detección', () => {
     expect(detected(['App.xcodeproj/project.pbxproj'])).toBe('');
     expect(detected(['App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'])).toBe('spm');
     expect(detected(['ios/App.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'package.json'])).toBe('npm spm');
-  });
-});
-
-describe('enforce', () => {
-  it('asigna cada archivo a la regla correcta', () => {
-    expect(rule('settings.xml')).toEqual({ id: 'maven', kind: 'remove' });
-    expect(rule('.mvn/custom-settings.xml')).toEqual({ id: 'maven', kind: 'remove' });
-    expect(rule('svc/pom.xml')).toEqual({ id: 'maven', kind: 'clean' });
-    expect(rule('.mvn/maven.config')).toEqual({ id: 'maven', kind: 'clean' });
-    expect(rule('web/.npmrc')).toEqual({ id: 'npm', kind: 'clean' });
-    expect(rule('requirements-dev.txt')).toEqual({ id: 'pip', kind: 'clean' });
-    expect(rule('.swiftpm/configuration/registries.json')).toEqual({ id: 'spm', kind: 'remove' });
-    expect(rule('App.xcworkspace/xcshareddata/swiftpm/configuration/mirrors.json')).toEqual({
-      id: 'spm',
-      kind: 'remove',
-    });
-    expect(rule('src/settings.xml')).toBeUndefined();
-    expect(rule('App.xcworkspace/xcshareddata/swiftpm/Package.resolved')).toBeUndefined();
-  });
-
-  it('limpia pom.xml', () => {
-    const pom = `<project>\n  <repositories>\n    <repository><id>x</id></repository>\n  </repositories>\n  <distributionManagement/>\n  <properties>\n    <altDeploymentRepository>x::default::http://x</altDeploymentRepository>\n    <java.version>21</java.version>\n  </properties>\n</project>\n`;
-    const r = cleanPom(pom);
-    expect(r.removed).toEqual(['<repositories>', '<distributionManagement>', '<altDeploymentRepository>']);
-    expect(r.text).toContain('<java.version>21</java.version>');
-    expect(r.text).not.toContain('repositor');
-  });
-
-  it('limpia maven.config, .npmrc, .yarnrc y requirements', () => {
-    expect(cleanMavenConfig('-T 1C -s .mvn/s.xml --settings=x.xml\n').text).toBe('-T 1C\n');
-    const npm = cleanNpmrc('registry=https://x\n//x/:_authToken=t\nfund=false\n');
-    expect(npm.text).toBe('fund=false\n');
-    expect(npm.removed).toEqual(['registry', '//<host>:<auth>']);
-    expect(cleanYarnrc('registry "https://x"\nnetwork-timeout 1\n').text).toBe('network-timeout 1\n');
-    const yml = cleanYarnrcYml('nodeLinker: node-modules\nnpmScopes:\n  corp:\n    npmRegistryServer: x\n');
-    expect(yml.removed).toEqual(['npmScopes']);
-    expect(yml.text).toContain('nodeLinker');
-    const req = cleanRequirements('--index-url https://x/simple\n--extra-index-url https://y\nrequests==2.32.0\n');
-    expect(req.text).toBe('requests==2.32.0\n');
   });
 });
 
