@@ -41,7 +41,7 @@ suite('custom properties del repo', () => {
       cp_technology: 'android',
       dominio: 'mobile',
       cp_sonar_quality_gate: 'QG-Mobile',
-      sonar_quality_gate: 'QG_Backend',
+      sonar_quality_gate: 'QG-Backend',
       zeta: 'z',
     });
     expect(rows({ cp_team: 'apificacion' })[1]).toEqual(['', 'cp_team', 'apificacion']);
@@ -51,7 +51,7 @@ suite('custom properties del repo', () => {
       ['Componente', 'cp_technology', 'android'],
       ['', 'dominio', 'mobile'],
       ['Calidad', 'cp_sonar_quality_gate', 'QG-Mobile'],
-      ['', 'sonar_quality_gate', 'QG_Backend'],
+      ['', 'sonar_quality_gate', 'QG-Backend'],
       ['Otras', 'zeta', 'z'],
     ]);
   });
