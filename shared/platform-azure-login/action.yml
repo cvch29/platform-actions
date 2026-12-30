@@ -1,49 +1,13 @@
 name: platform-azure-login
 description: >-
-  Login a Azure de las apps según SECRETS_PROVIDER: hv = service principal leído de Vault; kv o none = OIDC.
+  Login a Azure de las apps según SECRETS_PROVIDER: hv = service principal que platform-secrets-hv dejó en el entorno del job; kv o none = OIDC.
 author: DevSecOps
 
 inputs:
   secrets-provider:
-    description: "Origen de los secretos: hv (service principal desde Vault) | kv | none (OIDC)."
+    description: "Origen de los secretos: hv (service principal ya cargado por platform-secrets-hv) | kv | none (OIDC)."
     required: false
     default: "hv"
-  app-config:
-    description: "Nombre de la app en platform-workflows (apps/<app-config>.yml). Solo hv."
-    required: false
-    default: ""
-  type:
-    description: "Archivo base de secrets-hv (backend-ms | backend-fun | backend-api). Vacío = el dominio derivado del prefijo del repo. Solo hv."
-    required: false
-    default: ""
-  environment:
-    description: "Ambiente: dev | qa | prod o desarrollo | calidad | produccion. Solo hv."
-    required: false
-    default: ""
-  github-token:
-    description: "Token con lectura de platform-workflows (reemplazo temporal de la GitHub App). Solo hv."
-    required: false
-    default: ""
-  config-ref:
-    description: "Rama o tag de platform-workflows con la configuración. Solo hv."
-    required: false
-    default: "main"
-  vault-url:
-    description: "URL de HashiCorp Vault. Solo hv."
-    required: false
-    default: ""
-  vault-prefix:
-    description: "Mount KV de Vault. Vacío = el ambiente. Solo hv."
-    required: false
-    default: ""
-  vault-role-id:
-    description: "AppRole role_id. Solo hv."
-    required: false
-    default: ""
-  vault-secret-id:
-    description: "AppRole secret_id. Solo hv."
-    required: false
-    default: ""
   client-id:
     description: "Client ID de la identidad OIDC. Solo kv/none."
     required: false
@@ -80,68 +44,11 @@ runs:
       shell: bash
       env:
         PROVIDER: ${{ inputs.secrets-provider }}
-        ENVIRONMENT: ${{ inputs.environment }}
-        HAS_SP: ${{ env.AZURE_CLIENT_ID != '' && env.AZURE_CLIENT_SECRET != '' }}
-        HV_LOADED: ${{ env.PLATFORM_SECRETS_HV_LOADED }}
       run: |
         set -euo pipefail
         [[ "$PROVIDER" =~ ^(hv|kv|none)$ ]] || { echo "::error::secrets-provider (variable SECRETS_PROVIDER) debe ser hv | kv | none: '$PROVIDER'"; exit 1; }
-        cfg() {
-          case "$1" in
-            dev|desarrollo) echo desarrollo ;;
-            qa|release|calidad) echo calidad ;;
-            prod|produccion) echo produccion ;;
-          esac
-        }
-        CFG=$(cfg "$ENVIRONMENT")
-        LOAD=false
-        if [[ "$PROVIDER" == "hv" && "$HAS_SP" != "true" ]]; then
-          [[ -n "$CFG" ]] || { echo "::error::environment inválido para leer el service principal de Vault: '$ENVIRONMENT'"; exit 1; }
-          if [[ -n "$HV_LOADED" && "$(cfg "$HV_LOADED")" == "$CFG" ]]; then
-            echo "Vault ($CFG) ya se leyó en este job (Platform secrets · HashiCorp Vault): no se vuelve a consultar"
-          else
-            LOAD=true
-          fi
-        fi
-        { echo "auth=$([[ "$PROVIDER" == "hv" ]] && echo service-principal || echo oidc)"; echo "environment=$CFG"; echo "load=$LOAD"; } >> "$GITHUB_OUTPUT"
+        echo "auth=$([[ "$PROVIDER" == "hv" ]] && echo service-principal || echo oidc)" >> "$GITHUB_OUTPUT"
         echo "Azure login · secrets-provider $PROVIDER → $([[ "$PROVIDER" == "hv" ]] && echo 'service principal (Vault)' || echo OIDC)"
-
-    - name: Repo properties
-      id: props
-      if: steps.mode.outputs.load == 'true' && inputs.type == ''
-      uses: cvch29/platform-actions/shared/repo-properties@main
-      with:
-        github-token: ${{ github.token }}
-        summary: "false"
-
-    - name: Checkout platform config
-      if: steps.mode.outputs.load == 'true'
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ github.repository_owner }}/platform-workflows
-        ref: ${{ inputs.config-ref }}
-        token: ${{ inputs.github-token }}
-        path: .platform-config-azure-login
-        persist-credentials: false
-        sparse-checkout: secrets-hv
-
-    - name: Service principal · HashiCorp Vault
-      if: steps.mode.outputs.load == 'true'
-      uses: cvch29/platform-actions/shared/platform-secrets-hv@main
-      with:
-        app-config: ${{ inputs.app-config || github.event.repository.name }}
-        type: ${{ inputs.type || steps.props.outputs.dominio }}
-        environment: ${{ steps.mode.outputs.environment }}
-        config-dir: .platform-config-azure-login
-        vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix }}
-        vault-role-id: ${{ inputs.vault-role-id }}
-        vault-secret-id: ${{ inputs.vault-secret-id }}
-
-    - name: Clean platform config
-      if: always() && steps.mode.outputs.load == 'true'
-      shell: bash
-      run: rm -rf .platform-config-azure-login
 
     - name: Check · service principal
       if: steps.mode.outputs.auth == 'service-principal'
@@ -160,7 +67,11 @@ runs:
         [[ "$HAS_TENANT" == "true" ]] || MISSING+=(AZURE_TENANT_ID)
         [[ "$HAS_SUB" == "true" ]] || MISSING+=(AZURE_SUBSCRIPTION_ID)
         if (( ${#MISSING[@]} )); then
-          [[ -z "$HV_LOADED" ]] || echo "::error::El paso Platform secrets · HashiCorp Vault de este job no cargó ${MISSING[*]}: revisa sus advertencias y su resumen (path inexistente, sin permiso o key faltante)"
+          if [[ -z "$HV_LOADED" ]]; then
+            echo "::error::SECRETS_PROVIDER=hv: el job no leyó Vault. Agrega antes el step Platform secrets · HashiCorp Vault (shared/platform-secrets-hv) con el checkout de platform-workflows (secrets-hv)"
+          else
+            echo "::error::El paso Platform secrets · HashiCorp Vault de este job no cargó ${MISSING[*]}: revisa sus advertencias y su resumen (path inexistente, sin permiso o key faltante)"
+          fi
           echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} del service principal. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<vertical>-<technology>.yml o apps/<app>.yml) y créalos en Vault"
           exit 1
         fi

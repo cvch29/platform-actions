@@ -86,7 +86,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `load-vars` · `load-secrets-hv` · `load-secrets-kv` | Variables y secretos de las apps desde YAML versionado en `platform-workflows`: variables por ambiente · HashiCorp Vault (AppRole) · Azure Key Vault (OIDC). Exportan al resto del job |
 | | `platform-config` | Carga las variables de una app desde `env-vars/` por capas (tipo → tipo-vertical-technology → app; gana la más específica) |
 | | `platform-secrets-hv` | Carga los secretos de una app desde HashiCorp Vault con las rutas de `secrets-hv/` por capas; los exporta enmascarados |
-| | `platform-azure-login` | Login a Azure de las apps según `SECRETS_PROVIDER`: `hv` = service principal leído de Vault (sin releer si el job ya lo cargó); `kv` / `none` = OIDC |
+| | `platform-azure-login` | Login a Azure de las apps según `SECRETS_PROVIDER`: `hv` = service principal que `platform-secrets-hv` dejó antes en el entorno del job (la acción no hace checkout ni lee Vault); `kv` / `none` = OIDC |
 | | `platform-secrets-kv` | Carga los secretos de una app desde Azure Key Vault con las referencias de `secrets-kv/` por capas; los exporta enmascarados |
 | | `setup-artifact-registry` | Registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) o registries públicos (`provider: none`) para Maven, Gradle, npm, pip, Go y SwiftPM. Con `enforce` quita del repo otros repositorios |
 | | `setup-github-packages` | Agrega GitHub Packages del owner (Maven, Gradle y npm) después de `setup-artifact-registry`. Input `token` (`GH_PACKAGES_TOKEN`; vacío = no hace nada) |
