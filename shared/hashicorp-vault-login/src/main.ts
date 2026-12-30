@@ -4,7 +4,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { bool } from '@platform-actions/lib/inputs';
 import { vaultUrl } from '@platform-actions/lib/vault';
 
-import { login, missingCredentials } from './login.js';
+import { loginWithRetry, missingCredentials } from './login.js';
 
 async function main(): Promise<void> {
   const failOnError = bool('fail-on-error');
@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   let error = 'error' in u ? u.error : missingCredentials(roleId, secretId);
   if (!error && 'url' in u) {
     core.setOutput('url', u.url);
-    const r = await login(u.url, roleId, secretId);
+    const r = await loginWithRetry(u.url, roleId, secretId, (msg) => core.info(msg));
     if ('token' in r) {
       core.setSecret(r.token);
       core.setOutput('token', r.token);
