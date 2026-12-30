@@ -127,19 +127,17 @@ runs:
         fi
         LAYERS+=("apps/$APP.yml")
         FILES=""
-        ROWS=""
         for l in "${LAYERS[@]}"; do
-          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; ROWS+="| \`secrets-hv/$l\` | se carga |"$'\n'
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'
           else
             echo "::warning::No existe secrets-hv/$l en platform-workflows: se omite esa capa y se continúa con la siguiente."
-            ROWS+="| \`secrets-hv/$l\` | no existe |"$'\n'
           fi
         done
-        { echo "### Secretos de plataforma · HashiCorp Vault · $APP ($ENVIRONMENT)"; echo "| Archivo | Resultado |"; echo "|---|---|"; printf '%s' "$ROWS"; } >> "$GITHUB_STEP_SUMMARY"
         FILES="${FILES%$'\n'}"
         [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay ninguno de ${LAYERS[*]/#/secrets-hv/}"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
+        echo "secrets-hv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
         echo "secrets-hv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
 
     - name: Plan · HashiCorp Vault paths
@@ -245,7 +243,7 @@ runs:
       run: |
         set -uo pipefail
         URL="${VAULT_URL%/}"
-        ROWS=""; FAILED=0; TOKEN=""; AUTH_ERR=""
+        LOADED=""; FAILED=0; TOKEN=""; AUTH_ERR=""
         login() {
           if [[ -z "$URL" ]]; then AUTH_ERR="vault-url vacío (variable VAULT_URL)"; return; fi
           if [[ -z "$ROLE_ID" || -z "$SECRET_ID" ]]; then
@@ -281,17 +279,16 @@ runs:
           P=$(grep -m1 -o '"path": "[^"]*"' "$F" | cut -d'"' -f4)
           ENVS=$(grep -o '"env": "[^"]*"' "$F" | cut -d'"' -f4 | paste -sd, - | sed 's/,/, /g')
           if [[ "$O" == "success" ]]; then
-            NOKEY=""
+            NOKEY=""; OK=""
             while read -r E K; do
               [[ -n "$E" ]] || continue
               if [[ -z "${!E+x}" ]]; then
                 NOKEY+="${NOKEY:+, }$K"
                 echo "::warning::La key $K no existe en $PREFIX/$P: no se cargó $E. Se continúa con el siguiente."
-              fi
+              else OK+="${OK:+, }$E"; fi
             done < <(awk -F'"' '/"env":/{e=$4} /"key":/{print e" "$4}' "$F")
-            if [[ -n "$NOKEY" ]]; then
-              FAILED=$((FAILED + 1)); ROWS+="| \`$P\` | cargado; no existen las keys $NOKEY | $ENVS |"$'\n'
-            else ROWS+="| \`$P\` | cargado | $ENVS |"$'\n'; fi
+            [[ -z "$NOKEY" ]] || FAILED=$((FAILED + 1))
+            [[ -z "$OK" ]] || LOADED+="$P"$'\t'"$OK"$'\n'
             continue
           fi
           FAILED=$((FAILED + 1))
@@ -299,21 +296,19 @@ runs:
           if [[ -z "$TOKEN" ]]; then CODE=auth
           else CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Vault-Token: $TOKEN" "$URL/v1/$PREFIX/data/$P" || echo 000); fi
           case "$CODE" in
-            404) MSG="no existe en Vault"; echo "::warning::El path $PREFIX/$P no existe en Vault: no se cargaron $ENVS. Se continúa con el siguiente." ;;
-            403) MSG="sin permiso"; echo "::warning::El AppRole no tiene permiso para leer $PREFIX/$P (revisa su política): no se cargaron $ENVS. Se continúa con el siguiente." ;;
-            200) MSG="existe, falló la lectura"; echo "::warning::El path $PREFIX/$P existe, pero falló la carga (¿falta alguna key?; ver el log del paso path $i): no se cargaron $ENVS." ;;
-            auth) MSG="no se pudo autenticar: $AUTH_ERR"; echo "::warning::No se cargaron $ENVS de $PREFIX/$P: $AUTH_ERR" ;;
-            *) MSG="no se pudo verificar (HTTP $CODE)"; echo "::warning::Falló la lectura de $PREFIX/$P (HTTP $CODE al verificar): no se cargaron $ENVS." ;;
+            404) echo "::warning::El path $PREFIX/$P no existe en Vault: no se cargaron $ENVS. Se continúa con el siguiente." ;;
+            403) echo "::warning::El AppRole no tiene permiso para leer $PREFIX/$P (revisa su política): no se cargaron $ENVS. Se continúa con el siguiente." ;;
+            200) echo "::warning::El path $PREFIX/$P existe, pero falló la carga (¿falta alguna key?; ver el log del paso path $i): no se cargaron $ENVS." ;;
+            auth) echo "::warning::No se cargaron $ENVS de $PREFIX/$P: $AUTH_ERR" ;;
+            *) echo "::warning::Falló la lectura de $PREFIX/$P (HTTP $CODE al verificar): no se cargaron $ENVS." ;;
           esac
-          ROWS+="| \`$P\` | $MSG | $ENVS |"$'\n'
         done
-        {
-          echo "### Secretos de HashiCorp Vault ($PREFIX)"
-          [[ -z "$AUTH_ERR" ]] || echo "> **No se pudo autenticar en Vault:** $AUTH_ERR"
-          echo "| Path | Resultado | Variables |"
-          echo "|---|---|---|"
-          printf '%s' "$ROWS"
-        } >> "$GITHUB_STEP_SUMMARY"
+        if [[ -n "$LOADED" ]]; then
+          echo "Secretos de HashiCorp Vault cargados ($PREFIX):"
+          printf '%s' "$LOADED" | awk -F'\t' '{ p[NR] = $1; v[NR] = $2; if (length($1) > w) w = length($1) } END { f = "  %-" w "s  %s\n"; printf f, "Path", "Variables"; for (i = 1; i <= NR; i++) printf f, p[i], v[i] }'
+        else
+          echo "No se cargó ningún secreto de HashiCorp Vault ($PREFIX)"
+        fi
         [[ "$FAILED" -eq 0 ]] || echo "::notice::$FAILED path(s) de Vault sin cargar completos: el job continúa sin esas variables"
         echo "PLATFORM_SECRETS_HV_LOADED=$ENVIRONMENT" >> "$GITHUB_ENV"
 

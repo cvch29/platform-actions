@@ -107,20 +107,6 @@ async function main(): Promise<void> {
     core.warning(
       `El secreto ${m.vault}/${m.name} no existe en el Key Vault: no se cargó ${m.env}. Se continúa con el siguiente.`,
     );
-  if (skipped.size || missing.length) {
-    await core.summary
-      .addHeading(`Secretos de Key Vault sin cargar (${environment})`, 3)
-      .addTable([
-        ['Origen', 'Resultado', 'Variables'].map((data) => ({ data, header: true })),
-        ...[...skipped].map(([v, { reason, envs }]) => [
-          v,
-          reason === 'vault-missing' ? 'Key Vault no existe' : 'sin permiso',
-          envs.join(', '),
-        ]),
-        ...missing.map((m) => [`${m.vault}/${m.name}`, 'secreto no existe', m.env]),
-      ])
-      .write();
-  }
   core.setOutput('names', rows.map((r) => r[0]).join(','));
   core.info(`Secretos · ${environment} · Key Vault ${p.vaults.join(', ') || '—'}`);
   for (const [env, name, out] of rows) core.info(`  ${env} ← ${name} (${out})`);

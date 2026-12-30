@@ -144,19 +144,17 @@ runs:
         fi
         LAYERS+=("apps/$APP.yml")
         FILES=""
-        ROWS=""
         for l in "${LAYERS[@]}"; do
-          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; ROWS+="| \`secrets-kv/$l\` | se carga |"$'\n'
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'
           else
             echo "::warning::No existe secrets-kv/$l en platform-workflows: se omite esa capa y se continúa con la siguiente."
-            ROWS+="| \`secrets-kv/$l\` | no existe |"$'\n'
           fi
         done
-        { echo "### Secretos de plataforma · Key Vault · $APP ($ENVIRONMENT)"; echo "| Archivo | Resultado |"; echo "|---|---|"; printf '%s' "$ROWS"; } >> "$GITHUB_STEP_SUMMARY"
         FILES="${FILES%$'\n'}"
         [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay ninguno de ${LAYERS[*]/#/secrets-kv/}"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
+        echo "secrets-kv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
         echo "secrets-kv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
 
     - name: Azure login · Key Vault
