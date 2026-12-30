@@ -1,11 +1,11 @@
 name: dast-zap
 description: >-
-  DAST con OWASP ZAP sobre QA (baseline o API scan). Falla con hallazgos bloqueantes según las reglas de plataforma.
+  DAST con OWASP ZAP (baseline o API scan) sobre una URL https o un port-forward local. Falla con hallazgos bloqueantes según las reglas de plataforma.
 author: DevSecOps
 
 inputs:
   target-url:
-    description: "URL https del servicio en QA (host interno aprobado)."
+    description: "URL https del servicio (host interno aprobado) o http://127.0.0.1:<puerto> de un port-forward (solo scan-type api)."
     required: true
   scan-type:
     description: "Tipo de escaneo. Valores permitidos: baseline | api."
@@ -35,8 +35,12 @@ runs:
         OAS: ${{ inputs.openapi-path }}
       run: |
         set -euo pipefail
-        [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path"; exit 1; }
         [[ "$TYPE" =~ ^(baseline|api)$ ]] || { echo "::error::scan-type debe ser baseline | api"; exit 1; }
+        if [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]{2,5}$ ]]; then
+          [[ "$TYPE" == "api" ]] || { echo "::error::Un port-forward local (http://127.0.0.1) solo admite scan-type api"; exit 1; }
+        else
+          [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path, o http://127.0.0.1:<puerto> de un port-forward"; exit 1; }
+        fi
         [[ "$OAS" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::openapi-path inválido"; exit 1; }
 
     - name: Platform rules
@@ -68,7 +72,7 @@ runs:
         set -euo pipefail
         mkdir -p zap-out && chmod 777 zap-out
         cp .platform-zap-rules.tsv zap-out/rules.tsv
-        docker run --rm -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+        docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
           zap-api-scan.py -t "${URL}${OAS}" -f openapi -c rules.tsv -r report.html -J report.json -I || RC=$?
         [[ "${RC:-0}" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
 

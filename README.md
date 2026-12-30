@@ -103,7 +103,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `codeql-config/<dominio>/<tecnología>/{pr,analysis}.yml` | Perfiles CodeQL por dominio y tecnología: `pr` (`security-extended`) y `analysis` (`security-and-quality`), con `paths-ignore` por tecnología |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint (configuración de `security/hadolint-config`) + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
 | | `checkov-scan` | Checkov sobre código Terraform o sobre un plan (`plan-directory`); excepciones con motivo en `.checkov.yaml` |
-| | `dast-zap` | DAST con OWASP ZAP sobre QA (baseline o API scan); falla con hallazgos bloqueantes según las reglas de plataforma |
+| | `dast-zap` | DAST con OWASP ZAP (baseline o API scan) sobre una URL https o un port-forward local (`http://127.0.0.1:<puerto>`, solo API scan); falla con hallazgos bloqueantes según las reglas de plataforma |
 | | `dast-fortify-sc` | Fortify ScanCentral DAST vía SSC con fcli: inicia con los scan settings del servicio y espera a que complete. fcli con la action oficial `fortify/github-action/setup` |
 | | `dast-fortify-fod` | Fortify on Demand DAST Automated (asíncrono) para el release ya configurado en FoD |
 | | `mobile-sast` | SAST móvil con mobsfscan (OWASP MASVS) para Android, iOS y React Native; publica SARIF en Code Scanning |
