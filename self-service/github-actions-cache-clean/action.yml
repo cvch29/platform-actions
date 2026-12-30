@@ -1,0 +1,42 @@
+name: github-actions-cache-clean
+description: >-
+  Borra cachés de GitHub Actions de un repositorio filtrando por prefijo de key, ref (rama, PR o tag) y días sin uso.
+  Sin filtros borra todas. Con dry-run solo lista lo que borraría.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con actions write sobre el repositorio."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  repository:
+    description: "Repositorio (sin owner)."
+    required: true
+  key-prefix:
+    description: "Solo cachés cuya key empieza con este texto (ej. setup-java-Linux-maven). Vacío = cualquier key."
+    required: false
+    default: ""
+  ref:
+    description: "Solo cachés de esta ref: rama (main, feat/x), refs/pull/<N>/merge o refs/tags/<tag>. Vacío = cualquier ref."
+    required: false
+    default: ""
+  unused-days:
+    description: "Solo cachés sin uso hace al menos N días (0-90). 0 = sin filtro de antigüedad."
+    required: false
+    default: "0"
+  dry-run:
+    description: "Solo lista lo que borraría (true | false)."
+    required: false
+    default: "false"
+
+outputs:
+  deleted:
+    description: "Cantidad de cachés borradas (o que se borrarían en dry-run)."
+  freed-mb:
+    description: "MB liberados (o que se liberarían en dry-run)."
+
+runs:
+  using: node24
+  main: dist/index.mjs
