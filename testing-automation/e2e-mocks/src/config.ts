@@ -133,8 +133,8 @@ function contract(v: unknown, where: string): Contract {
   return { repo, ref, path };
 }
 
-export const DEFAULT_CONFIGS = ['e2e/e2e.yaml', 'e2e/e2e.yml'];
-export const DEFAULT_CONTRACTS = ['api/openapi.yaml', 'api/openapi.yml', 'api/openapi.json'];
+export const DEFAULT_CONFIGS = ['e2e/e2e.yml'];
+export const DEFAULT_CONTRACTS = ['api/openapi.yml', 'api/openapi.json'];
 
 export function pickExisting(candidates: readonly string[], exists: (path: string) => boolean): string | undefined {
   return candidates.find((c) => exists(c));
@@ -145,9 +145,9 @@ export function parseConfig(source: string, stack: Stack): Config {
   try {
     raw = parse(source);
   } catch (e) {
-    err('e2e.yaml', `YAML inválido: ${(e as Error).message}`);
+    err('e2e.yml', `YAML inválido: ${(e as Error).message}`);
   }
-  const root = obj(raw, 'e2e.yaml', ['service', 'dependencies', 'fuzz', 'tests']);
+  const root = obj(raw, 'e2e.yml', ['service', 'dependencies', 'fuzz', 'tests']);
   const backend = BACKEND_STACKS.includes(stack);
 
   const s = obj(root.service, 'service', ['build', 'start', 'health', 'timeout-seconds', 'env']);
@@ -204,7 +204,7 @@ export function parseConfig(source: string, stack: Stack): Config {
     dependencies: deps,
     fuzz: {
       enabled: fuzzEnabled,
-      contract: relPath(f.contract, 'fuzz.contract') ?? 'api/openapi.yaml',
+      contract: relPath(f.contract, 'fuzz.contract') ?? DEFAULT_CONTRACTS[0]!,
       maxExamples: int(f['max-examples'], 'fuzz.max-examples', 1, 1000, 25),
       mode: mode as Mode,
       seed: int(f.seed, 'fuzz.seed', 0, 2 ** 31 - 1, 42),

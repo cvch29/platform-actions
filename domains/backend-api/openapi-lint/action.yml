@@ -6,7 +6,7 @@ author: DevSecOps
 
 inputs:
   spec-path:
-    description: "Ruta al contrato OpenAPI (yaml/json)."
+    description: "Ruta al contrato OpenAPI (.yml o .json)."
     required: true
   ruleset:
     description: "Ruleset Spectral del repo (vacío = ruleset de plataforma incluido en esta action)."
@@ -29,7 +29,7 @@ runs:
         DEFAULT_RULESET: ${{ github.action_path }}/spectral.yaml
       run: |
         set -euo pipefail
-        [[ -f "$SPEC" && "$SPEC" =~ \.(ya?ml|json)$ ]] || { echo "::error::spec-path debe ser un archivo OpenAPI existente"; exit 1; }
+        [[ -f "$SPEC" && "$SPEC" =~ \.(yml|json)$ ]] || { echo "::error::spec-path debe ser un archivo OpenAPI existente (.yml o .json)"; exit 1; }
         [[ "$SEV" =~ ^(error|warn)$ ]] || { echo "::error::fail-severity debe ser error|warn"; exit 1; }
         RS="${RULESET:-$DEFAULT_RULESET}"
         [[ -f "$RS" ]] || { echo "::error::No existe el ruleset $RS"; exit 1; }

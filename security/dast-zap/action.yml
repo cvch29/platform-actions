@@ -16,7 +16,7 @@ inputs:
     required: false
     default: "/v3/api-docs"
   openapi-file:
-    description: "OpenAPI del repo, relativo al workspace, que se usa si el servicio no publica el suyo en openapi-path. Vacío = api/openapi.yaml, api/openapi.yml o api/openapi.json si existe."
+    description: "OpenAPI del repo, relativo al workspace, que se usa si el servicio no publica el suyo en openapi-path. Vacío = api/openapi.yml o api/openapi.json si existe."
     required: false
     default: ""
   max-minutes:
@@ -59,7 +59,7 @@ runs:
           [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path, o http://127.0.0.1:<puerto> de un port-forward"; exit 1; }
         fi
         [[ -z "$OAS" || "$OAS" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::openapi-path inválido"; exit 1; }
-        [[ -z "$OAS_FILE" || ( "$OAS_FILE" =~ ^[A-Za-z0-9._/-]+\.(ya?ml|json)$ && "$OAS_FILE" != /* && "$OAS_FILE" != *..* ) ]] || { echo "::error::openapi-file debe ser una ruta relativa a un .yaml, .yml o .json"; exit 1; }
+        [[ -z "$OAS_FILE" || ( "$OAS_FILE" =~ ^[A-Za-z0-9._/-]+\.(yml|json)$ && "$OAS_FILE" != /* && "$OAS_FILE" != *..* ) ]] || { echo "::error::openapi-file debe ser una ruta relativa a un .yaml, .yml o .json"; exit 1; }
 
     - name: Platform rules
       shell: bash
@@ -100,12 +100,12 @@ runs:
         fi
         FILE="$OAS_FILE"
         if [[ -z "$FILE" ]]; then
-          for f in api/openapi.yaml api/openapi.yml api/openapi.json; do
+          for f in api/openapi.yml api/openapi.json; do
             if [[ -f "$f" ]]; then FILE="$f"; break; fi
           done
         fi
         if [[ -z "$FILE" || ! -f "$FILE" ]]; then
-          echo "::error::El servicio no publica el OpenAPI${OAS:+ en ${OAS} (HTTP ${CODE})} y el repo no tiene ${OAS_FILE:-api/openapi.yaml}: publica el contrato en el servicio o agrégalo al repo"
+          echo "::error::El servicio no publica el OpenAPI${OAS:+ en ${OAS} (HTTP ${CODE})} y el repo no tiene ${OAS_FILE:-api/openapi.yml}: publica el contrato en el servicio o agrégalo al repo"
           exit 1
         fi
         grep -Eq '(^|[{,[:space:]])"?(openapi|swagger)"?[[:space:]]*:' "$FILE" || { echo "::error::$FILE no parece un OpenAPI (falta openapi: o swagger:)"; exit 1; }

@@ -63,9 +63,9 @@ export function parseConfig(raw: unknown): ApiConfig {
   const path = text(c.path, 'path', 80);
   if (!PATH.test(path))
     throw new Error('api.yml: path en minúsculas, segmentos kebab-case separados por / (ej. orders o pagos/v1)');
-  const spec = text(c.spec, 'spec', 200, false) || 'openapi.yaml';
-  if (!/^[A-Za-z0-9._/-]+\.(ya?ml|json)$/.test(spec) || spec.split('/').includes('..'))
-    throw new Error('api.yml: spec debe ser una ruta relativa a un .yaml, .yml o .json');
+  const spec = text(c.spec, 'spec', 200, false) || 'openapi.yml';
+  if (!/^[A-Za-z0-9._/-]+\.(yml|json)$/.test(spec) || spec.split('/').includes('..'))
+    throw new Error('api.yml: spec debe ser una ruta relativa a un .yml o .json');
 
   if (!Array.isArray(c.products) || c.products.length === 0)
     throw new Error('api.yml: products debe listar al menos un producto de APIM (los crea plataforma con Terraform)');
@@ -142,8 +142,10 @@ export function checkPolicy(xml: string, file: string): string {
 
 export function loadBundle(dir: string): ApiBundle {
   const root = resolve(dir);
-  const file = ['api.yml', 'api.yaml'].map((f) => join(root, f)).find(existsSync);
-  if (!file) throw new Error(`No existe ${dir}/api.yml`);
+  if (existsSync(join(root, 'api.yaml')))
+    throw new Error(`Renombra ${dir}/api.yaml a api.yml: plataforma solo acepta .yml`);
+  const file = join(root, 'api.yml');
+  if (!existsSync(file)) throw new Error(`No existe ${dir}/api.yml`);
   const config = parseConfig(parse(readFileSync(file, 'utf8')));
 
   const specPath = join(root, config.spec);

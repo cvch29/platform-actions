@@ -227,7 +227,7 @@ async function startService(
     plan =
       servicePlan(o.stack, { ...cfg, service: { ...cfg.service, build: undefined } }, o.dir, realFs, profile) ?? plan;
   }
-  if (!plan.start) throw new Error('no se encontró el artefacto a ejecutar: definir service.start en e2e.yaml');
+  if (!plan.start) throw new Error('no se encontró el artefacto a ejecutar: definir service.start en e2e.yml');
   const port = await freePort();
   const ports = Object.fromEntries([plan.portEnv, ...plan.samePortEnvs].map((k) => [k, String(port)]));
   const env = { ...process.env, ...plan.env, ...depEnv, ...cfg.service.env, ...ports };

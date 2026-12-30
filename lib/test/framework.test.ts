@@ -50,13 +50,13 @@ describe('helpers', () => {
 
 describe('serviceProfile', () => {
   it('Spring Boot por defecto', () => {
-    expect(serviceProfile('java', repo({ 'pom.xml': SPRING_POM, 'api/openapi.yaml': 'openapi: 3' }))).toMatchObject({
+    expect(serviceProfile('java', repo({ 'pom.xml': SPRING_POM, 'api/openapi.yml': 'openapi: 3' }))).toMatchObject({
       framework: 'spring',
       readinessPath: '/actuator/health/readiness',
       livenessPath: '/actuator/health/liveness',
       openapiPath: '/v3/api-docs',
       portEnv: 'SERVER_PORT',
-      openapiFile: 'api/openapi.yaml',
+      openapiFile: 'api/openapi.yml',
     });
   });
 

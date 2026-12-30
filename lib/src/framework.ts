@@ -18,7 +18,7 @@ export interface FileReader {
   read(path: string): string | undefined;
 }
 
-export const OPENAPI_FILES = ['api/openapi.yaml', 'api/openapi.yml', 'api/openapi.json'];
+export const OPENAPI_FILES = ['api/openapi.yml', 'api/openapi.json'];
 const APP_CONFIGS = [
   'src/main/resources/application.properties',
   'src/main/resources/application.yaml',

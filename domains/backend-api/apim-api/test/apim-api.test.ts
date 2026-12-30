@@ -33,7 +33,7 @@ const policy = (inbound = '<base />') =>
 describe('api.yml', () => {
   it('normaliza la configuración', () => {
     const c = parseConfig(config);
-    expect(c).toMatchObject({ spec: 'openapi.yaml', subscriptionRequired: true, description: '' });
+    expect(c).toMatchObject({ spec: 'openapi.yml', subscriptionRequired: true, description: '' });
     expect(c.backends.prod).toBe('https://orders.corp');
   });
 
@@ -77,7 +77,7 @@ describe('contrato y políticas', () => {
   it('carga la carpeta de la API', () => {
     const dir = mkdtempSync(join(tmpdir(), 'apim-'));
     writeFileSync(join(dir, 'api.yml'), JSON.stringify(config));
-    writeFileSync(join(dir, 'openapi.yaml'), JSON.stringify(spec));
+    writeFileSync(join(dir, 'openapi.yml'), JSON.stringify(spec));
     writeFileSync(join(dir, 'policy.xml'), policy());
     mkdirSync(join(dir, 'operations'));
     writeFileSync(join(dir, 'operations', 'createOrder.xml'), policy());
@@ -86,6 +86,13 @@ describe('contrato y políticas', () => {
     expect(b.operationPolicies.map((p) => p.operation.method)).toEqual(['POST']);
     writeFileSync(join(dir, 'operations', 'deleteOrder.xml'), policy());
     expect(() => loadBundle(dir)).toThrow('deleteOrder');
+  });
+
+  it('rechaza api.yaml y un contrato .yaml', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apim-'));
+    writeFileSync(join(dir, 'api.yaml'), JSON.stringify(config));
+    expect(() => loadBundle(dir)).toThrow('api.yml');
+    expect(() => parseConfig({ ...config, spec: 'openapi.yaml' })).toThrow('.yml o .json');
   });
 });
 

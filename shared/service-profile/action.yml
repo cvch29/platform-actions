@@ -29,7 +29,7 @@ outputs:
   port-env:
     description: "Variable con la que el servicio recibe el puerto: SERVER_PORT | QUARKUS_HTTP_PORT | PORT."
   openapi-file:
-    description: "OpenAPI del repo: api/openapi.yaml, .yml o .json, el primero que exista (vacío si no hay)."
+    description: "OpenAPI del repo: api/openapi.yml o api/openapi.json, el primero que exista (vacío si no hay)."
   config:
     description: "Archivo de configuración leído (src/main/resources/application.properties, .yaml o .yml; vacío si no hay)."
 

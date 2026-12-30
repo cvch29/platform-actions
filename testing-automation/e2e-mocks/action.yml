@@ -1,6 +1,6 @@
 name: e2e-mocks
 description: >-
-  Pruebas E2E con dependencias simuladas por Prism desde sus contratos OpenAPI (e2e/e2e.yaml), para backend y mobile.
+  Pruebas E2E con dependencias simuladas por Prism desde sus contratos OpenAPI (e2e/e2e.yml), para backend y mobile.
 author: DevSecOps
 
 inputs:
@@ -8,7 +8,7 @@ inputs:
     description: "Stack del repositorio. Valores permitidos: java | nodejs | golang | android | ios | react-native."
     required: true
   config:
-    description: "Ruta del archivo de configuración, relativa a working-directory. Vacío = e2e/e2e.yaml o e2e/e2e.yml."
+    description: "Ruta del archivo de configuración (.yml), relativa a working-directory. Vacío = e2e/e2e.yml."
     required: false
     default: ""
   working-directory:
@@ -44,12 +44,13 @@ runs:
       run: |
         set -euo pipefail
         [[ "$STACK" =~ ^(java|nodejs|golang|android|ios|react-native)$ ]] || { echo "::error::stack inválido"; exit 1; }
-        [[ -z "$CONFIG" || ( "$CONFIG" =~ ^[A-Za-z0-9._/-]+$ && "$CONFIG" != *..* ) ]] || { echo "::error::config inválido"; exit 1; }
+        [[ -z "$CONFIG" || ( "$CONFIG" =~ ^[A-Za-z0-9._/-]+\.yml$ && "$CONFIG" != *..* ) ]] || { echo "::error::config debe ser una ruta relativa a un .yml"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9._/-]+$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
         if [[ -n "$CONFIG" ]]; then
           [[ -f "$WD/$CONFIG" ]] || { echo "::error::No existe $WD/$CONFIG"; exit 1; }
         else
-          [[ -f "$WD/e2e/e2e.yaml" || -f "$WD/e2e/e2e.yml" ]] || { echo "::error::No existe $WD/e2e/e2e.yaml ni $WD/e2e/e2e.yml"; exit 1; }
+          [[ ! -f "$WD/e2e/e2e.yaml" ]] || { echo "::error::Renombra $WD/e2e/e2e.yaml a e2e.yml: plataforma solo acepta .yml"; exit 1; }
+          [[ -f "$WD/e2e/e2e.yml" ]] || { echo "::error::No existe $WD/e2e/e2e.yml"; exit 1; }
         fi
 
     - name: Setup Node.js

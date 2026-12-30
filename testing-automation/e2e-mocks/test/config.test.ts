@@ -16,7 +16,7 @@ describe('parseConfig', () => {
     const c = parseConfig('', 'java');
     expect(c.fuzz).toMatchObject({
       enabled: true,
-      contract: 'api/openapi.yaml',
+      contract: 'api/openapi.yml',
       maxExamples: 25,
       mode: 'positive',
       seed: 42,
@@ -39,7 +39,7 @@ dependencies:
     mock: e2e/mocks/inventory.feature
   - name: products
     env: PRODUCTS_API_URL
-    contract: { repo: cvch29/ms-products-tbd, ref: v1.2.0, path: api/openapi.yaml }
+    contract: { repo: cvch29/ms-products-tbd, ref: v1.2.0, path: api/openapi.yml }
 service:
   env: { INVENTORY_TOKEN: e2e, TIMEOUT: 1500 }
 `,
@@ -55,7 +55,7 @@ service:
       {
         name: 'products',
         env: 'PRODUCTS_API_URL',
-        contract: { repo: 'cvch29/ms-products-tbd', ref: 'v1.2.0', path: 'api/openapi.yaml' },
+        contract: { repo: 'cvch29/ms-products-tbd', ref: 'v1.2.0', path: 'api/openapi.yml' },
       },
     ]);
     expect(c.service.env).toEqual({ INVENTORY_TOKEN: 'e2e', TIMEOUT: '1500' });

@@ -1,6 +1,6 @@
 # e2e-mocks
 
-Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del servicio o de la app se simula a partir de su contrato OpenAPI, y todas las llamadas se validan contra ese contrato. Corre en el job `quality` del PR de backend-ms y de mobile cuando el repositorio tiene `e2e/e2e.yaml` (o `e2e/e2e.yml`).
+Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del servicio o de la app se simula a partir de su contrato OpenAPI, y todas las llamadas se validan contra ese contrato. Corre en el job `quality` del PR de backend-ms y de mobile cuando el repositorio tiene `e2e/e2e.yml`.
 
 ## Qué hace
 
@@ -8,7 +8,7 @@ Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del
 |---|---|---|
 | Dependencias | Prism por cada entrada de `dependencies`: responde a partir del contrato o, con `mock`, reenvía a un mock de Karate. En ambos casos valida pedido y respuesta | Igual |
 | Servicio | Compila si hace falta y levanta el artefacto con las URLs de los mocks; espera el health | No aplica |
-| Fuzz | Schemathesis genera pedidos a partir del contrato del propio servicio (`fuzz.contract`; por defecto `api/openapi.yaml`, `api/openapi.yml` o `api/openapi.json`, el primero que exista): falla con errores 5xx, códigos no documentados, respuestas fuera de esquema o datos válidos rechazados | No aplica |
+| Fuzz | Schemathesis genera pedidos a partir del contrato del propio servicio (`fuzz.contract`; por defecto `api/openapi.yml` o `api/openapi.json`, el primero que exista): falla con errores 5xx, códigos no documentados, respuestas fuera de esquema o datos válidos rechazados | No aplica |
 | Escenarios | Karate de `e2e/features` contra el servicio (`baseUrl`) | Las pruebas e2e de la app (ver abajo) |
 | Contratos | Falla si Prism registró alguna llamada o respuesta fuera de contrato | Igual |
 
@@ -16,12 +16,12 @@ El resultado queda en el resumen del job; si algo falla, los logs de cada proces
 
 ## Niveles de adopción
 
-1. **Solo el fuzz del contrato propio (backend).** `e2e/e2e.yaml` con `fuzz: {}`. No hay que escribir pruebas. Ejemplo: `ms-products-tbd`.
+1. **Solo el fuzz del contrato propio (backend).** `e2e/e2e.yml` con `fuzz: {}`. No hay que escribir pruebas. Ejemplo: `ms-products-tbd`.
 2. **Dependencias simuladas por contrato.** Se agrega cada dependencia con su contrato; Prism responde datos de ejemplo válidos. Sin código de mock. Ejemplo: las apps `app-android`, `app-ios` y `app-react-native` contra el contrato de `ms-products`.
 3. **Mocks con casos concretos.** Cuando hace falta un estado específico (sin stock, lento, 404), se agrega un `mock` de Karate. Prism sigue en medio y marca cualquier respuesta del mock que el contrato no permita. Ejemplo: `ms-orders-nodejs` con `ms-inventory`.
 4. **Escenarios de negocio.** Features Karate en `e2e/features` (backend) o pruebas e2e de la app (mobile).
 
-## e2e/e2e.yaml
+## e2e/e2e.yml
 
 ```yaml
 service:
@@ -38,12 +38,12 @@ dependencies:
     contract:
       repo: cvch29/ms-inventory-golang
       ref: v1.0.0
-      path: api/openapi.yaml
+      path: api/openapi.yml
     mock: e2e/mocks/inventory.feature
 
 fuzz:
   enabled: true
-  contract: api/openapi.yaml
+  contract: api/openapi.yml
   max-examples: 25
   mode: positive
   seed: 42
@@ -102,7 +102,7 @@ Con `platform-actions` clonado al lado del repositorio:
 node ../platform-actions/testing-automation/e2e-mocks/dist/index.mjs --stack nodejs
 ```
 
-Sin token, un contrato remoto se toma del repositorio clonado al lado (`../ms-inventory-golang/api/openapi.yaml`) con un aviso; en CI se lee del tag con el token de la App. Las herramientas se instalan una vez en `.e2e/tools` (agregar `.e2e/` al `.gitignore`).
+Sin token, un contrato remoto se toma del repositorio clonado al lado (`../ms-inventory-golang/api/openapi.yml`) con un aviso; en CI se lee del tag con el token de la App. Las herramientas se instalan una vez en `.e2e/tools` (agregar `.e2e/` al `.gitignore`).
 
 Requisitos según lo configurado: Node 24 (siempre), Java 17+ y Maven (mocks o escenarios Karate), Python 3.11+ (fuzz), y el toolchain del stack.
 
