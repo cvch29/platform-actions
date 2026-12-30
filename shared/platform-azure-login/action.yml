@@ -20,14 +20,6 @@ inputs:
     description: "Ambiente: dev | qa | prod o desarrollo | calidad | produccion. Solo hv."
     required: false
     default: ""
-  platform-client-id:
-    description: "Client ID de la GitHub App de plataforma (lee platform-workflows). Solo hv."
-    required: false
-    default: ""
-  private-key:
-    description: "Llave privada de la GitHub App de plataforma. Solo hv."
-    required: false
-    default: ""
   github-token:
     description: "Token con lectura de platform-workflows (reemplazo temporal de la GitHub App). Solo hv."
     required: false
@@ -122,6 +114,17 @@ runs:
         github-token: ${{ github.token }}
         summary: "false"
 
+    - name: Checkout platform config
+      if: steps.mode.outputs.load == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ github.repository_owner }}/platform-workflows
+        ref: ${{ inputs.config-ref }}
+        token: ${{ inputs.github-token }}
+        path: .platform-config-azure-login
+        persist-credentials: false
+        sparse-checkout: secrets-hv
+
     - name: Service principal · HashiCorp Vault
       if: steps.mode.outputs.load == 'true'
       uses: cvch29/platform-actions/shared/platform-secrets-hv@main
@@ -129,14 +132,16 @@ runs:
         app-config: ${{ inputs.app-config || github.event.repository.name }}
         type: ${{ inputs.type || steps.props.outputs.dominio }}
         environment: ${{ steps.mode.outputs.environment }}
-        platform-client-id: ${{ inputs.platform-client-id }}
-        private-key: ${{ inputs.private-key }}
-        github-token: ${{ inputs.github-token }}
-        config-ref: ${{ inputs.config-ref }}
+        config-dir: .platform-config-azure-login
         vault-url: ${{ inputs.vault-url }}
         vault-prefix: ${{ inputs.vault-prefix }}
         vault-role-id: ${{ inputs.vault-role-id }}
         vault-secret-id: ${{ inputs.vault-secret-id }}
+
+    - name: Clean platform config
+      if: always() && steps.mode.outputs.load == 'true'
+      shell: bash
+      run: rm -rf .platform-config-azure-login
 
     - name: Check · service principal
       if: steps.mode.outputs.auth == 'service-principal'

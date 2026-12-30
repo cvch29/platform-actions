@@ -6,8 +6,9 @@ import { getExecOutput } from '@actions/exec';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { bool, str } from '@platform-actions/lib/inputs';
+import { masks, render, safePath } from '@platform-actions/lib/secrets';
 
-import { classifyAzError, masks, parseKvFile, plan, render, safePath, type AzError } from './config.js';
+import { classifyAzError, parseKvFile, plan, type AzError } from './config.js';
 
 type Read = { value: string } | { error: Exclude<AzError, 'other'> };
 

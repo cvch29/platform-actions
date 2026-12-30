@@ -1,13 +1,8 @@
-import { isAbsolute, relative, resolve } from 'node:path';
-
 import { parse } from 'yaml';
 
-export interface SecretOutput {
-  type?: 'text' | 'file';
-  filename?: string;
-  quoted?: boolean;
-  decoding?: 'base64';
-}
+import { checkEnv, checkOutput, type SecretOutput } from '@platform-actions/lib/secrets';
+
+export { masks, render, safePath } from '@platform-actions/lib/secrets';
 
 export interface SecretEntry {
   env: string;
@@ -34,19 +29,6 @@ export interface KvPlan {
   secrets: ResolvedSecret[];
 }
 
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-const RESERVED_PREFIX = /^(GITHUB_|RUNNER_|ACTIONS_|INPUT_|STATE_|DYLD_)/i;
-const RESERVED = new Set([
-  'PATH',
-  'HOME',
-  'SHELL',
-  'BASH_ENV',
-  'ENV',
-  'NODE_OPTIONS',
-  'LD_PRELOAD',
-  'LD_LIBRARY_PATH',
-  'CI',
-]);
 const KV_SECRET = /^[0-9A-Za-z-]{1,127}$/;
 const KEY = /^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$/;
 const KV_NAME = /^[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]$/;
@@ -79,9 +61,7 @@ export function parseKvFile(text: string, file: string): KvFile {
 
 function checkEntry(s: SecretEntry, file: string): void {
   if (!s || typeof s !== 'object') throw new Error(`${file}: cada secreto debe ser un objeto { env, key, output? }`);
-  if (typeof s.env !== 'string' || !ENV_NAME.test(s.env)) throw new Error(`${file}: env inválido: ${String(s.env)}`);
-  if (RESERVED_PREFIX.test(s.env) || RESERVED.has(s.env.toUpperCase()))
-    throw new Error(`${file}: ${s.env} es un nombre reservado del runner`);
+  checkEnv(s.env, file);
   if (typeof s.key !== 'string' || !KV_SECRET.test(s.key))
     throw new Error(
       `${file}: ${s.env}: key "${String(s.key)}" no es un nombre de secreto de Key Vault (letras, números y guiones)`,
@@ -90,16 +70,7 @@ function checkEntry(s: SecretEntry, file: string): void {
     throw new Error(
       `${file}: ${s.env}: key "${s.key}" no puede empezar ni terminar en guion ni tener -- (separa el prefijo)`,
     );
-  const o = s.output;
-  if (o === undefined) return;
-  if (o.type !== undefined && o.type !== 'text' && o.type !== 'file')
-    throw new Error(`${file}: ${s.env}: output.type debe ser text | file`);
-  if (o.decoding !== undefined && o.decoding !== 'base64')
-    throw new Error(`${file}: ${s.env}: output.decoding solo admite base64`);
-  if (o.quoted !== undefined && typeof o.quoted !== 'boolean')
-    throw new Error(`${file}: ${s.env}: output.quoted debe ser true|false`);
-  if (o.type === 'file' && (typeof o.filename !== 'string' || !o.filename.trim()))
-    throw new Error(`${file}: ${s.env}: output.type file requiere filename`);
+  checkOutput(s.output, `${file}: ${s.env}`);
 }
 
 function checkVault(vault: string, where: string): string {
@@ -135,26 +106,6 @@ export function plan(files: { file: string; config: KvFile }[], environment: str
   if (vaults.length > MAX_VAULTS)
     throw new Error(`Se resolvieron ${vaults.length} Key Vaults (${vaults.join(', ')}); el máximo es ${MAX_VAULTS}`);
   return { vaults, secrets: list };
-}
-
-export function render(raw: string, output: SecretOutput | undefined): string | Buffer {
-  const decoded = output?.decoding === 'base64' ? Buffer.from(raw, 'base64') : Buffer.from(raw, 'utf8');
-  if (output?.type === 'file') return decoded;
-  const text = decoded.toString('utf8');
-  return output?.quoted ? JSON.stringify(text) : text;
-}
-
-export function safePath(workspace: string, base: string, filename: string): string {
-  const root = resolve(workspace);
-  const target = resolve(root, base, filename);
-  const rel = relative(root, target);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`${filename} queda fuera del workspace`);
-  return target;
-}
-
-export function masks(value: string): string[] {
-  const lines = value.split(/\r?\n/).filter((l) => l.trim().length >= 4);
-  return [...new Set([value, JSON.stringify(value).slice(1, -1), ...lines])].filter(Boolean);
 }
 
 export type AzError = 'secret-missing' | 'vault-missing' | 'forbidden' | 'other';

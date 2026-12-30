@@ -1,0 +1,37 @@
+name: load-secrets-hv
+description: >-
+  Carga secretos de HashiCorp Vault (KV v2) declarados en YAML por capas con el token de hashicorp-vault-login: lee
+  cada path, exporta los secretos enmascarados y revoca el token. Los errores de Vault solo avisan; el job continúa.
+author: DevSecOps
+
+inputs:
+  config-files:
+    description: "Archivos YAML de secrets-hv, uno por línea, del más general al más específico; gana el último."
+    required: true
+  vault-url:
+    description: "URL de HashiCorp Vault."
+    required: false
+    default: ""
+  vault-prefix:
+    description: "Mount KV v2 de Vault (ej. desarrollo | calidad | produccion)."
+    required: true
+  vault-token:
+    description: "Token de Vault (output token de hashicorp-vault-login). Vacío = avisa por cada path y no carga nada."
+    required: false
+    default: ""
+  revoke-token:
+    description: "Revocar el token al terminar (true | false)."
+    required: false
+    default: "true"
+  working-directory:
+    description: "Directorio base de los archivos con output.type file."
+    required: false
+    default: "."
+
+outputs:
+  names:
+    description: "Variables exportadas, separadas por coma."
+
+runs:
+  using: node24
+  main: dist/index.mjs

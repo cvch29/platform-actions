@@ -42,4 +42,4 @@ runs:
         set -euo pipefail
         cosign sign --yes "$REF"
         cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
-        echo "Imagen firmada y SBOM atestada: $REF" >> "$GITHUB_STEP_SUMMARY"
+        { echo "### Imagen firmada"; echo; echo "Imagen firmada y SBOM atestada: \`$REF\`"; } >> "$GITHUB_STEP_SUMMARY"

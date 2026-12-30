@@ -1,9 +1,9 @@
 {
-  "name": "@platform-actions/secrets-hv-plan",
+  "name": "@platform-actions/load-secrets-hv",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Resuelve las capas de secrets-hv por path de HashiCorp Vault (vault.path por archivo o path por secreto) y genera un archivo por path para load-secrets.",
+  "description": "Carga secretos de HashiCorp Vault declarados en YAML por capas (con el token de hashicorp-vault-login) y los exporta enmascarados.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

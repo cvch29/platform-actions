@@ -128,6 +128,8 @@ runs:
         [[ -n "$REF" ]] || exit 0
         ID="${REF##*/}"
         {
+          echo "### Docker build · detalle"
+          echo
           echo "<details><summary>Detalle del build de Docker</summary>"
           echo
           echo '```'
@@ -154,4 +156,4 @@ runs:
       run: |
         if [[ "$PUSH" == "true" ]]; then REF="$IMAGE@$DIGEST"; else REF="$IMAGE:$TAG"; fi
         echo "image-ref=$REF" >> "$GITHUB_OUTPUT"
-        echo "### Imagen: \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
+        echo "Imagen: $REF"

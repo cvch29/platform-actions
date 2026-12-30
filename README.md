@@ -81,11 +81,11 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `dependency-cache` | Caché de npm, Go o pip en modo `read`, `write` (solo en `main`) o `none`; en un tag siempre `none`. La usan los `setup` de cada stack |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `azure-login` / `aks-connect` | Login a Azure con OIDC o service principal; con `identities` (`AZURE_GH_IDENTITIES`) elige la identidad por la clave `<vertical>/<squad o team>/<technology>/<env>` de los claims del token · credenciales de AKS con kubelogin |
+| | `hashicorp-vault-login` | Login AppRole en HashiCorp Vault: devuelve el token como output enmascarado (no como variable de entorno) y explica el fallo (DNS, conexión, timeout, TLS, AppRole rechazado). Lo usa `load-secrets-hv`, que revoca el token al terminar |
 | | `notify-teams` | Tarjeta adaptativa en un canal de Microsoft Teams (webhook de Workflows): estado, hechos, enlaces (incluye el del run) y menciones; sin webhook no hace nada |
-| | `load-vars` · `load-secrets` · `load-secrets-kv` | Variables y secretos de las apps desde YAML versionado en `platform-workflows`: variables por ambiente · HashiCorp Vault (AppRole) · Azure Key Vault (OIDC). Exportan al resto del job |
+| | `load-vars` · `load-secrets-hv` · `load-secrets-kv` | Variables y secretos de las apps desde YAML versionado en `platform-workflows`: variables por ambiente · HashiCorp Vault (AppRole) · Azure Key Vault (OIDC). Exportan al resto del job |
 | | `platform-config` | Carga las variables de una app desde `env-vars/` por capas (tipo → tipo-vertical-technology → app; gana la más específica) |
 | | `platform-secrets-hv` | Carga los secretos de una app desde HashiCorp Vault con las rutas de `secrets-hv/` por capas; los exporta enmascarados |
-| | `secrets-hv-plan` | Resuelve las capas de `secrets-hv` por path de Vault (heredado entre capas o `path` por secreto), deja solo los secretos ganadores y genera un archivo por path para `load-secrets` |
 | | `platform-azure-login` | Login a Azure de las apps según `SECRETS_PROVIDER`: `hv` = service principal leído de Vault (sin releer si el job ya lo cargó); `kv` / `none` = OIDC |
 | | `platform-secrets-kv` | Carga los secretos de una app desde Azure Key Vault con las referencias de `secrets-kv/` por capas; los exporta enmascarados |
 | | `setup-artifact-registry` | Registro de artefactos corporativo (Nexus, JFrog o Azure Artifacts) o registries públicos (`provider: none`) para Maven, Gradle, npm, pip, Go y SwiftPM. Con `enforce` quita del repo otros repositorios |
@@ -226,7 +226,7 @@ platform-actions/
 
 ```
 quality/               commit-lint · pr-gate
-shared/                actor-validate · repo-properties · secrets-hv-plan · build-task
+shared/                actor-validate · repo-properties · build-task
 release/               release-tag · build-number · release-publish · release-cut · tbd-cherry-pick · release-readiness
 delivery/              gitops-history
 platform-engineering/  js-actions-publish

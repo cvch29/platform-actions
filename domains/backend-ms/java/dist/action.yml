@@ -79,8 +79,7 @@ runs:
         fi
         sha256sum "$SRC" | tee "$OUT/.jar.sha256"
         { echo "layout=$LAYOUT"; echo "jar=$SRC"; } >> "$GITHUB_OUTPUT"
-        { echo "### Runtime Java"; echo "| Empaquetado | Origen | Destino |"; echo "|---|---|---|"
-          echo "| $LAYOUT | \`$SRC\` | \`$OUT\` |"; } >> "$GITHUB_STEP_SUMMARY"
+        echo "Runtime Java: $LAYOUT · $SRC → $OUT"
         du -sh "$OUT"/* 2>/dev/null || true
 
     - name: Artifact · dist

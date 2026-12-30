@@ -88,17 +88,8 @@ async function main(): Promise<void> {
   core.setOutput('configured', 'true');
   core.setOutput('ecosystems', active.join(' '));
   core.setOutput('maven-url', githubMavenUrl(owner));
-  await core.summary
-    .addHeading(`GitHub Packages · ${owner}`, 3)
-    .addTable([
-      [
-        { data: 'Ecosistema', header: true },
-        { data: 'URL', header: true },
-        { data: 'Configuración', header: true },
-      ],
-      ...rows,
-    ])
-    .write();
+  core.info(`GitHub Packages · ${owner}`);
+  for (const [eco, url, conf] of rows) core.info(`  ${eco}  ${url}  ${conf}`);
 }
 
 run(main);

@@ -744,30 +744,26 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
-  shared/load-secrets:
+  shared/hashicorp-vault-login:
     dependencies:
       '@actions/core':
-        specifier: 3.0.1
+        specifier: 'catalog:'
         version: 3.0.1
-      console-table-printer:
-        specifier: 2.16.1
-        version: 2.16.1
-      js-yaml:
-        specifier: ^4.1.0
-        version: 4.3.3
-    devDependencies:
-      '@types/js-yaml':
-        specifier: 4.0.9
-        version: 4.0.9
-      '@types/node':
-        specifier: 22.0.0
-        version: 22.0.0
-      esbuild:
-        specifier: 0.28.0
-        version: 0.28.0
-      typescript:
-        specifier: 5.4.5
-        version: 5.4.5
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  shared/load-secrets-hv:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   shared/load-secrets-kv:
     dependencies:
@@ -826,18 +822,6 @@ importers:
       '@platform-actions/lib':
         specifier: workspace:*
         version: link:../../lib
-
-  shared/secrets-hv-plan:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../lib
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
 
   shared/setup-artifact-registry:
     dependencies:

@@ -15,20 +15,10 @@ inputs:
   environment:
     description: "Ambiente de la configuración: desarrollo | calidad | produccion."
     required: true
-  platform-client-id:
-    description: "Client ID de la GitHub App de plataforma (lee platform-workflows)."
+  config-dir:
+    description: "Checkout de platform-workflows (el workflow lo hace una vez con sparse-checkout de env-vars, secrets-hv y secrets-kv)."
     required: false
-  private-key:
-    description: "Llave privada de la GitHub App de plataforma."
-    required: false
-  github-token:
-    description: "Token de GitHub con lectura de platform-workflows (reemplazo temporal de la GitHub App)."
-    required: false
-    default: ""
-  config-ref:
-    description: "Rama o tag de platform-workflows con la configuración."
-    required: false
-    default: "main"
+    default: ".platform-config"
   vault-url:
     description: "URL de HashiCorp Vault."
     required: true
@@ -51,51 +41,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validate inputs
-      if: inputs.app-config != ''
-      shell: bash
-      env:
-        APP: ${{ inputs.app-config }}
-        TYPE: ${{ inputs.type }}
-        ENVIRONMENT: ${{ inputs.environment }}
-        REF: ${{ inputs.config-ref }}
-      run: |
-        set -euo pipefail
-        [[ "$APP" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ && "$APP" != *..* ]] || { echo "::error::app-config inválido: '$APP'. Debe ser el nombre del archivo apps/<app-config>.yml sin extensión ni ruta: letras, números, guion medio, guion bajo o punto (las mismas reglas que un nombre de repo; por defecto, el nombre del repo)"; exit 1; }
-        [[ "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::type inválido"; exit 1; }
-        [[ "$ENVIRONMENT" =~ ^(desarrollo|calidad|produccion)$ ]] || { echo "::error::environment debe ser desarrollo | calidad | produccion"; exit 1; }
-        [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::config-ref inválido"; exit 1; }
-
-    # - name: Token · platform config
-    #   id: token
-    #   if: inputs.app-config != ''
-    #   uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-    #   with:
-    #     client-id: ${{ inputs.platform-client-id }}
-    #     private-key: ${{ inputs.private-key }}
-    #     owner: ${{ github.repository_owner }}
-    #     repositories: platform-workflows
-    #     permission-contents: read
-
-    - name: Token · platform config
-      id: token
-      if: inputs.app-config != ''
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token }}
-      run: echo "token=$GH_TOKEN" >> "$GITHUB_OUTPUT"
-
-    - name: Checkout platform config
-      if: inputs.app-config != ''
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ github.repository_owner }}/platform-workflows
-        ref: ${{ inputs.config-ref }}
-        token: ${{ steps.token.outputs.token }}
-        path: .platform-config-secrets-hv
-        persist-credentials: false
-        sparse-checkout: secrets-hv
-
     - name: Repo properties
       id: props
       if: inputs.app-config != ''
@@ -114,10 +59,12 @@ runs:
         VERTICAL: ${{ steps.props.outputs.vertical }}
         TECHNOLOGY: ${{ steps.props.outputs.technology }}
         ENVIRONMENT: ${{ inputs.environment }}
-        DIR: .platform-config-secrets-hv/secrets-hv
+        DIR: ${{ inputs.config-dir }}/secrets-hv
       run: |
         set -euo pipefail
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        [[ "$APP" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ && "$APP" != *..* && "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::app-config ('$APP') o type ('$TYPE') inválidos"; exit 1; }
+        [[ -d "$DIR" ]] || { echo "::error::No existe $DIR: el job debe hacer checkout de platform-workflows (step Checkout platform config) antes de este paso"; exit 1; }
         NAME_RX='^[a-z0-9][a-z0-9-]{0,40}$'
         LAYERS=("$TYPE.yml")
         if [[ "$VERTICAL" =~ $NAME_RX && "$TECHNOLOGY" =~ $NAME_RX ]]; then
@@ -138,181 +85,28 @@ runs:
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
         echo "secrets-hv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
-        echo "secrets-hv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
 
-    - name: Plan · HashiCorp Vault paths
-      id: plan
+    - name: HashiCorp Vault login
+      id: vault-login
       if: steps.files.outputs.loaded == 'true'
-      uses: cvch29/platform-actions/shared/secrets-hv-plan@main
+      uses: cvch29/platform-actions/shared/hashicorp-vault-login@main
+      with:
+        vault-url: ${{ inputs.vault-url }}
+        role-id: ${{ inputs.vault-role-id }}
+        secret-id: ${{ inputs.vault-secret-id }}
+
+    - name: Load secrets · HashiCorp Vault
+      if: steps.files.outputs.loaded == 'true'
+      uses: cvch29/platform-actions/shared/load-secrets-hv@main
       with:
         config-files: ${{ steps.files.outputs.files }}
-
-    - name: Load secrets · HashiCorp Vault (path 1)
-      id: load-1
-      if: steps.plan.outputs.file-1 != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/load-secrets@main
-      with:
-        config-files: ${{ steps.plan.outputs.file-1 }}
-        vault-url: ${{ inputs.vault-url }}
+        vault-url: ${{ steps.vault-login.outputs.url || inputs.vault-url }}
         vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
-        role-id: ${{ inputs.vault-role-id }}
-        secret-id: ${{ inputs.vault-secret-id }}
+        vault-token: ${{ steps.vault-login.outputs.token }}
 
-    - name: Load secrets · HashiCorp Vault (path 2)
-      id: load-2
-      if: steps.plan.outputs.file-2 != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/load-secrets@main
-      with:
-        config-files: ${{ steps.plan.outputs.file-2 }}
-        vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
-        role-id: ${{ inputs.vault-role-id }}
-        secret-id: ${{ inputs.vault-secret-id }}
-
-    - name: Load secrets · HashiCorp Vault (path 3)
-      id: load-3
-      if: steps.plan.outputs.file-3 != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/load-secrets@main
-      with:
-        config-files: ${{ steps.plan.outputs.file-3 }}
-        vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
-        role-id: ${{ inputs.vault-role-id }}
-        secret-id: ${{ inputs.vault-secret-id }}
-
-    - name: Load secrets · HashiCorp Vault (path 4)
-      id: load-4
-      if: steps.plan.outputs.file-4 != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/load-secrets@main
-      with:
-        config-files: ${{ steps.plan.outputs.file-4 }}
-        vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
-        role-id: ${{ inputs.vault-role-id }}
-        secret-id: ${{ inputs.vault-secret-id }}
-
-    - name: Load secrets · HashiCorp Vault (path 5)
-      id: load-5
-      if: steps.plan.outputs.file-5 != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/load-secrets@main
-      with:
-        config-files: ${{ steps.plan.outputs.file-5 }}
-        vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
-        role-id: ${{ inputs.vault-role-id }}
-        secret-id: ${{ inputs.vault-secret-id }}
-
-    - name: Load secrets · HashiCorp Vault (path 6)
-      id: load-6
-      if: steps.plan.outputs.file-6 != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/load-secrets@main
-      with:
-        config-files: ${{ steps.plan.outputs.file-6 }}
-        vault-url: ${{ inputs.vault-url }}
-        vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
-        role-id: ${{ inputs.vault-role-id }}
-        secret-id: ${{ inputs.vault-secret-id }}
-
-    - name: Report · HashiCorp Vault
-      if: steps.plan.outputs.file-1 != ''
+    - name: Mark loaded
+      if: steps.files.outputs.loaded == 'true'
       shell: bash
       env:
-        VAULT_URL: ${{ inputs.vault-url }}
-        PREFIX: ${{ inputs.vault-prefix || inputs.environment }}
         ENVIRONMENT: ${{ inputs.environment }}
-        ROLE_ID: ${{ inputs.vault-role-id }}
-        SECRET_ID: ${{ inputs.vault-secret-id }}
-        F1: ${{ steps.plan.outputs.file-1 }}
-        O1: ${{ steps.load-1.outcome }}
-        F2: ${{ steps.plan.outputs.file-2 }}
-        O2: ${{ steps.load-2.outcome }}
-        F3: ${{ steps.plan.outputs.file-3 }}
-        O3: ${{ steps.load-3.outcome }}
-        F4: ${{ steps.plan.outputs.file-4 }}
-        O4: ${{ steps.load-4.outcome }}
-        F5: ${{ steps.plan.outputs.file-5 }}
-        O5: ${{ steps.load-5.outcome }}
-        F6: ${{ steps.plan.outputs.file-6 }}
-        O6: ${{ steps.load-6.outcome }}
-      run: |
-        set -uo pipefail
-        URL="${VAULT_URL%/}"
-        LOADED=""; FAILED=0; TOKEN=""; AUTH_ERR=""
-        login() {
-          if [[ -z "$URL" ]]; then AUTH_ERR="vault-url vacío (variable VAULT_URL)"; return; fi
-          if [[ -z "$ROLE_ID" || -z "$SECRET_ID" ]]; then
-            AUTH_ERR="faltan$([[ -n "$ROLE_ID" ]] || echo ' VAULT_ROLE_ID')$([[ -n "$SECRET_ID" ]] || echo ' VAULT_SECRET_ID') (secrets del repo u organización)"; return
-          fi
-          local BODY HTTP RC
-          BODY=$(mktemp)
-          HTTP=$(printf '{"role_id":"%s","secret_id":"%s"}' "$ROLE_ID" "$SECRET_ID" | curl -s -m 15 -o "$BODY" -w '%{http_code}' -X POST --data @- "$URL/v1/auth/approle/login"); RC=$?
-          if (( RC != 0 )); then
-            local WHY="error de red"
-            case "$RC" in
-              6) WHY="no resuelve el host" ;;
-              7) WHY="conexión rechazada" ;;
-              28) WHY="timeout" ;;
-              35 | 60) WHY="error TLS / certificado" ;;
-            esac
-            AUTH_ERR="Vault no responde en $URL desde este runner (curl $RC: $WHY)"
-          elif [[ "$HTTP" != "200" ]]; then
-            AUTH_ERR="AppRole rechazado en $URL (HTTP $HTTP: $(grep -o '"errors": *\[[^]]*\]' "$BODY" | sed 's/"errors": *//' | head -c 200))"
-            if [[ "$HTTP" == "400" || "$HTTP" == "403" ]]; then
-              AUTH_ERR+=". Revisa en Vault: secret_id vencido o sin usos (secret_id_ttl / secret_id_num_uses; cada path consume un login), IP del runner fuera de secret_id_bound_cidrs / token_bound_cidrs, VAULT_ROLE_ID y VAULT_SECRET_ID de roles distintos o AppRole no montado en approle/"
-            fi
-          else
-            TOKEN=$(grep -o '"client_token": *"[^"]*"' "$BODY" | cut -d'"' -f4 || true)
-            [[ -n "$TOKEN" ]] || AUTH_ERR="Vault respondió sin client_token"
-          fi
-          rm -f "$BODY"
-          [[ -z "$TOKEN" ]] || echo "::add-mask::$TOKEN"
-        }
-        for i in 1 2 3 4 5 6; do
-          F_VAR="F$i"; O_VAR="O$i"; F="${!F_VAR}"; O="${!O_VAR}"
-          [[ -n "$F" && -f "$F" ]] || continue
-          P=$(grep -m1 -o '"path": "[^"]*"' "$F" | cut -d'"' -f4)
-          ENVS=$(grep -o '"env": "[^"]*"' "$F" | cut -d'"' -f4 | paste -sd, - | sed 's/,/, /g')
-          if [[ "$O" == "success" ]]; then
-            NOKEY=""; OK=""
-            while read -r E K; do
-              [[ -n "$E" ]] || continue
-              if [[ -z "${!E+x}" ]]; then
-                NOKEY+="${NOKEY:+, }$K"
-                echo "::warning::La key $K no existe en $PREFIX/$P: no se cargó $E. Se continúa con el siguiente."
-              else OK+="${OK:+, }$E"; fi
-            done < <(awk -F'"' '/"env":/{e=$4} /"key":/{print e" "$4}' "$F")
-            [[ -z "$NOKEY" ]] || FAILED=$((FAILED + 1))
-            [[ -z "$OK" ]] || LOADED+="$P"$'\t'"$OK"$'\n'
-            continue
-          fi
-          FAILED=$((FAILED + 1))
-          [[ -n "$TOKEN" ]] || login
-          if [[ -z "$TOKEN" ]]; then CODE=auth
-          else CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Vault-Token: $TOKEN" "$URL/v1/$PREFIX/data/$P" || echo 000); fi
-          case "$CODE" in
-            404) echo "::warning::El path $PREFIX/$P no existe en Vault: no se cargaron $ENVS. Se continúa con el siguiente." ;;
-            403) echo "::warning::El AppRole no tiene permiso para leer $PREFIX/$P (revisa su política): no se cargaron $ENVS. Se continúa con el siguiente." ;;
-            200) echo "::warning::El path $PREFIX/$P existe, pero falló la carga (¿falta alguna key?; ver el log del paso path $i): no se cargaron $ENVS." ;;
-            auth) echo "::warning::No se cargaron $ENVS de $PREFIX/$P: $AUTH_ERR" ;;
-            *) echo "::warning::Falló la lectura de $PREFIX/$P (HTTP $CODE al verificar): no se cargaron $ENVS." ;;
-          esac
-        done
-        if [[ -n "$LOADED" ]]; then
-          echo "Secretos de HashiCorp Vault cargados ($PREFIX):"
-          printf '%s' "$LOADED" | awk -F'\t' '{ p[NR] = $1; v[NR] = $2; if (length($1) > w) w = length($1) } END { f = "  %-" w "s  %s\n"; printf f, "Path", "Variables"; for (i = 1; i <= NR; i++) printf f, p[i], v[i] }'
-        else
-          echo "No se cargó ningún secreto de HashiCorp Vault ($PREFIX)"
-        fi
-        [[ "$FAILED" -eq 0 ]] || echo "::notice::$FAILED path(s) de Vault sin cargar completos: el job continúa sin esas variables"
-        echo "PLATFORM_SECRETS_HV_LOADED=$ENVIRONMENT" >> "$GITHUB_ENV"
-
-    - name: Clean platform config
-      if: always() && inputs.app-config != ''
-      shell: bash
-      run: rm -rf .platform-config-secrets-hv
+      run: echo "PLATFORM_SECRETS_HV_LOADED=$ENVIRONMENT" >> "$GITHUB_ENV"

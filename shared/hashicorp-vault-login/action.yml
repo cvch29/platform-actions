@@ -1,0 +1,33 @@
+name: hashicorp-vault-login
+description: >-
+  Login AppRole en HashiCorp Vault. Devuelve el token como output enmascarado (no como variable de entorno) y explica
+  por qué falló: red, TLS o AppRole rechazado.
+author: DevSecOps
+
+inputs:
+  vault-url:
+    description: "URL de HashiCorp Vault."
+    required: false
+    default: ""
+  role-id:
+    description: "AppRole role_id."
+    required: false
+    default: ""
+  secret-id:
+    description: "AppRole secret_id."
+    required: false
+    default: ""
+  fail-on-error:
+    description: "Fallar si no se puede autenticar (true | false). false = avisa y deja token vacío."
+    required: false
+    default: "false"
+
+outputs:
+  token:
+    description: "Token de Vault (enmascarado). Vacío si falló el login."
+  url:
+    description: "URL de Vault normalizada (sin / final)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

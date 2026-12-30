@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/hashicorp-vault-login",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Login AppRole en HashiCorp Vault: devuelve un token enmascarado y explica por qué falló (red, TLS, AppRole).",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

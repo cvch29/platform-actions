@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAX_PATHS, parseHvFile, plan } from '../src/plan.js';
+import { parseHvFile, plan, table } from '../src/plan.js';
 
 const base = parseHvFile(
   `apiVersion: platform/v1
@@ -36,20 +36,19 @@ const app = parseHvFile(
   'secrets-hv/apps/ms-a.yml',
 );
 
-describe('secrets-hv-plan', () => {
+describe('plan', () => {
   it('cada capa usa su path, la siguiente lo hereda y gana la más específica', () => {
-    const p = plan([
+    const groups = plan([
       { file: 'a', config: base },
       { file: 'b', config: layer },
       { file: 'c', config: app },
     ]);
-    expect(p.type).toBe('backend-ms');
-    expect(p.groups.map((g) => [g.path, g.secrets.map((s) => s.key)])).toEqual([
+    expect(groups.map((g) => [g.path, g.secrets.map((s) => s.key)])).toEqual([
       ['apps/backend', ['go_private_token']],
       ['apps/java', ['sonar_token_java', 'db_password']],
       ['shared/certs', ['ca_bundle']],
     ]);
-    expect(p.groups[2]?.secrets[0]).toEqual({
+    expect(groups[2]?.secrets[0]).toEqual({
       env: 'CA_BUNDLE',
       key: 'ca_bundle',
       output: { type: 'file', filename: 'certs/ca.pem', decoding: 'base64' },
@@ -66,11 +65,33 @@ describe('secrets-hv-plan', () => {
     expect(() => plan([{ file: 'x', config: parseHvFile('vault:\n  path: apps/../root\n', 'x') }])).toThrow(/inválido/);
   });
 
-  it(`máximo ${MAX_PATHS} paths`, () => {
-    const secrets = Array.from(
-      { length: MAX_PATHS + 1 },
-      (_, i) => `  - env: S${i}\n    key: k\n    path: p${i}\n`,
-    ).join('');
-    expect(() => plan([{ file: 'x', config: parseHvFile(`secrets:\n${secrets}`, 'x') }])).toThrow(/máximo/);
+  it('rechaza env reservados y output inválido', () => {
+    expect(() =>
+      plan([{ file: 'x', config: parseHvFile('vault:\n  path: a\nsecrets:\n  - env: PATH\n    key: k\n', 'x') }]),
+    ).toThrow(/reservado/);
+    expect(() =>
+      plan([
+        {
+          file: 'x',
+          config: parseHvFile('vault:\n  path: a\nsecrets:\n  - env: A\n    key: k\n    output: { type: file }\n', 'x'),
+        },
+      ]),
+    ).toThrow(/filename/);
+  });
+
+  it('no limita la cantidad de paths', () => {
+    const secrets = Array.from({ length: 10 }, (_, i) => `  - env: S${i}\n    key: k\n    path: p${i}\n`).join('');
+    expect(plan([{ file: 'x', config: parseHvFile(`secrets:\n${secrets}`, 'x') }])).toHaveLength(10);
+  });
+});
+
+describe('table', () => {
+  it('alinea la columna Path', () => {
+    expect(
+      table([
+        ['apps/backend', 'A, B'],
+        ['x', 'C'],
+      ]),
+    ).toEqual(['  Path          Variables', '  apps/backend  A, B', '  x             C']);
   });
 });

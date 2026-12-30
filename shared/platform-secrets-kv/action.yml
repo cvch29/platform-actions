@@ -15,20 +15,10 @@ inputs:
   environment:
     description: "Ambiente de la configuración: desarrollo | calidad | produccion."
     required: true
-  platform-client-id:
-    description: "Client ID de la GitHub App de plataforma (lee platform-workflows)."
+  config-dir:
+    description: "Checkout de platform-workflows (el workflow lo hace una vez con sparse-checkout de env-vars, secrets-hv y secrets-kv)."
     required: false
-  private-key:
-    description: "Llave privada de la GitHub App de plataforma."
-    required: false
-  github-token:
-    description: "Token de GitHub con lectura de platform-workflows (reemplazo temporal de la GitHub App)."
-    required: false
-    default: ""
-  config-ref:
-    description: "Rama o tag de platform-workflows con la configuración."
-    required: false
-    default: "main"
+    default: ".platform-config"
   azure-auth-type:
     description: "Login a Azure. Valores: oidc | service-principal (ver shared/azure-login)."
     required: false
@@ -68,51 +58,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validate inputs
-      if: inputs.app-config != ''
-      shell: bash
-      env:
-        APP: ${{ inputs.app-config }}
-        TYPE: ${{ inputs.type }}
-        ENVIRONMENT: ${{ inputs.environment }}
-        REF: ${{ inputs.config-ref }}
-      run: |
-        set -euo pipefail
-        [[ "$APP" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ && "$APP" != *..* ]] || { echo "::error::app-config inválido: '$APP'. Debe ser el nombre del archivo apps/<app-config>.yml sin extensión ni ruta: letras, números, guion medio, guion bajo o punto (las mismas reglas que un nombre de repo; por defecto, el nombre del repo)"; exit 1; }
-        [[ "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::type inválido"; exit 1; }
-        [[ "$ENVIRONMENT" =~ ^(desarrollo|calidad|produccion)$ ]] || { echo "::error::environment debe ser desarrollo | calidad | produccion"; exit 1; }
-        [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::config-ref inválido"; exit 1; }
-
-    # - name: Token · platform config
-    #   id: token
-    #   if: inputs.app-config != ''
-    #   uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-    #   with:
-    #     client-id: ${{ inputs.platform-client-id }}
-    #     private-key: ${{ inputs.private-key }}
-    #     owner: ${{ github.repository_owner }}
-    #     repositories: platform-workflows
-    #     permission-contents: read
-
-    - name: Token · platform config
-      id: token
-      if: inputs.app-config != ''
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token }}
-      run: echo "token=$GH_TOKEN" >> "$GITHUB_OUTPUT"
-
-    - name: Checkout platform config
-      if: inputs.app-config != ''
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ github.repository_owner }}/platform-workflows
-        ref: ${{ inputs.config-ref }}
-        token: ${{ steps.token.outputs.token }}
-        path: .platform-config-secrets-kv
-        persist-credentials: false
-        sparse-checkout: secrets-kv
-
     - name: Repo properties
       id: props
       if: inputs.app-config != ''
@@ -131,10 +76,12 @@ runs:
         VERTICAL: ${{ steps.props.outputs.vertical }}
         TECHNOLOGY: ${{ steps.props.outputs.technology }}
         ENVIRONMENT: ${{ inputs.environment }}
-        DIR: .platform-config-secrets-kv/secrets-kv
+        DIR: ${{ inputs.config-dir }}/secrets-kv
       run: |
         set -euo pipefail
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        [[ "$APP" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ && "$APP" != *..* && "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::app-config ('$APP') o type ('$TYPE') inválidos"; exit 1; }
+        [[ -d "$DIR" ]] || { echo "::error::No existe $DIR: el job debe hacer checkout de platform-workflows (step Checkout platform config) antes de este paso"; exit 1; }
         NAME_RX='^[a-z0-9][a-z0-9-]{0,40}$'
         LAYERS=("$TYPE.yml")
         if [[ "$VERTICAL" =~ $NAME_RX && "$TECHNOLOGY" =~ $NAME_RX ]]; then
@@ -178,8 +125,3 @@ runs:
         key-vault: ${{ steps.login.outputs.key-vault }}
         working-directory: ${{ inputs.working-directory }}
         fail-on-missing: ${{ inputs.fail-on-missing }}
-
-    - name: Clean platform config
-      if: always() && inputs.app-config != ''
-      shell: bash
-      run: rm -rf .platform-config-secrets-kv
