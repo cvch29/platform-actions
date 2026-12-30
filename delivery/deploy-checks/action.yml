@@ -1,0 +1,85 @@
+name: deploy-checks
+description: >-
+  Verificación de solo lectura después del despliegue: workload, pods Running y Ready, endpoints, ingress y canary,
+  config, montaje y claves de secretos (sin valores), workload identity, HPA, PDB, cuota y eventos Warning. Deja un
+  resumen en el job; en el primer despliegue lo muestra expandido. Requiere aks-connect previo.
+author: DevSecOps
+
+inputs:
+  namespace:
+    description: "Namespace del servicio."
+    required: true
+  service-name:
+    description: "Nombre del servicio (Rollout o Deployment, Service y label app.kubernetes.io/name)."
+    required: true
+  environment:
+    description: "Ambiente. Valores permitidos: dev | qa | prod."
+    required: true
+  image-tag:
+    description: "Tag esperado en el workload. Vacío = no se compara."
+    required: false
+    default: ""
+  argocd-namespace:
+    description: "Namespace de Argo CD para leer la Application <service-name>-<environment>. Vacío = no se consulta."
+    required: false
+    default: "argocd"
+  events-window-minutes:
+    description: "Ventana de eventos Warning a revisar, en minutos (5-120)."
+    required: false
+    default: "15"
+  fail-on-error:
+    description: "Fallar el step si alguna verificación queda en Falla (true | false). Las advertencias nunca fallan."
+    required: false
+    default: "true"
+
+outputs:
+  result:
+    description: "ok | warn | fail."
+    value: ${{ steps.checks.outputs.result }}
+  first-deploy:
+    description: "true si es la primera revisión del workload en el ambiente."
+    value: ${{ steps.checks.outputs.first-deploy }}
+  errors:
+    description: "Cantidad de verificaciones en Falla."
+    value: ${{ steps.checks.outputs.errors }}
+  warnings:
+    description: "Cantidad de verificaciones para revisar."
+    value: ${{ steps.checks.outputs.warnings }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        SVC: ${{ inputs.service-name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        TAG: ${{ inputs.image-tag }}
+        ANS: ${{ inputs.argocd-namespace }}
+        WINDOW: ${{ inputs.events-window-minutes }}
+        FAIL: ${{ inputs.fail-on-error }}
+      run: |
+        set -euo pipefail
+        DNS='^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        [[ "$NS" =~ $DNS && "$SVC" =~ $DNS ]] || { echo "::error::namespace/service-name inválidos"; exit 1; }
+        [[ -z "$ANS" || "$ANS" =~ $DNS ]] || { echo "::error::argocd-namespace inválido"; exit 1; }
+        [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
+        [[ -z "$TAG" || "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::image-tag inválido"; exit 1; }
+        [[ "$WINDOW" =~ ^[0-9]+$ ]] && (( WINDOW >= 5 && WINDOW <= 120 )) || { echo "::error::events-window-minutes entre 5 y 120"; exit 1; }
+        [[ "$FAIL" =~ ^(true|false)$ ]] || { echo "::error::fail-on-error debe ser true|false"; exit 1; }
+        command -v kubectl >/dev/null || { echo "::error::kubectl no está disponible: ejecutar aks-connect antes"; exit 1; }
+        command -v jq >/dev/null || { echo "::error::jq no está disponible en el runner"; exit 1; }
+
+    - name: Checks
+      id: checks
+      shell: bash
+      env:
+        NS: ${{ inputs.namespace }}
+        SVC: ${{ inputs.service-name }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        TAG: ${{ inputs.image-tag }}
+        ARGOCD_NS: ${{ inputs.argocd-namespace }}
+        WINDOW: ${{ inputs.events-window-minutes }}
+        FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: bash "$GITHUB_ACTION_PATH/deploy-checks.sh"

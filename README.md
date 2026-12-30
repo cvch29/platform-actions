@@ -129,6 +129,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `terraform-policy` · `terraform-cost` | Políticas OPA / Rego sobre el plan con Conftest · costo mensual del plan con Infracost y umbral opcional |
 | **delivery** | `container-build` | Imagen solo runtime con el binario ya construido en el runner |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback (con `deploy-mode` fija `deployer` en `app.yml`: `helm` o `gitops`) · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
+| | `deploy-checks` | Verificación post-deploy de solo lectura (pods, endpoints, ingress, secretos sin valores, workload identity, HPA, PDB, cuota, eventos) con resumen en el job; expandido en el primer despliegue. Requiere `aks-connect` |
 | | `helm-deploy` | Despliega el microservicio con Helm (`deployer: helm`) y vuelve a la revisión anterior si falla. Requiere `aks-connect` y `gitops-promote` |
 | | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `helm/` solo admite `values-dev.yml`, `values-qa.yml` y `values-prod.yml`, completos → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
 | | `gitops-diff` | En un PR de `platform-gitops-aks`, renderiza las apps afectadas en base y head y comenta el diff de manifiestos |
