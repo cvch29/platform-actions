@@ -10,7 +10,7 @@ import {
   repoOwnership,
   TECHNOLOGIES,
 } from '@platform-actions/lib/ownership';
-import { verticalTeams } from '@platform-actions/lib/teams';
+import { isLegacyTeam, verticalTeams } from '@platform-actions/lib/teams';
 
 async function main(): Promise<void> {
   const adopt = bool('adopt');
@@ -168,7 +168,7 @@ async function main(): Promise<void> {
     await gh.rest.teams.addOrUpdateRepoPermissionsInOrg({ org, team_slug: team, owner: org, repo, permission });
   }
   for (const legacy of await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo, per_page: 100 }))
-    if (/^(tribu|squad)-/.test(legacy.slug)) {
+    if (isLegacyTeam(legacy.slug) && !access.some(([team]) => team === legacy.slug)) {
       await gh.rest.teams.removeRepoInOrg({ org, team_slug: legacy.slug, owner: org, repo });
       core.notice(`Acceso del equipo jerárquico ${legacy.slug} retirado (modelo por rol)`);
     }
