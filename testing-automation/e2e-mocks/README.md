@@ -12,7 +12,15 @@ Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del
 | Escenarios | Karate de `e2e/features` contra el servicio (`baseUrl`) | Las pruebas e2e de la app (ver abajo) |
 | Contratos | Falla si Prism registró alguna llamada o respuesta fuera de contrato | Igual |
 
-El resultado queda en el resumen del job; si algo falla, los logs de cada proceso y los reportes se suben como artefacto.
+El summary del job muestra:
+
+- el resultado de cada fase;
+- el entorno: el servicio con su perfil y cada dependencia simulada con su contrato;
+- los casos con falla del fuzz de Schemathesis y de los escenarios Karate, con el error y el detalle plegado;
+- las llamadas fuera de contrato que detectó Prism;
+- si fallan las pruebas del repo, las últimas líneas de su log.
+
+Si algo falla, los logs de cada proceso y los reportes se suben como artefacto.
 
 ## Niveles de adopción
 

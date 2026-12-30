@@ -192,16 +192,9 @@ runs:
         results=(reports/chaos-*.json)
         VERDICT=Pass
         (( rc == 0 && ${#results[@]} > 0 )) || VERDICT=Fail
-        {
-          echo "### Chaos $NAME ($PLATFORM · $(jq -r '.mode + " · " + .fault.type' "$CHAOS_EXPERIMENT"))"
-          echo "| Dispositivo | Paso | Resultado | Detalle |"
-          echo "|---|---|---|---|"
-          for r in "${results[@]}"; do
-            jq -r '.device as $d | .steps[] | "| \($d) | \(.title) | \(.state) | \((.error // "") | gsub("\\|"; "/") | gsub("\n"; " ")) |"' "$r"
-          done
-        } >> "$GITHUB_STEP_SUMMARY"
         for r in "${results[@]}"; do [[ "$(jq -r '.verdict' "$r")" == "Pass" ]] || VERDICT=Fail; done
-        echo "**verdict=$VERDICT**" >> "$GITHUB_STEP_SUMMARY"
+        VERDICT="$VERDICT" RC="$rc" node "$GITHUB_ACTION_PATH/summary.mjs" "$CHAOS_EXPERIMENT" reports >> "$GITHUB_STEP_SUMMARY" \
+          || echo "### Chaos $NAME ($PLATFORM): $VERDICT" >> "$GITHUB_STEP_SUMMARY"
         echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
         [[ "$VERDICT" == "Pass" ]] || { echo "::error::La hipótesis de estado estable no se cumplió en $NAME ($PLATFORM)"; exit 1; }
 

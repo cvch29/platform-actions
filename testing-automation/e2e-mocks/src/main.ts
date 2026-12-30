@@ -27,13 +27,8 @@ import {
   waitReady,
   type Background,
 } from './processes.js';
+import { readJUnitDir, renderReport, type Dependency, type Phase } from './report.js';
 import { defaultTestCommand, pickSimulator, realFs, servicePlan, testEnv } from './stacks.js';
-
-interface Phase {
-  name: string;
-  ok: boolean;
-  detail: string;
-}
 
 interface Options {
   stack: Stack;
@@ -157,10 +152,11 @@ async function startDependencies(
   o: Options,
   work: string,
   karateCp: () => Promise<string>,
-): Promise<{ env: Record<string, string>; prismLogs: string[] }> {
+): Promise<{ env: Record<string, string>; prismLogs: string[]; list: Dependency[] }> {
   const env: Record<string, string> = {};
   const prismLogs: string[] = [];
-  if (!cfg.dependencies.length) return { env, prismLogs };
+  const list: Dependency[] = [];
+  if (!cfg.dependencies.length) return { env, prismLogs, list };
   const prism = await ensurePrism(work);
   for (const dep of cfg.dependencies) {
     const contract = await resolveContract(dep, {
@@ -193,11 +189,12 @@ async function startDependencies(
     await waitReady(bg, { port }, 60);
     env[dep.env] = `http://127.0.0.1:${port}`;
     prismLogs.push(log);
+    list.push({ name: dep.name, env: dep.env, url: env[dep.env] ?? '', origin: contract.origin, mock: dep.mock ?? '' });
     console.log(
       `${dep.name}: ${dep.env}=${env[dep.env]} · contrato ${contract.origin} · ${dep.mock ? `mock Karate ${dep.mock}` : 'respuestas del contrato'}`,
     );
   }
-  return { env, prismLogs };
+  return { env, prismLogs, list };
 }
 
 async function startService(
@@ -254,7 +251,7 @@ async function phase(
   phases.push({ name, ok: code === 0, detail: code === 0 ? 'ok' : `código de salida ${code}` });
 }
 
-function contractCheck(prismLogs: string[]): Phase {
+function contractCheck(prismLogs: string[]): Phase & { violations: string[] } {
   const bad = prismLogs.flatMap((log) =>
     readFileSync(log, 'utf8')
       .split('\n')
@@ -264,6 +261,7 @@ function contractCheck(prismLogs: string[]): Phase {
   for (const b of bad.slice(0, 20)) console.log(b);
   return {
     name: 'contratos',
+    violations: bad,
     ok: bad.length === 0,
     detail: bad.length
       ? `${bad.length} llamadas o respuestas fuera de contrato`
@@ -271,9 +269,20 @@ function contractCheck(prismLogs: string[]): Phase {
   };
 }
 
-function summary(o: Options, phases: Phase[], work: string) {
-  const rows = phases.map((p) => `| ${p.ok ? '✅' : '❌'} | ${p.name} | ${p.detail} |`);
-  const md = [`### E2E con mocks · ${o.stack}`, '', '| | Fase | Resultado |', '|---|---|---|', ...rows, ''].join('\n');
+function summary(
+  o: Options,
+  phases: Phase[],
+  work: string,
+  extra: Omit<Parameters<typeof renderReport>[0], 'stack' | 'phases' | 'fuzz' | 'karate' | 'testsLog'>,
+) {
+  const md = renderReport({
+    stack: o.stack,
+    phases,
+    fuzz: readJUnitDir(join(work, 'reports', 'fuzz')),
+    karate: readJUnitDir(join(work, 'reports', 'karate')),
+    testsLog: tail(join(work, 'logs', 'pruebas.log'), 40),
+    ...extra,
+  });
   console.log(`\n${md}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
   if (phases.some((p) => !p.ok)) console.log(`Logs en ${join(work, 'logs')} y reportes en ${join(work, 'reports')}`);
@@ -303,9 +312,17 @@ async function main(): Promise<number> {
   endGroup();
 
   let baseUrl = '';
+  let service: { url: string; framework: string; readiness: string; warnings: string[] } | undefined;
   if (backend) {
     group('Servicio');
-    baseUrl = (await startService(cfg, o, work, deps.env, serviceProfile(o.stack, repoReader(o.dir)))).url;
+    const profile = serviceProfile(o.stack, repoReader(o.dir));
+    baseUrl = (await startService(cfg, o, work, deps.env, profile)).url;
+    service = {
+      url: baseUrl,
+      framework: profile.framework ?? '',
+      readiness: profile.readinessPath ?? '',
+      warnings: profile.warnings,
+    };
     endGroup();
   }
 
@@ -390,10 +407,15 @@ async function main(): Promise<number> {
     await phase(phases, 'pruebas', command, o, work, { ...process.env, ...testEnv(o.stack, extra) });
   }
 
-  if (deps.prismLogs.length) phases.push(contractCheck(deps.prismLogs));
+  let violations: string[] = [];
+  if (deps.prismLogs.length) {
+    const check = contractCheck(deps.prismLogs);
+    violations = check.violations;
+    phases.push({ name: check.name, ok: check.ok, detail: check.detail });
+  }
   if (!phases.length)
     throw new ConfigError('no hay nada que probar: agregar dependencies, fuzz, tests.karate o tests.command');
-  summary(o, phases, work);
+  summary(o, phases, work, { dependencies: deps.list, violations, ...(service ? { service } : {}) });
   return phases.every((p) => p.ok) ? 0 : 1;
 }
 

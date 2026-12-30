@@ -112,6 +112,7 @@ runs:
         package-manager-cache: false
 
     - name: Run Appium
+      id: run
       shell: bash
       working-directory: .testing/mobile
       env:
@@ -127,7 +128,26 @@ runs:
         set -euo pipefail
         [[ -n "$QA_EMAIL" && -n "$QA_PASSWORD" ]] || echo "::notice::Sin cuenta de prueba (E2E_QA_EMAIL / E2E_QA_PASSWORD): las pruebas que necesitan sesión se omiten"
         npm ci --no-audit --no-fund
-        npx wdio run "wdio.$PLATFORM.conf.ts" --suite "$SUITE"
+        RC=0
+        npx wdio run "wdio.$PLATFORM.conf.ts" --suite "$SUITE" || RC=$?
+        echo "rc=$RC" >> "$GITHUB_OUTPUT"
+        exit "$RC"
+
+    - name: Summary
+      if: always() && steps.run.outcome != 'skipped'
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        SUITE: ${{ inputs.suite }}
+        DEVICES: ${{ inputs.devices }}
+        KOBITON_APP: ${{ inputs.kobiton-app || steps.upload-android.outputs.app || steps.upload-ios.outputs.app }}
+        QA_EMAIL: ${{ inputs.qa-email }}
+        QA_PASSWORD: ${{ inputs.qa-password }}
+        RC: ${{ steps.run.outputs.rc }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        node "$ACTION_PATH/summary.mjs" .testing/mobile/reports >> "$GITHUB_STEP_SUMMARY" \
+          || echo "::warning::No se pudo generar el resumen del E2E móvil: revisa los reportes del artifact"
 
     - name: Artifact · reports
       id: artifact-reports

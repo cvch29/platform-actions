@@ -206,25 +206,13 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         COLLECTION: ${{ inputs.collection }}
         REPORT: ${{ steps.run.outputs.reports }}/newman-report.json
+        FUNCTION_KEY: ${{ inputs.function-key }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
         [[ -f "$REPORT" ]] || { echo "::warning::Newman no generó $REPORT"; exit 0; }
-        node -e '
-          const r = JSON.parse(require("fs").readFileSync(process.env.REPORT, "utf8")).run;
-          const esc = (s) => String(s ?? "").replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]).replace(/\|/g, "\\|").replace(/\r?\n/g, " ").slice(0, 300);
-          const s = r.stats;
-          const t = r.timings || {};
-          const out = [
-            `### Newman · smoke · ${process.env.ENVIRONMENT}`,
-            "",
-            `Colección \`${process.env.COLLECTION}\`: ${s.requests.total - s.requests.failed} de ${s.requests.total} requests OK y ${s.assertions.total - s.assertions.failed} de ${s.assertions.total} pruebas OK, en ${(((t.completed || 0) - (t.started || 0)) / 1000).toFixed(1)} s.`,
-          ];
-          if (r.failures.length) {
-            out.push("", "| Request | Prueba | Error |", "|---|---|---|");
-            for (const f of r.failures.slice(0, 50)) out.push(`| ${esc(f.source?.name)} | ${esc(f.error?.test || f.error?.name)} | ${esc(f.error?.message)} |`);
-          }
-          console.log(out.join("\n"));
-        ' >> "$GITHUB_STEP_SUMMARY"
+        node "$ACTION_PATH/summary.mjs" "$REPORT" >> "$GITHUB_STEP_SUMMARY" \
+          || echo "::warning::No se pudo generar el resumen de Newman: revisa el reporte del artifact"
 
     - name: Artifact · reports
       id: artifact-reports
