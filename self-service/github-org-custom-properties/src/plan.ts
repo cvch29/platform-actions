@@ -63,6 +63,13 @@ export const DESIRED: Property[] = [
     ],
   },
   {
+    property_name: 'cp_sonar_quality_gate',
+    value_type: 'single_select',
+    description:
+      'Quality Gate de SonarQube que quality/sonar-scan asigna al proyecto (opcional; sin valor = mantiene el actual).',
+    allowed_values: ['QG-Mobile', 'QG_Backend'],
+  },
+  {
     property_name: 'proyecto',
     value_type: 'string',
     description: 'Proyecto (opcional, informativo): no interviene en identidades ni permisos.',

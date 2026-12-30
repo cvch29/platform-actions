@@ -40,7 +40,8 @@ suite('custom properties del repo', () => {
       cp_squad: 'cash',
       cp_technology: 'android',
       dominio: 'mobile',
-      property_sonar_quality_gate: 'QG-Mobile',
+      cp_sonar_quality_gate: 'QG-Mobile',
+      sonar_quality_gate: 'QG_Backend',
       zeta: 'z',
     });
     expect(rows({ proyecto: 'migracion-sap' })[1]).toEqual(['', 'proyecto', 'migracion-sap']);
@@ -49,7 +50,8 @@ suite('custom properties del repo', () => {
       ['', 'cp_squad', 'cash'],
       ['Componente', 'cp_technology', 'android'],
       ['', 'dominio', 'mobile'],
-      ['Calidad', 'sonar_quality_gate', 'QG-Mobile'],
+      ['Calidad', 'cp_sonar_quality_gate', 'QG-Mobile'],
+      ['', 'sonar_quality_gate', 'QG_Backend'],
       ['Otras', 'zeta', 'z'],
     ]);
   });
