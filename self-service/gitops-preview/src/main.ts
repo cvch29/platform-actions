@@ -23,7 +23,9 @@ async function create(r: GitopsRepo, services: GitHub, service: string): Promise
   const get = (k: string): string =>
     new RegExp(`^${k}:\\s*(\\S+)`, 'm').exec(dev)?.[1] ?? fail(`envs/dev/${service}/app.yml sin ${k}`);
   const domain =
-    f.ingressDomain((await read(r, `envs/dev/${service}/values.yml`)) ?? '') ?? fail('dev sin platform.ingress.domain');
+    f.ingressDomain((await read(r, `envs/dev/${service}/values.yml`)) ?? '') ??
+    f.ingressDomain((await read(r, 'envs/dev/_platform.yml')) ?? '') ??
+    fail('dev sin platform.ingress.domain (envs/dev/_platform.yml)');
   const dir = `envs/preview/${name}`;
   await signedCommit(r.gh, r.owner, r.repo, {
     branch: r.base,

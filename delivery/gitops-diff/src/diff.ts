@@ -13,11 +13,13 @@ export interface AppSpec {
   chartRevision: string;
 }
 
-export function affected(files: string[]): App[] {
+export function affected(files: string[], servicesByEnv: Record<string, string[]> = {}): App[] {
   const seen = new Map<string, App>();
   for (const f of files) {
     const m = /^envs\/(dev|qa|prod)\/([a-z0-9-]+)\/(app|values)\.yml$/.exec(f);
     if (m) seen.set(`${m[1]}/${m[2]}`, { env: m[1]!, service: m[2]! });
+    const p = /^envs\/(dev|qa|prod)\/_platform\.yml$/.exec(f);
+    if (p) for (const service of servicesByEnv[p[1]!] ?? []) seen.set(`${p[1]}/${service}`, { env: p[1]!, service });
   }
   return [...seen.values()].sort((a, b) => `${a.env}/${a.service}`.localeCompare(`${b.env}/${b.service}`));
 }

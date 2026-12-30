@@ -11,7 +11,7 @@ inputs:
     description: "Nombre del Service de Kubernetes a probar."
     required: true
   test-suite:
-    description: "Carpeta de features en el repo de pruebas (services/<test-suite>). Vacío = service-name."
+    description: "Carpetas de features en el repo de pruebas (services/<test-suite>), separadas por coma (ej. ms-products,ms-products-tbd). Vacío = service-name."
     required: false
     default: ""
   environment:
@@ -70,11 +70,14 @@ runs:
         URL: ${{ inputs.base-url }}
         PORT: ${{ inputs.service-port }}
         NS: ${{ inputs.namespace }}
+        TEST_SUITE: ${{ inputs.test-suite }}
       run: |
         set -euo pipefail
         [[ "$SUITE" =~ ^(smoke|regression)$ ]] || { echo "::error::suite debe ser smoke|regression"; exit 1; }
+        [[ -z "$TEST_SUITE" || "$TEST_SUITE" =~ ^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$ ]] || { echo "::error::test-suite debe ser una o varias carpetas separadas por coma"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
         [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment inválido"; exit 1; }
+        [[ "$ENVIRONMENT" != "prod" || "$SUITE" == "smoke" ]] || { echo "::error::regression crea y borra datos: en prod solo corre smoke"; exit 1; }
         [[ "$MODE" =~ ^(port-forward|url)$ ]] || { echo "::error::target-mode inválido"; exit 1; }
         if [[ "$MODE" == "url" ]]; then [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/.*)?$ ]] || { echo "::error::base-url debe ser https"; exit 1; }; fi
         if [[ "$MODE" == "port-forward" ]]; then
@@ -114,10 +117,21 @@ runs:
         set -euo pipefail
         nohup kubectl -n "$NS" port-forward "svc/$SVC" 18080:"$PORT" > "$RUNNER_TEMP/pf.log" 2>&1 &
         echo "pid=$!" >> "$GITHUB_OUTPUT"
-        for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:18080/actuator/health/readiness && break; sleep 2; done
+        CODE=000
+        for i in $(seq 1 30); do
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:18080/ || true)
+          [[ "$CODE" != "000" ]] && break
+          sleep 2
+        done
+        if [[ "$CODE" == "000" ]]; then
+          echo "::error::El port-forward a svc/$SVC:$PORT en $NS no respondió en 60 s"
+          cat "$RUNNER_TEMP/pf.log" || true
+          exit 1
+        fi
         echo "url=http://127.0.0.1:18080" >> "$GITHUB_OUTPUT"
 
     - name: Run Karate
+      id: run
       shell: bash
       working-directory: .testing
       env:
@@ -130,6 +144,32 @@ runs:
         set -euo pipefail
         mvn -B -ntp test -Dtest=KarateRunnerTest \
           -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL"
+
+    - name: Summary
+      if: always() && steps.run.outcome != 'skipped'
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        TEST_SUITE: ${{ inputs.test-suite || inputs.service-name }}
+        REPORT: .testing/target/karate-reports/karate-summary-json.txt
+      run: |
+        set -euo pipefail
+        [[ -f "$REPORT" ]] || { echo "::warning::Karate no generó $REPORT"; exit 0; }
+        node -e '
+          const r = JSON.parse(require("fs").readFileSync(process.env.REPORT, "utf8"));
+          const failed = (r.featureSummary || []).filter((f) => f.failed);
+          const out = [
+            `### Karate · ${process.env.SUITE} · ${process.env.ENVIRONMENT}`,
+            "",
+            `Suites \`${process.env.TEST_SUITE}\`: ${r.scenariosPassed} escenarios OK, ${r.scenariosfailed} con fallas, en ${(r.elapsedTime / 1000).toFixed(1)} s.`,
+          ];
+          if (failed.length) {
+            out.push("", "| Feature | Fallidos |", "|---|---|");
+            for (const f of failed) out.push(`| \`${f.relativePath}\` | ${f.failedCount} de ${f.scenarioCount} |`);
+          }
+          console.log(out.join("\n"));
+        ' >> "$GITHUB_STEP_SUMMARY"
 
     - name: Artifact · reports
       id: artifact-reports

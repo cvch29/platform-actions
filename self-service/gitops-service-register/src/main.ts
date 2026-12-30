@@ -5,13 +5,16 @@ import { dirs, footer, gitopsRepo, ok, openPr, read, type GitopsRepo } from '@pl
 import * as f from '@platform-actions/lib/gitops-files';
 import { list, RX, str } from '@platform-actions/lib/inputs';
 
-async function siblings(r: GitopsRepo, env: string): Promise<{ domain: string; chart: string }> {
+async function envDefaults(r: GitopsRepo, env: string): Promise<{ chart: string }> {
+  const platform = await read(r, `envs/${env}/_platform.yml`);
+  if (platform === null)
+    fail(`Falta envs/${env}/_platform.yml (valores de plataforma del ambiente) en ${r.owner}/${r.repo}`);
+  if (!f.ingressDomain(platform)) fail(`envs/${env}/_platform.yml sin platform.ingress.domain`);
   for (const d of await dirs(r, `envs/${env}`)) {
-    const domain = f.ingressDomain((await read(r, `envs/${env}/${d}/values.yml`)) ?? '');
     const chart = /^chartRevision:\s*(\S+)/m.exec((await read(r, `envs/${env}/${d}/app.yml`)) ?? '')?.[1];
-    if (domain && chart) return { domain, chart };
+    if (chart) return { chart };
   }
-  fail(`No hay ningún servicio en envs/${env} del que tomar el dominio de ingress y la versión del chart`);
+  fail(`No hay ningún servicio en envs/${env} del que tomar la versión del chart (chartRevision)`);
 }
 
 async function main(): Promise<void> {
@@ -30,7 +33,7 @@ async function main(): Promise<void> {
       core.notice(`${service} ya está registrado en ${env}`);
       continue;
     }
-    const { domain, chart } = await siblings(r, env);
+    const { chart } = await envDefaults(r, env);
     additions[`${dir}/app.yml`] = f.appYaml({
       service,
       namespace,
@@ -40,7 +43,7 @@ async function main(): Promise<void> {
       chartRevision: chart,
       deployer: 'pending',
     });
-    additions[`${dir}/values.yml`] = f.serviceValues(env, service, team, domain);
+    additions[`${dir}/values.yml`] = f.serviceValues(env, service, team);
   }
   if (!Object.keys(additions).length) fail(`${service} ya está registrado en ${envs.join(', ')}`);
   const nsPath = 'argocd/files/namespaces.yaml';

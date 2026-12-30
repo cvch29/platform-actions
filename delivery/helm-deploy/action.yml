@@ -74,7 +74,7 @@ runs:
         {
           echo "namespace=$NS"; echo "chart-revision=$CHART_REV"; echo "source-revision=$SRC_REV"
           echo "source-repository=$SRC"; echo "charts-repository=$CHARTS"
-          echo "values=$DIR/values.yml"
+          echo "platform-values=$GP/envs/$ENVIRONMENT/_platform.yml"; echo "values=$DIR/values.yml"
         } >> "$GITHUB_OUTPUT"
 
     - name: Checkout chart
@@ -121,13 +121,14 @@ runs:
         SVC: ${{ inputs.service-name }}
         NS: ${{ steps.app.outputs.namespace }}
         ENVIRONMENT: ${{ inputs.environment }}
+        PLATFORM_VALUES: ${{ steps.app.outputs.platform-values }}
         GITOPS_VALUES: ${{ steps.app.outputs.values }}
         TO: ${{ inputs.timeout-seconds }}
       run: |
         set -euo pipefail
         CHART=.helm-deploy/charts/charts/microservice-base
         ARGS=()
-        for f in ".helm-deploy/service/helm/values-$ENVIRONMENT.yml" "$GITOPS_VALUES"; do
+        for f in ".helm-deploy/service/helm/values-$ENVIRONMENT.yml" "$PLATFORM_VALUES" "$GITOPS_VALUES"; do
           if [[ -f "$f" ]]; then ARGS+=(-f "$f"); else echo "::notice::Sin $f"; fi
         done
         helm upgrade "$SVC" "$CHART" --install --namespace "$NS" "${ARGS[@]}" \

@@ -56,10 +56,14 @@ async function render(rev: string, app: App, work: string, reader: GitHub, chart
       files.push(f);
     }
   }
-  const gitops = await show(rev, `envs/${app.env}/${app.service}/values.yml`);
-  if (gitops !== null) {
-    const f = join(dir, 'gitops-values.yml');
-    await writeFile(f, gitops);
+  for (const [path, name] of [
+    [`envs/${app.env}/_platform.yml`, 'gitops-platform.yml'],
+    [`envs/${app.env}/${app.service}/values.yml`, 'gitops-values.yml'],
+  ] as const) {
+    const text = await show(rev, path);
+    if (text === null) continue;
+    const f = join(dir, name);
+    await writeFile(f, text);
     files.push(f);
   }
 
@@ -101,7 +105,18 @@ async function main(): Promise<void> {
   await requireFullHistory(charts);
 
   const changed = (await out(['diff', '--name-only', `${base}...${head}`])).split('\n').filter(Boolean);
-  const apps = affected(changed);
+  const services = async (env: string): Promise<string[]> => {
+    const names = new Set<string>();
+    for (const rev of [base, head]) {
+      const r = await git(['ls-tree', '-d', '--name-only', `${rev}:envs/${env}`], { allowFail: true });
+      if (r.ok) for (const n of r.out.split('\n')) if (/^[a-z0-9-]+$/.test(n)) names.add(n);
+    }
+    return [...names];
+  };
+  const envs = [...new Set(changed.map((f) => /^envs\/(dev|qa|prod)\/_platform\.yml$/.exec(f)?.[1]).filter(Boolean))];
+  const byEnv: Record<string, string[]> = {};
+  for (const env of envs) byEnv[env!] = await services(env!);
+  const apps = affected(changed, byEnv);
 
   const work = await mkdtemp(join(tmpdir(), 'gitops-diff-'));
   const results: Result[] = [];

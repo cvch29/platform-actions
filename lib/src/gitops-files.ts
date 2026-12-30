@@ -33,11 +33,13 @@ export function appYaml(o: {
   return `# Parámetros del ApplicationSet. sourceRevision lo actualiza el pipeline (= image.tag; commit en tags -dev). deployer: pending = sin Application hasta el primer despliegue.\n${stringify(o)}`;
 }
 
-export function serviceValues(env: Env, service: string, team: string, domain: string): string {
-  return `# ${env} · ${service}. image.tag lo actualiza el pipeline (gitops-promote). No editar a mano.\n${stringify({
-    image: { tag: initialTag[env] },
-    platform: { ingress: { domain }, team },
-  })}`;
+export function serviceValues(env: Env, service: string, team: string): string {
+  return `# ${env} · ${service}. image.tag lo actualiza el pipeline (gitops-promote). Lo común del ambiente está en envs/${env}/_platform.yml.\n${stringify(
+    {
+      image: { tag: initialTag[env] },
+      platform: { team },
+    },
+  )}`;
 }
 
 export function previewName(service: string, pr: number): string {

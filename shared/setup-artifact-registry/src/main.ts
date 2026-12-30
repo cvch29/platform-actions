@@ -209,25 +209,19 @@ async function main(): Promise<void> {
   core.setOutput('configured', 'true');
   core.setOutput('ecosystems', active.map((e) => e.id).join(' '));
   core.setOutput('enforced', String(enforced.length));
+  core.info(`Registro de artefactos · ${p}`);
+  for (const [eco, url, conf] of rows) core.info(`  ${eco}  ${url}  ${conf}`);
   if (enforced.length)
-    core.summary.addHeading('Configuración de repositorios eliminada del repo', 4).addTable([
-      [
-        { data: 'Archivo', header: true },
-        { data: 'Cambio', header: true },
-      ],
-      ...enforced,
-    ]);
-  await core.summary
-    .addHeading(`Registro de artefactos · ${p}`, 3)
-    .addTable([
-      [
-        { data: 'Ecosistema', header: true },
-        { data: 'URL', header: true },
-        { data: 'Configuración', header: true },
-      ],
-      ...rows,
-    ])
-    .write();
+    await core.summary
+      .addHeading('Configuración de repositorios eliminada del repo', 4)
+      .addTable([
+        [
+          { data: 'Archivo', header: true },
+          { data: 'Cambio', header: true },
+        ],
+        ...enforced,
+      ])
+      .write();
 }
 
 run(main);

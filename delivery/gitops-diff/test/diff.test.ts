@@ -20,6 +20,13 @@ describe('gitops-diff', () => {
     ]);
   });
 
+  it('affected: _platform.yml afecta a todos los servicios del ambiente', () => {
+    expect(affected(['envs/qa/_platform.yml', 'envs/qa/ms-a/values.yml'], { qa: ['ms-a', 'ms-b'] })).toEqual([
+      { env: 'qa', service: 'ms-a' },
+      { env: 'qa', service: 'ms-b' },
+    ]);
+  });
+
   it('parseApp y githubRepo', () => {
     const a = parseApp(
       'service: ms-a\nnamespace: a\nteam: t\nsourceRepo: https://github.com/o/ms-a.git\nsourceRevision: v1.0.0\nchartRevision: microservice-base-1.2.0\n',

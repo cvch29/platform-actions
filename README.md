@@ -115,7 +115,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `sbom-monitor` | CVE nuevos en imágenes ya desplegadas, desde la SBOM atestada (Cosign + Trivy). Lo que no se puede analizar se informa, no se da por limpio |
 | | `hadolint-config` | Escribe la configuración de Hadolint de plataforma más las excepciones aprobadas del repo; un `.hadolint.yaml` del repo se ignora |
 | **testing-automation** | `e2e-mocks` | Pruebas E2E con dependencias simuladas por Prism desde sus contratos OpenAPI (`e2e/e2e.yaml`), para backend y mobile |
-| | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno) |
+| | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno). `test-suite` admite varias carpetas separadas por coma; en prod solo `@smoke`; falla si el port-forward no abre en 60 s; resumen de escenarios en el summary |
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
 | | `kobiton-appium` | Pruebas E2E móviles con Appium en dispositivos reales de Kobiton, sobre una versión ya subida o el APK / IPA indicado |
 | | `contract-publish` | Pact: publica en el Pact Broker los pactos del PR (versión = commit probado) con la imagen oficial `pact-cli` |
@@ -167,7 +167,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | | `credentials-expiry` | Vencimientos de certificados (PEM/DER/P12), perfiles `.mobileprovision`, tokens de SonarQube y Dynatrace y fechas declaradas (`nombre=YYYY-MM-DD`); output `report` para Teams |
 | | `platform-config-register` | Abre un PR en `platform-workflows` con los archivos de configuración vacíos (env-vars, secrets-hv, secrets-kv) de un repo nuevo |
-| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yml` y `values.yml` por ambiente y namespace en el AppProject) |
+| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yml` en `deployer: pending` y `values.yml` mínimo por ambiente, que hereda de `_platform.yml`, y namespace en el AppProject) |
 | | `gitops-namespace-quota` | Cuota del namespace de un servicio en un ambiente (PR) |
 | | `gitops-preview` | Ambientes efímeros por PR (commit): `create`, `destroy` o `cleanup` (PR cerrados o vencidos) |
 | | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |
