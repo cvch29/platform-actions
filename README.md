@@ -115,7 +115,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `sbom-monitor` | CVE nuevos en imágenes ya desplegadas, desde la SBOM atestada (Cosign + Trivy). Lo que no se puede analizar se informa, no se da por limpio |
 | | `hadolint-config` | Escribe la configuración de Hadolint de plataforma más las excepciones aprobadas del repo; un `.hadolint.yaml` del repo se ignora |
 | **testing-automation** | `e2e-mocks` | Pruebas E2E con dependencias simuladas por Prism desde sus contratos OpenAPI (`e2e/e2e.yaml`), para backend y mobile |
-| | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno). `test-suite` admite varias carpetas separadas por coma; en prod solo `@smoke`; falla si el port-forward no abre en 60 s; resumen de escenarios en el summary |
+| | `karate-tests` | `@smoke` / `@regression` por port-forward o URL (llave de Function por entorno). `test-suite` admite varias carpetas separadas por coma; en prod solo `@smoke`; suma la suite común `services/common/<dominio>-<technology>` según las custom properties (`common-suite: auto`); falla si el port-forward no abre en 60 s o si no se ejecuta ningún escenario; resumen de escenarios en el summary |
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
 | | `kobiton-appium` | Pruebas E2E móviles con Appium en dispositivos reales de Kobiton, sobre una versión ya subida o el APK / IPA indicado |
 | | `contract-publish` | Pact: publica en el Pact Broker los pactos del PR (versión = commit probado) con la imagen oficial `pact-cli` |

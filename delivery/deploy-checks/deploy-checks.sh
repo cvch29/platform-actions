@@ -12,23 +12,20 @@ OUTPUT="${GITHUB_OUTPUT:-/dev/null}"
 SEL="app.kubernetes.io/name=$SVC"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-ROWS="$TMP/rows"; PODS_MD="$TMP/pods"; EVENTS_MD="$TMP/events"
-: > "$ROWS"; : > "$PODS_MD"; : > "$EVENTS_MD"
+PODS_MD="$TMP/pods"; EVENTS_MD="$TMP/events"
+: > "$PODS_MD"; : > "$EVENTS_MD"
 ERRORS=0; WARNS=0
 
 k() { kubectl -n "$NS" "$@" 2>/dev/null; }
 clean() { tr '\n|`' '  '"'" | sed 's/  */ /g; s/^ //; s/ $//'; }
 
 row() {
-  local st="$1" check="$2" detail icon
+  local st="$1" check="$2" detail
   detail=$(printf '%s' "$3" | tr '\n|' '  ')
   case "$st" in
-    ok) icon="✅ OK" ;;
-    warn) icon="⚠️ Revisar"; WARNS=$((WARNS + 1)); echo "::warning title=deploy-checks · $check::$(printf '%s' "$detail" | tr -d '`')" ;;
-    fail) icon="❌ Falla"; ERRORS=$((ERRORS + 1)); echo "::error title=deploy-checks · $check::$(printf '%s' "$detail" | tr -d '`')" ;;
-    *) icon="ℹ️ Info" ;;
+    warn) WARNS=$((WARNS + 1)); echo "::warning title=deploy-checks · $check::$(printf '%s' "$detail" | tr -d '`')" ;;
+    fail) ERRORS=$((ERRORS + 1)); echo "::error title=deploy-checks · $check::$(printf '%s' "$detail" | tr -d '`')" ;;
   esac
-  printf '| %s | %s | %s |\n' "$check" "$icon" "$detail" >> "$ROWS"
   printf '%-22s %-10s %s\n' "$check" "$st" "$detail"
 }
 
@@ -324,23 +321,9 @@ fi
 if (( ERRORS > 0 )); then RESULT=fail; HEAD="❌ $ERRORS falla(s), $WARNS advertencia(s)"
 elif (( WARNS > 0 )); then RESULT=warn; HEAD="⚠️ Sin fallas, $WARNS advertencia(s)"
 else RESULT=ok; HEAD="✅ Todo OK"; fi
-OPEN=""; $FIRST && OPEN=" open"
-
-{
-  echo "### Verificación post-deploy · \`$SVC\`${TAG:+ $TAG} → \`$NS\` ($ENVIRONMENT)"
-  echo
-  if $FIRST; then
-    echo "> **Primer despliegue** del servicio en este ambiente. Revisa la tabla completa: los errores de configuración (identidad, Key Vault, ingress, cuota) suelen aparecer aquí."
-    echo
-  fi
-  echo "**Resultado:** $HEAD"
-  echo
-  echo "| Verificación | Estado | Detalle |"
-  echo "|---|---|---|"
-  cat "$ROWS"
-  echo
-  if [[ -s "$PODS_MD" ]]; then
-    echo "<details$OPEN><summary>Pods ($PREADY/$TOTAL listos)</summary>"
+if [[ -s "$PODS_MD" ]]; then
+  {
+    echo "<details open><summary>Pods ($PREADY/$TOTAL listos)</summary>"
     echo
     echo "| Pod | Rol | Fase | Ready | Reinicios | Motivo | Imagen | Nodo | Edad |"
     echo "|---|---|---|---|---|---|---|---|---|"
@@ -348,18 +331,14 @@ OPEN=""; $FIRST && OPEN=" open"
     echo
     echo "</details>"
     echo
-  fi
-  if [[ -s "$EVENTS_MD" ]]; then
-    echo "<details$OPEN><summary>Eventos Warning (últimos $WINDOW min)</summary>"
-    echo
-    echo "| Motivo | Veces | Objeto | Mensaje |"
-    echo "|---|---|---|---|"
-    head -15 "$EVENTS_MD"
-    echo
-    echo "</details>"
-    echo
-  fi
-} >> "$SUMMARY"
+  } >> "$SUMMARY"
+fi
+
+if [[ -s "$EVENTS_MD" ]]; then
+  echo "::group::Eventos Warning (últimos $WINDOW min)"
+  head -15 "$EVENTS_MD" | sed 's/^| //; s/ |$//; s/ | /  ·  /g; s/`//g'
+  echo "::endgroup::"
+fi
 
 {
   echo "result=$RESULT"

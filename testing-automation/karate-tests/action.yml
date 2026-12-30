@@ -48,6 +48,10 @@ inputs:
     description: "Llave de Azure Functions (authLevel FUNCTION) obtenida con azure-functions/function-key. Vacío = no aplica."
     required: false
     default: ""
+  common-suite:
+    description: "Suite común según el dominio y cp_technology del repo (services/common/<dominio>-<technology>, ej. common/backend-ms-java). Valores permitidos: auto | none."
+    required: false
+    default: "auto"
 
 outputs:
   reports-artifact-name:
@@ -71,8 +75,10 @@ runs:
         PORT: ${{ inputs.service-port }}
         NS: ${{ inputs.namespace }}
         TEST_SUITE: ${{ inputs.test-suite }}
+        COMMON: ${{ inputs.common-suite }}
       run: |
         set -euo pipefail
+        [[ "$COMMON" =~ ^(auto|none)$ ]] || { echo "::error::common-suite debe ser auto|none"; exit 1; }
         [[ "$SUITE" =~ ^(smoke|regression)$ ]] || { echo "::error::suite debe ser smoke|regression"; exit 1; }
         [[ -z "$TEST_SUITE" || "$TEST_SUITE" =~ ^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$ ]] || { echo "::error::test-suite debe ser una o varias carpetas separadas por coma"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
@@ -93,6 +99,47 @@ runs:
         token: ${{ inputs.repo-token }}
         path: .testing
         persist-credentials: false
+
+    - name: Repo properties
+      id: props
+      if: inputs.common-suite == 'auto'
+      uses: cvch29/platform-actions/shared/repo-properties@main
+      with:
+        github-token: ${{ github.token }}
+        summary: "false"
+
+    - name: Resolve suites
+      id: suites
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        LIST: ${{ inputs.test-suite || inputs.service-name }}
+        DOMINIO: ${{ steps.props.outputs.dominio }}
+        TECH: ${{ steps.props.outputs.technology }}
+        BASE: .testing/src/test/resources/services
+      run: |
+        set -euo pipefail
+        PATHS=()
+        if [[ "$DOMINIO" =~ ^[a-z-]+$ && "$TECH" =~ ^[a-z-]+$ ]]; then
+          if [[ -d "$BASE/common/$DOMINIO-$TECH" ]]; then
+            PATHS+=("common/$DOMINIO-$TECH")
+            echo "Suite común: services/common/$DOMINIO-$TECH"
+          else
+            echo "::notice::No hay suite común para $DOMINIO-$TECH (services/common/$DOMINIO-$TECH): solo se corren las pruebas del servicio"
+          fi
+        fi
+        MISSING=()
+        IFS=',' read -ra ITEMS <<<"$LIST"
+        for d in "${ITEMS[@]}"; do
+          if [[ -d "$BASE/$d" ]]; then PATHS+=("$d"); else MISSING+=("$d"); fi
+        done
+        if (( ${#MISSING[@]} )); then
+          echo "::warning::No existe services/${MISSING[*]} en platform-testing-automation: crea la carpeta con las pruebas @$SUITE del servicio"
+        fi
+        (( ${#PATHS[@]} )) || { echo "::error::No hay pruebas para correr: ni suite común ni services/${LIST//,/, services/} en platform-testing-automation"; exit 1; }
+        JOINED=$(IFS=','; echo "${PATHS[*]}")
+        echo "paths=$JOINED" >> "$GITHUB_OUTPUT"
+        echo "Suites: $JOINED"
 
     - name: Setup JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -136,7 +183,7 @@ runs:
       working-directory: .testing
       env:
         SUITE: ${{ inputs.suite }}
-        SVC: ${{ inputs.test-suite || inputs.service-name }}
+        SVC: ${{ steps.suites.outputs.paths }}
         ENVIRONMENT: ${{ inputs.environment }}
         BASE_URL: ${{ inputs.target-mode == 'url' && inputs.base-url || steps.pf.outputs.url }}
         FUNCTION_KEY: ${{ inputs.function-key }}
@@ -144,6 +191,12 @@ runs:
         set -euo pipefail
         mvn -B -ntp test -Dtest=KarateRunnerTest \
           -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL"
+        REPORT=target/karate-reports/karate-summary-json.txt
+        TOTAL=$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log((r.scenariosPassed || 0) + (r.scenariosfailed || 0))' "$REPORT" 2>/dev/null || echo 0)
+        if (( TOTAL == 0 )); then
+          echo "::error::No se ejecutó ningún escenario @$SUITE en services/${SVC//,/, services/}: agrega escenarios con la etiqueta @$SUITE en platform-testing-automation"
+          exit 1
+        fi
 
     - name: Summary
       if: always() && steps.run.outcome != 'skipped'
@@ -151,7 +204,7 @@ runs:
       env:
         SUITE: ${{ inputs.suite }}
         ENVIRONMENT: ${{ inputs.environment }}
-        TEST_SUITE: ${{ inputs.test-suite || inputs.service-name }}
+        TEST_SUITE: ${{ steps.suites.outputs.paths || inputs.test-suite || inputs.service-name }}
         REPORT: .testing/target/karate-reports/karate-summary-json.txt
       run: |
         set -euo pipefail
