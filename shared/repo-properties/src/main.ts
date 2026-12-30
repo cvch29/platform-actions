@@ -35,10 +35,7 @@ async function main(): Promise<void> {
 
   await core.summary
     .addHeading(`Custom properties · ${full}`, 3)
-    .addTable([
-      ['Grupo', 'Propiedad', 'Valor'].map((data) => ({ data, header: true })),
-      ...rows({ ...props, dominio: dominio || '—' }),
-    ])
+    .addTable([['Grupo', 'Propiedad', 'Valor'].map((data) => ({ data, header: true })), ...rows(props)])
     .write();
 }
 

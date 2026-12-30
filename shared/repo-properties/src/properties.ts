@@ -6,7 +6,7 @@ const OPTIONAL = new Set(['cp_squad', 'cp_team', 'cp_sonar_quality_gate']);
 
 const GROUPS: [string, (name: string) => boolean][] = [
   ['Ownership', (n) => ['cp_vertical', 'cp_squad', 'cp_team'].includes(n)],
-  ['Componente', (n) => n === 'cp_technology' || n === 'dominio'],
+  ['Componente', (n) => n === 'cp_technology'],
   ['Calidad', (n) => n.includes('quality')],
 ];
 
