@@ -48,7 +48,6 @@ export interface Ownership {
   grupo: string;
   grupoTipo: GrupoTipo | '';
   technology: string;
-  proyecto: string;
   dominio: string;
   error: string;
 }
@@ -59,7 +58,6 @@ export function ownershipOf(repo: string, props: Properties): Ownership {
   const team = props.cp_team ?? '';
   const base = {
     technology: props.cp_technology ?? '',
-    proyecto: props.proyecto ?? '',
     dominio: domainOf(repo),
   };
   const none = { ...base, vertical: '', grupo: '', grupoTipo: '' as const };

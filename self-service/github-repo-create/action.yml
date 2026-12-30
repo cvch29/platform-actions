@@ -41,10 +41,6 @@ inputs:
     description: "Team dueño dentro de la vertical (cp_team). Excluyente con squad."
     required: false
     default: ""
-  proyecto:
-    description: "Proyecto (opcional, informativo; kebab-case). Vacío = sin proyecto."
-    required: false
-    default: ""
   technology:
     description: "Technology (cp_technology), válida para el dominio del prefijo del nombre. ms-/mic-: java | nodejs | golang · fun-/fn-: python · api-: openapi · app-: android | ios | react-native · lib-: maven | gradle | npm | android | ios · iac-: terraform | none."
     required: true

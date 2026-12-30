@@ -44,7 +44,7 @@ suite('custom properties del repo', () => {
       sonar_quality_gate: 'QG_Backend',
       zeta: 'z',
     });
-    expect(rows({ proyecto: 'migracion-sap' })[1]).toEqual(['', 'proyecto', 'migracion-sap']);
+    expect(rows({ cp_team: 'apificacion' })[1]).toEqual(['', 'cp_team', 'apificacion']);
     expect(r).toEqual([
       ['Ownership', 'cp_vertical', 'tribu-canales-digitales'],
       ['', 'cp_squad', 'cash'],

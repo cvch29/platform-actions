@@ -68,7 +68,15 @@ async function main(): Promise<void> {
   if (props.cp_squad && props.cp_team) bad('property `cp_squad` / `cp_team`', 'tiene las dos: deben ser excluyentes');
   else if (own.grupo) ok(`property \`cp_${own.grupoTipo}\``, own.grupo);
   else bad('property `cp_squad` / `cp_team`', 'sin valor (github-repo-create la fija)');
-  for (const p of ['unidad', 'equipo', 'dominio', 'stack', 'sonar_quality_gate', 'property_sonar_quality_gate'])
+  for (const p of [
+    'unidad',
+    'equipo',
+    'dominio',
+    'stack',
+    'proyecto',
+    'sonar_quality_gate',
+    'property_sonar_quality_gate',
+  ])
     if (props[p]) warn(`property \`${p}\``, 'propiedad del modelo anterior: ya no la lee la plataforma');
   const dominio = own.dominio;
   if (!dominio) bad('dominio', `el nombre no tiene un prefijo conocido (${DOMAIN_PREFIXES.map(([p]) => p).join(' ')})`);

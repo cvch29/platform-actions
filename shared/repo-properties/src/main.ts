@@ -30,7 +30,6 @@ async function main(): Promise<void> {
   core.setOutput('grupo-tipo', group.kind);
   core.setOutput('technology', props.cp_technology ?? '');
   core.setOutput('stack', props.cp_technology ?? '');
-  core.setOutput('proyecto', props.proyecto ?? '');
   core.setOutput('dominio', dominio);
   if (core.getInput('summary') === 'false') return;
 

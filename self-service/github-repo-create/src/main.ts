@@ -33,7 +33,6 @@ async function main(): Promise<void> {
   const team = str('team', { pattern: RX.kebab, message: 'team inválido (kebab-case)' });
   if (!squad === !team) fail('Indica squad o team (excluyentes)');
   const grupo = squad || team;
-  const proyecto = str('proyecto', { pattern: RX.kebab, message: 'proyecto inválido (kebab-case)' });
   const technology = str('technology', { required: true });
   const dominio = domainOf(repo);
   if (!dominio) {
@@ -131,7 +130,6 @@ async function main(): Promise<void> {
     cp_squad: squad || null,
     cp_team: team || null,
     cp_technology: technology,
-    proyecto: proyecto || null,
   };
   try {
     await gh.request('PATCH /repos/{owner}/{repo}/properties/values', {

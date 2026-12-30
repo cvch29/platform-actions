@@ -1,18 +1,11 @@
 export { DOMAIN_PREFIXES, domainOf } from '@platform-actions/lib/ownership';
 
-export const KNOWN = [
-  'cp_vertical',
-  'cp_squad',
-  'cp_team',
-  'cp_technology',
-  'proyecto',
-  'cp_sonar_quality_gate',
-] as const;
+export const KNOWN = ['cp_vertical', 'cp_squad', 'cp_team', 'cp_technology', 'cp_sonar_quality_gate'] as const;
 
-const OPTIONAL = new Set(['proyecto', 'cp_squad', 'cp_team', 'cp_sonar_quality_gate']);
+const OPTIONAL = new Set(['cp_squad', 'cp_team', 'cp_sonar_quality_gate']);
 
 const GROUPS: [string, (name: string) => boolean][] = [
-  ['Ownership', (n) => ['cp_vertical', 'cp_squad', 'cp_team', 'proyecto'].includes(n)],
+  ['Ownership', (n) => ['cp_vertical', 'cp_squad', 'cp_team'].includes(n)],
   ['Componente', (n) => n === 'cp_technology' || n === 'dominio'],
   ['Calidad', (n) => n.includes('quality')],
 ];
