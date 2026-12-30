@@ -127,7 +127,7 @@ runs:
         set -euo pipefail
         CHART=.helm-deploy/charts/charts/microservice-base
         ARGS=()
-        for f in .helm-deploy/service/helm/values.yaml ".helm-deploy/service/helm/values-$ENVIRONMENT.yaml" "$GITOPS_VALUES"; do
+        for f in ".helm-deploy/service/helm/values-$ENVIRONMENT.yml" "$GITOPS_VALUES"; do
           if [[ -f "$f" ]]; then ARGS+=(-f "$f"); else echo "::notice::Sin $f"; fi
         done
         helm upgrade "$SVC" "$CHART" --install --namespace "$NS" "${ARGS[@]}" \

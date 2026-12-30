@@ -5,15 +5,15 @@ import { expandReviewers, formatReviewers, parseReviewers } from '../src/reviewe
 describe('reviewers', () => {
   it('parse / format', () => {
     const p = parseReviewers(
-      ' qa:1:**/* ;\nseguridad:1:**/*;devsecops:1:.github/**/*, Dockerfile,helm/**/*,!helm/values-dev.yaml\n',
+      ' qa:1:**/* ;\nseguridad:1:**/*;devsecops:1:.github/**/*, Dockerfile,helm/**/*,!helm/values-dev.yml\n',
     );
     expect(p).toEqual([
       { team: 'qa', min: 1, patterns: ['**/*'] },
       { team: 'seguridad', min: 1, patterns: ['**/*'] },
-      { team: 'devsecops', min: 1, patterns: ['.github/**/*', 'Dockerfile', 'helm/**/*', '!helm/values-dev.yaml'] },
+      { team: 'devsecops', min: 1, patterns: ['.github/**/*', 'Dockerfile', 'helm/**/*', '!helm/values-dev.yml'] },
     ]);
     expect(formatReviewers(p)).toBe(
-      'qa:1:**/*;seguridad:1:**/*;devsecops:1:.github/**/*,Dockerfile,helm/**/*,!helm/values-dev.yaml',
+      'qa:1:**/*;seguridad:1:**/*;devsecops:1:.github/**/*,Dockerfile,helm/**/*,!helm/values-dev.yml',
     );
     expect(parseReviewers('')).toEqual([]);
   });

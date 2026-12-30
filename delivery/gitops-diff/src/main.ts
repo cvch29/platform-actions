@@ -47,14 +47,15 @@ async function render(rev: string, app: App, work: string, reader: GitHub, chart
   const files: string[] = [];
   const src = githubRepo(spec.sourceRepo);
   if (!src) core.warning(`${app.env}/${app.service}: sourceRepo no es de GitHub, se omiten sus values`);
-  else
-    for (const name of ['values.yaml', `values-${app.env}.yaml`]) {
-      const text = await fileAt(reader, src.owner, src.repo, `helm/${name}`, spec.sourceRevision);
-      if (text === null) continue;
+  else {
+    const name = `values-${app.env}.yml`;
+    const text = await fileAt(reader, src.owner, src.repo, `helm/${name}`, spec.sourceRevision);
+    if (text !== null) {
       const f = join(dir, `svc-${name}`);
       await writeFile(f, text);
       files.push(f);
     }
+  }
   const gitops = await show(rev, `envs/${app.env}/${app.service}/values.yaml`);
   if (gitops !== null) {
     const f = join(dir, 'gitops-values.yaml');

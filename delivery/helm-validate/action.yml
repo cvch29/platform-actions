@@ -8,10 +8,10 @@ inputs:
   service-name:
     description: "Nombre del servicio (kebab-case, ej. ms-products)."
     required: true
-  service-values:
-    description: "Ruta al values.yaml base del servicio (ej. helm/values.yaml). Los de ambiente van al lado: values-<env>.yaml."
+  values-dir:
+    description: "Directorio con los values del servicio por ambiente. Solo admite values-dev.yml, values-qa.yml y values-prod.yml (completos, extensión .yml)."
     required: false
-    default: "helm/values.yaml"
+    default: "helm"
   environments:
     description: "Ambientes a renderizar, separados por espacio (subconjunto de: dev qa prod)."
     required: false
@@ -49,7 +49,7 @@ runs:
       shell: bash
       env:
         SVC: ${{ inputs.service-name }}
-        VALUES: ${{ inputs.service-values }}
+        VD: ${{ inputs.values-dir }}
         PC: ${{ inputs.platform-charts-path }}
         GP: ${{ inputs.gitops-path }}
         KV: ${{ inputs.kyverno-version }}
@@ -59,12 +59,21 @@ runs:
         set -euo pipefail
         [[ -z "$REG" || "$REG" =~ ^[a-z0-9]{5,50}(\.azurecr\.io)?$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io) o el nombre del ACR"; exit 1; }
         [[ "$ENVS" =~ ^(dev|qa|prod)( (dev|qa|prod))*$ ]] || { echo "::error::environments debe ser una lista de dev|qa|prod separada por espacio"; exit 1; }
+        [[ "$VD" =~ ^[A-Za-z0-9_./-]+$ && "$VD" != *..* ]] || { echo "::error::values-dir inválido"; exit 1; }
+        [[ -d "$VD" ]] || { echo "::error::No existe el directorio $VD (values-dev.yml, values-qa.yml y values-prod.yml)"; exit 1; }
+        BAD=0
+        while IFS= read -r -d '' f; do
+          if [[ -L "$f" ]]; then echo "::error file=$f::$f es un enlace simbólico: en $VD/ solo van archivos"; BAD=1; continue; fi
+          [[ "$(dirname "$f")" == "${VD%/}" && "$(basename "$f")" =~ ^values-(dev|qa|prod)\.yml$ ]] && continue
+          echo "::error file=$f::$f no está permitido: $VD/ solo admite values-dev.yml, values-qa.yml y values-prod.yml (un archivo completo por ambiente, extensión .yml)"
+          BAD=1
+        done < <(find "$VD" -mindepth 1 \( -type f -o -type l \) -print0)
+        (( BAD == 0 )) || exit 1
         for e in $ENVS; do
-          [[ -f "${VALUES%.yaml}-$e.yaml" ]] || { echo "::error::Falta ${VALUES%.yaml}-$e.yaml (values del servicio por ambiente)"; exit 1; }
+          [[ -f "$VD/values-$e.yml" ]] || { echo "::error::Falta $VD/values-$e.yml (values del servicio por ambiente)"; exit 1; }
         done
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
         [[ "$KV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::kyverno-version debe ser SemVer"; exit 1; }
-        [[ -f "$VALUES" ]] || { echo "::error::No existe $VALUES"; exit 1; }
         [[ -d "$PC/charts/microservice-base" ]] || { echo "::error::No se encontró $PC/charts/microservice-base"; exit 1; }
         [[ -z "$GP" || -d "$GP/envs" ]] || { echo "::error::No se encontró $GP/envs (checkout de platform-gitops-aks)"; exit 1; }
 
@@ -75,7 +84,7 @@ runs:
       shell: bash
       env:
         SVC: ${{ inputs.service-name }}
-        VALUES: ${{ inputs.service-values }}
+        VD: ${{ inputs.values-dir }}
         PC: ${{ inputs.platform-charts-path }}
         GP: ${{ inputs.gitops-path }}
         OUT: ${{ inputs.output-dir }}
@@ -85,7 +94,7 @@ runs:
         CHART="$PC/charts/microservice-base"
         mkdir -p "$OUT"
         for env in $ENVS; do
-          ARGS=(-f "$VALUES" -f "${VALUES%.yaml}-$env.yaml")
+          ARGS=(-f "$VD/values-$env.yml")
           if [[ -n "$GP" && -f "$GP/envs/$env/$SVC/values.yaml" ]]; then ARGS+=(-f "$GP/envs/$env/$SVC/values.yaml"); fi
           echo "::group::Render $env"
           helm lint --strict "$CHART" "${ARGS[@]}"

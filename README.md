@@ -130,7 +130,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **delivery** | `container-build` | Imagen solo runtime con el binario ya construido en el runner |
 | | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback (con `deploy-mode` fija `deployer` en `app.yaml`: `helm` o `gitops`) · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
 | | `helm-deploy` | Despliega el microservicio con Helm (`deployer: helm`) y vuelve a la revisión anterior si falla. Requiere `aks-connect` y `gitops-promote` |
-| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `values.yaml` → `values-<env>.yaml` obligatorio → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
+| | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `helm/` solo admite `values-dev.yml`, `values-qa.yml` y `values-prod.yml`, completos → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
 | | `gitops-diff` | En un PR de `platform-gitops-aks`, renderiza las apps afectadas en base y head y comenta el diff de manifiestos |
 | | `deploy-freeze-check` | Congelamiento de prod (variable de organización `DEPLOY_FREEZE`): corta el pipeline con una ventana vigente sin excepción para el repo (un JSON inválido también) |
 | | `deploy-freeze-window` | Administra las ventanas de `DEPLOY_FREEZE`: `enable` / `except` / `disable` |

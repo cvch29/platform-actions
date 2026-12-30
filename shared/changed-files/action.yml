@@ -79,7 +79,7 @@ runs:
           core.setOutput('ci-only', String(ciOnly));
           await core.summary.addHeading('Cambios detectados', 3).addTable([
             [{data: 'Categoría', header: true}, {data: 'Valor', header: true}],
-            ['Archivos', unknown ? `— (${source || 'sin diff'}: se asume que cambió todo)` : String(files.length)],
+            ['Archivos', unknown ? `— (${source || 'sin diff'}: se ejecutan todas las validaciones)` : String(files.length)],
             ['App', String(isApp || other.length > 0)],
             ['CI/.github', String(isWf)], ['Solo docs', String(docsOnly)], ['Solo CI', String(ciOnly)],
           ]).write();
