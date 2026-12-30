@@ -43,7 +43,7 @@ runs:
       id: artifact-dist
       shell: bash
       env:
-        ARTIFACT_NAME: app-dist
+        ARTIFACT_NAME: app-build
         ARTIFACT_PATH: ${{ inputs.working-directory }}/.dist/
       run: |
         { echo "name=$ARTIFACT_NAME"; echo "path=$ARTIFACT_PATH"; } >> "$GITHUB_OUTPUT"

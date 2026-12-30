@@ -102,6 +102,8 @@ runs:
     - name: Build and push
       id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: "false"
       with:
         context: ${{ inputs.context }}
         file: ${{ inputs.dockerfile }}
@@ -113,6 +115,32 @@ runs:
         sbom: ${{ inputs.push == 'true' }}
         cache-from: type=gha,scope=${{ inputs.image-name }}
         cache-to: type=gha,mode=max,scope=${{ inputs.image-name }}
+
+    - name: Build details
+      if: ${{ !cancelled() && steps.build.outputs.metadata != '' }}
+      shell: bash
+      env:
+        METADATA: ${{ steps.build.outputs.metadata }}
+      run: |
+        set -uo pipefail
+        REF=$(jq -r '."buildx.build.ref" // empty' <<<"$METADATA")
+        [[ -n "$REF" ]] || exit 0
+        ID="${REF##*/}"
+        {
+          echo "<details><summary>Detalle del build de Docker</summary>"
+          echo
+          echo '```'
+          docker buildx history inspect "$ID" 2>&1 | head -80
+          echo '```'
+          echo "</details>"
+          echo
+          echo "<details><summary>Pasos del build (tiempos y caché)</summary>"
+          echo
+          echo '```'
+          docker buildx history logs "$ID" 2>&1 | grep -E '^#[0-9]+ (\[|DONE|CACHED|ERROR)' | head -150
+          echo '```'
+          echo "</details>"
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Result
       id: final

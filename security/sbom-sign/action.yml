@@ -13,11 +13,14 @@ runs:
   using: composite
   steps:
     - name: Validate inputs
+      id: validate
       shell: bash
       env:
         REF: ${{ inputs.image-ref }}
       run: |
         [[ "$REF" =~ ^[a-z0-9]+\.azurecr\.io/[a-z0-9/-]+@sha256:[a-f0-9]{64}$ ]] || { echo "::error::image-ref debe ser una imagen de ACR por digest"; exit 1; }
+        IMAGE="${REF%@*}"
+        echo "artifact=sbom-${IMAGE##*/}.spdx.json" >> "$GITHUB_OUTPUT"
 
     - name: SBOM
       uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -25,6 +28,7 @@ runs:
         image: ${{ inputs.image-ref }}
         format: spdx-json
         output-file: sbom.spdx.json
+        artifact-name: ${{ steps.validate.outputs.artifact }}
         upload-artifact-retention: 30
 
     - name: Install Cosign

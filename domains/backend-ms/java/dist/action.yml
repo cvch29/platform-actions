@@ -87,7 +87,7 @@ runs:
       id: artifact-dist
       shell: bash
       env:
-        ARTIFACT_NAME: app-dist
+        ARTIFACT_NAME: app-build
         WORKDIR: ${{ inputs.working-directory }}
         LAYOUT: ${{ steps.extract.outputs.layout }}
         SRC: ${{ steps.extract.outputs.jar }}
