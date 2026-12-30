@@ -1,7 +1,7 @@
 name: litmus-experiment
 description: >-
   Ejecuta un experimento Litmus de platform-chaos-engineering contra el servicio y falla si el verdict no es Pass.
-  Requiere aks-connect previo.
+  Requiere aks-connect previo y el checkout del repo de experimentos en experiments-dir.
 author: DevSecOps
 
 inputs:
@@ -26,17 +26,10 @@ inputs:
     description: "Namespace de Litmus donde viven ChaosExperiments y el ServiceAccount."
     required: false
     default: "litmus"
-  chaos-repository:
-    description: "Repositorio de experimentos owner/nombre."
+  experiments-dir:
+    description: "Carpeta donde el workflow hizo checkout de platform-chaos-engineering (relativa al workspace)."
     required: false
-    default: "cvch29/platform-chaos-engineering"
-  chaos-ref:
-    description: "Tag inmutable del repo de experimentos."
-    required: false
-    default: "v2.0.0"
-  repo-token:
-    description: "Token de GitHub App con contents read sobre el repo de chaos."
-    required: true
+    default: ".chaos"
   timeout-seconds:
     description: "Tiempo máximo del experimento (60-3600)."
     required: false
@@ -60,23 +53,17 @@ runs:
         SVC: ${{ inputs.service-name }}
         PORT: ${{ inputs.service-port }}
         PROBE_PATH: ${{ inputs.probe-path }}
+        DIR: ${{ inputs.experiments-dir }}
       run: |
         set -euo pipefail
+        [[ "$DIR" =~ ^[A-Za-z0-9._/-]+$ && "$DIR" != /* && "$DIR" != *..* ]] || { echo "::error::experiments-dir debe ser una ruta relativa al workspace"; exit 1; }
+        [[ -f "$DIR/$EXP" ]] || { echo "::error::No existe $DIR/$EXP: falta el checkout de platform-chaos-engineering antes de esta action"; exit 1; }
         [[ "$PROBE_PATH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::probe-path inválido"; exit 1; }
         [[ "$EXP" =~ ^experiments/[a-z0-9-]+/[a-z0-9-]+\.yaml$ ]] || { echo "::error::experiment debe ser experiments/<perfil>/<nombre>.yaml"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
         [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || { echo "::error::service-port fuera de rango"; exit 1; }
         for v in "$NS" "$CNS"; do [[ "$v" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace inválido: $v"; exit 1; }; done
         [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 60 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
-
-    - name: Checkout experiments
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ inputs.chaos-repository }}
-        ref: ${{ inputs.chaos-ref }}
-        token: ${{ inputs.repo-token }}
-        path: .chaos
-        persist-credentials: false
 
     - name: Install yq
       shell: bash
@@ -106,7 +93,7 @@ runs:
     - name: Start ChaosEngine
       id: engine
       shell: bash
-      working-directory: .chaos
+      working-directory: ${{ inputs.experiments-dir }}
       env:
         EXP: ${{ inputs.experiment }}
         NS: ${{ inputs.target-namespace }}

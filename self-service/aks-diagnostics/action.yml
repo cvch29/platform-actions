@@ -84,7 +84,7 @@ runs:
             k logs "$p" --all-containers --tail="$TAIL" --timestamps --previous > "$OUT/logs/$p.previous.log" || true
           done
         elif [[ "$LOGS" == "true" ]]; then
-          echo "::warning::Logs de prod no se recolectan por autoservicio: usar el observability stack (Grafana/Log Analytics)"
+          echo "::warning::Logs de prod no se recolectan por autoservicio: usar Dynatrace o Log Analytics"
         fi
         { echo "### Diagnóstico \`$NAME\` · $ENVIRONMENT/$NS"; echo '```'; head -c 60000 "$OUT/status.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         echo "dir=$OUT" >> "$GITHUB_OUTPUT"

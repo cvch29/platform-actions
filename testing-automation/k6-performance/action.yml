@@ -114,7 +114,8 @@ runs:
           labels: {app.kubernetes.io/part-of: platform-performance, service: ${SVC}}
         spec:
           parallelism: ${PAR}
-          arguments: --tag testid=${NAME} --out experimental-prometheus-rw
+          # arguments: --tag testid=${NAME} --out experimental-prometheus-rw
+          arguments: --tag testid=${NAME}
           script:
             configMap:
               name: ${NAME}
@@ -124,8 +125,8 @@ runs:
             env:
               - {name: TARGET_URL, value: "${URL}"}
               - {name: K6_PROFILE, value: "${PROFILE}"}
-              - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://kube-prometheus-stack-prometheus.monitoring.svc:9090/api/v1/write"}
-              - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(95),p(99),avg,max"}
+              # - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://kube-prometheus-stack-prometheus.monitoring.svc:9090/api/v1/write"}
+              # - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(95),p(99),avg,max"}
             resources:
               requests: {cpu: 250m, memory: 256Mi}
               limits: {cpu: "1", memory: 512Mi}

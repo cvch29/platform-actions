@@ -1,7 +1,7 @@
 name: mobile-experiment
 description: >-
   Ejecuta un experimento de chaos móvil en dispositivos reales de Kobiton (blackbox o whitebox con el Chaos SDK).
-  Falla si el verdict no es Pass.
+  Falla si el verdict no es Pass. Requiere el checkout del repo de experimentos en experiments-dir.
 author: DevSecOps
 
 inputs:
@@ -32,14 +32,10 @@ inputs:
   kobiton-api-key:
     description: "API key de Kobiton (secret)."
     required: true
-  chaos-repository:
-    description: "Repositorio de experimentos owner/nombre."
+  experiments-dir:
+    description: "Carpeta donde el workflow hizo checkout de platform-chaos-engineering (relativa al workspace)."
     required: false
-    default: "cvch29/platform-chaos-engineering"
-  chaos-ref:
-    description: "Ref del repo de experimentos (rama o tag)."
-    required: false
-    default: "main"
+    default: ".chaos"
   testing-repository:
     description: "Repositorio de pruebas owner/nombre."
     required: false
@@ -49,7 +45,7 @@ inputs:
     required: false
     default: "main"
   repo-token:
-    description: "Token de GitHub App con contents read sobre los repos de chaos y de pruebas."
+    description: "Token de GitHub App con contents read sobre el repo de pruebas."
     required: true
 
 outputs:
@@ -74,22 +70,16 @@ runs:
         KAPP_CHAOS: ${{ inputs.kobiton-app-chaos }}
         PLATFORM: ${{ inputs.platform }}
         DEVICES: ${{ inputs.devices }}
+        DIR: ${{ inputs.experiments-dir }}
       run: |
         set -euo pipefail
+        [[ "$DIR" =~ ^[A-Za-z0-9._/-]+$ && "$DIR" != /* && "$DIR" != *..* ]] || { echo "::error::experiments-dir debe ser una ruta relativa al workspace"; exit 1; }
+        [[ -f "$DIR/policy/policy-engine.mjs" ]] || { echo "::error::No existe $DIR/policy/policy-engine.mjs: falta el checkout de platform-chaos-engineering antes de esta action"; exit 1; }
         [[ "$EXP" =~ ^mobile-experiments/[a-z0-9-]+/[a-z0-9-]+\.yaml$ ]] || { echo "::error::experiment debe ser mobile-experiments/<app>/<nombre>.yaml"; exit 1; }
         [[ "$KAPP" =~ ^kobiton-store:v[0-9]+$ ]] || { echo "::error::kobiton-app debe ser kobiton-store:v<versionId>"; exit 1; }
         [[ -z "$KAPP_CHAOS" || "$KAPP_CHAOS" =~ ^kobiton-store:v[0-9]+$ ]] || { echo "::error::kobiton-app-chaos debe ser kobiton-store:v<versionId>"; exit 1; }
         [[ "$PLATFORM" =~ ^(android|ios)$ ]] || { echo "::error::platform inválida"; exit 1; }
         [[ "$DEVICES" =~ ^[a-z0-9-]+$ ]] || { echo "::error::devices inválido"; exit 1; }
-
-    - name: Checkout experiments
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: ${{ inputs.chaos-repository }}
-        ref: ${{ inputs.chaos-ref }}
-        token: ${{ inputs.repo-token }}
-        path: .chaos
-        persist-credentials: false
 
     - name: Setup Node.js · Policy Engine
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -124,7 +114,7 @@ runs:
     - name: Resolve experiment
       id: render
       shell: bash
-      working-directory: .chaos
+      working-directory: ${{ inputs.experiments-dir }}
       env:
         EXP: ${{ inputs.experiment }}
         PLATFORM: ${{ inputs.platform }}

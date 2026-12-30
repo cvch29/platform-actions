@@ -121,8 +121,8 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `kobiton-appium` | Pruebas E2E móviles con Appium en dispositivos reales de Kobiton, sobre una versión ya subida o el APK / IPA indicado |
 | | `contract-publish` | Pact: publica en el Pact Broker los pactos del PR (versión = commit probado) con la imagen oficial `pact-cli` |
 | | `contract-deploy` | Pact: `can-i-deploy` (antes de prod) o `record-deployment` (después); la versión vX.Y.Z se resuelve al commit del PR que la originó |
-| **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass` |
-| | `mobile-experiment` | Experimento de chaos móvil en dispositivos reales de Kobiton (blackbox o whitebox con el Chaos SDK); falla si el verdict no es Pass |
+| **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass`. El checkout de `platform-chaos-engineering` lo hace el workflow antes (input `experiments-dir`, por defecto `.chaos`) |
+| | `mobile-experiment` | Experimento de chaos móvil en dispositivos reales de Kobiton (blackbox o whitebox con el Chaos SDK); falla si el verdict no es Pass. El checkout de `platform-chaos-engineering` lo hace el workflow antes (input `experiments-dir`, por defecto `.chaos`) |
 | **iac** | `terraform` | Root module de Terraform con estado en Azure Storage: init, validate, plan y apply / destroy del mismo plan. Requiere `azure-login` |
 | | `terragrunt` · `terragrunt-validate` · `terragrunt-setup` | Plan / apply de una unidad de Terragrunt (mismo resumen y `plan-hash` que `terraform`; `module-dir` para las siguientes) · formato + validate de todas las unidades sin credenciales · instalación |
 | | `terraform-cost-comment` | Un comentario en el PR con el costo mensual de todos los planes (Infracost) |
