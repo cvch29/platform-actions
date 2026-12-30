@@ -139,7 +139,7 @@ async function main(): Promise<void> {
     } as never);
   } catch (e) {
     fail(
-      `No se pudieron fijar las custom properties (definirlas en la organización con github-org-custom-properties: cp_vertical, cp_squad, cp_team, cp_technology, proyecto): ${message(e)}`,
+      `No se pudieron fijar las custom properties (definirlas en la organización con github-org-custom-properties: cp_vertical, cp_squad, cp_team, cp_technology): ${message(e)}`,
     );
   }
   await gh.rest.repos.replaceAllTopics({
