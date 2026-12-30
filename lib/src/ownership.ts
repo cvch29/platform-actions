@@ -3,6 +3,34 @@ import { RX } from './inputs.js';
 
 export type Properties = Record<string, string>;
 
+export const DOMAIN_PREFIXES: [string, string][] = [
+  ['ms-', 'backend-ms'],
+  ['mic-', 'backend-ms'],
+  ['fun-', 'backend-fun'],
+  ['fn-', 'backend-fun'],
+  ['api-', 'backend-api'],
+  ['app-', 'mobile'],
+  ['lib-', 'library'],
+  ['db-', 'database'],
+  ['iac-', 'infra'],
+];
+
+export const TECHNOLOGIES: Record<string, readonly string[]> = {
+  'backend-ms': ['java', 'nodejs', 'golang'],
+  'backend-fun': ['python'],
+  'backend-api': ['openapi'],
+  mobile: ['android', 'ios', 'react-native'],
+  library: ['maven', 'gradle', 'npm', 'android', 'ios'],
+  infra: ['terraform', 'none'],
+};
+
+export const ALL_TECHNOLOGIES = [...new Set(Object.values(TECHNOLOGIES).flat())];
+
+export const domainOf = (repo: string): string =>
+  DOMAIN_PREFIXES.find(([prefix]) => repo.toLowerCase().startsWith(prefix))?.[1] ?? '';
+
+export const prefixOf = (dominio: string): string => DOMAIN_PREFIXES.find(([, d]) => d === dominio)?.[0] ?? '';
+
 export async function repoProperties(gh: GitHub, owner: string, repo: string): Promise<Properties> {
   const values = await tolerant(
     gh.request('GET /repos/{owner}/{repo}/properties/values', { owner, repo }).then((r) => r.data),
@@ -13,41 +41,38 @@ export async function repoProperties(gh: GitHub, owner: string, repo: string): P
   );
 }
 
-export async function repoTopics(gh: GitHub, owner: string, repo: string): Promise<string[]> {
-  return tolerant(
-    gh.rest.repos.getAllTopics({ owner, repo }).then((r) => r.data.names),
-    [],
-  );
-}
-
-const fromTopics = (topics: string[], prefix: string) =>
-  topics.find((t) => t.startsWith(`${prefix}-`))?.slice(prefix.length + 1) ?? '';
+export type GrupoTipo = 'squad' | 'team';
 
 export interface Ownership {
-  unidad: string;
-  equipo: string;
+  vertical: string;
+  grupo: string;
+  grupoTipo: GrupoTipo | '';
+  technology: string;
+  proyecto: string;
   dominio: string;
-  stack: string;
-  source: 'properties' | 'topics' | 'none';
+  error: string;
+}
+
+export function ownershipOf(repo: string, props: Properties): Ownership {
+  const vertical = props.cp_vertical ?? '';
+  const squad = props.cp_squad ?? '';
+  const team = props.cp_team ?? '';
+  const base = {
+    technology: props.cp_technology ?? '',
+    proyecto: props.proyecto ?? '',
+    dominio: domainOf(repo),
+  };
+  const none = { ...base, vertical: '', grupo: '', grupoTipo: '' as const };
+  if (squad && team) return { ...none, error: 'el repo declara cp_squad y cp_team: deben ser excluyentes' };
+  const grupo = squad || team;
+  if (!vertical || !grupo) return { ...none, error: 'el repo no declara cp_vertical y cp_squad o cp_team' };
+  if (!RX.kebab.test(vertical) || !RX.kebab.test(grupo))
+    return { ...none, error: `valores inválidos: cp_vertical='${vertical}', grupo='${grupo}'` };
+  return { ...base, vertical, grupo, grupoTipo: squad ? 'squad' : 'team', error: '' };
 }
 
 export async function repoOwnership(gh: GitHub, owner: string, repo: string): Promise<Ownership> {
-  const props = await repoProperties(gh, owner, repo);
-  let unidad = props.unidad ?? '',
-    equipo = props.equipo ?? '';
-  let source: Ownership['source'] = 'properties';
-  if (!unidad || !equipo) {
-    const topics = await repoTopics(gh, owner, repo);
-    unidad = fromTopics(topics, 'unidad');
-    equipo = fromTopics(topics, 'equipo');
-    source = 'topics';
-  }
-  if (!RX.kebab.test(unidad) || !RX.kebab.test(equipo)) {
-    unidad = '';
-    equipo = '';
-    source = 'none';
-  }
-  return { unidad, equipo, dominio: props.dominio ?? '', stack: props.stack ?? '', source };
+  return ownershipOf(repo, await repoProperties(gh, owner, repo));
 }
 
 export async function teamRole(

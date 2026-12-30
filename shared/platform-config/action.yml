@@ -97,8 +97,8 @@ runs:
       env:
         APP: ${{ inputs.app-config }}
         TYPE: ${{ inputs.type }}
-        UNIDAD: ${{ steps.props.outputs.unidad }}
-        STACK: ${{ steps.props.outputs.stack }}
+        VERTICAL: ${{ steps.props.outputs.vertical }}
+        TECHNOLOGY: ${{ steps.props.outputs.technology }}
         ENVIRONMENT: ${{ inputs.environment }}
         DIR: .platform-config-env-vars/env-vars
       run: |
@@ -106,10 +106,10 @@ runs:
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
         NAME_RX='^[a-z0-9][a-z0-9-]{0,40}$'
         LAYERS=("$TYPE.yml")
-        if [[ "$UNIDAD" =~ $NAME_RX && "$STACK" =~ $NAME_RX ]]; then
-          LAYERS+=("$TYPE-$UNIDAD-$STACK.yml")
-        elif [[ -n "$UNIDAD$STACK" ]]; then
-          echo "::warning::Custom properties unidad ('$UNIDAD') o stack ('$STACK') vacías o inválidas: se omite $TYPE-<unidad>-<stack>.yml"
+        if [[ "$VERTICAL" =~ $NAME_RX && "$TECHNOLOGY" =~ $NAME_RX ]]; then
+          LAYERS+=("$TYPE-$VERTICAL-$TECHNOLOGY.yml")
+        elif [[ -n "$VERTICAL$TECHNOLOGY" ]]; then
+          echo "::warning::Custom properties cp_vertical ('$VERTICAL') o cp_technology ('$TECHNOLOGY') vacías o inválidas: se omite $TYPE-<vertical>-<technology>.yml"
         fi
         LAYERS+=("apps/$APP.yml")
         FILES=""

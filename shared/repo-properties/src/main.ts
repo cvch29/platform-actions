@@ -4,7 +4,7 @@ import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, message, splitRepo } from '@platform-actions/lib/github';
 import { str } from '@platform-actions/lib/inputs';
 
-import { KNOWN, normalize, rows } from './properties.js';
+import { domainOf, normalize, ownerGroup, rows } from './properties.js';
 
 async function main(): Promise<void> {
   const gh = client(str('github-token', { required: true }));
@@ -18,14 +18,28 @@ async function main(): Promise<void> {
     return fail(`No se pudieron leer las custom properties de ${full}: ${message(e)}`);
   }
   const props = normalize(values);
+  const group = ownerGroup(props);
+  if (group.error) core.warning(`${full}: ${group.error}`);
+  const dominio = domainOf(repo);
 
   core.setOutput('properties', JSON.stringify(props));
-  for (const k of KNOWN) core.setOutput(k, props[k] ?? '');
+  core.setOutput('vertical', props.cp_vertical ?? '');
+  core.setOutput('squad', props.cp_squad ?? '');
+  core.setOutput('team', props.cp_team ?? '');
+  core.setOutput('grupo', group.value);
+  core.setOutput('grupo-tipo', group.kind);
+  core.setOutput('technology', props.cp_technology ?? '');
+  core.setOutput('stack', props.cp_technology ?? '');
+  core.setOutput('proyecto', props.proyecto ?? '');
+  core.setOutput('dominio', dominio);
   if (core.getInput('summary') === 'false') return;
 
   await core.summary
     .addHeading(`Custom properties · ${full}`, 3)
-    .addTable([['Grupo', 'Propiedad', 'Valor'].map((data) => ({ data, header: true })), ...rows(props)])
+    .addTable([
+      ['Grupo', 'Propiedad', 'Valor'].map((data) => ({ data, header: true })),
+      ...rows({ ...props, dominio: dominio || '—' }),
+    ])
     .write();
 }
 

@@ -6,24 +6,31 @@ import { branchExists, commitToNewBranch, tagExists } from '@platform-actions/li
 import { addReviewer, teamId } from '@platform-actions/lib/environments';
 import { client, fileAt, message, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { bool, int, list, RX, str } from '@platform-actions/lib/inputs';
+import { domainOf } from '@platform-actions/lib/ownership';
 import { isPublished, latestPublished } from '@platform-actions/lib/releases';
 import { nextPatch } from '@platform-actions/lib/semver';
 
 import { pinDigest } from './dockerfile.js';
 
-async function selectRepos(gh: GitHub, org: string, dominio: string, stack: string): Promise<string[]> {
-  const q = [dominio && `props.dominio:${dominio}`, stack && `props.stack:${stack}`].filter(Boolean).join(' ');
-  const byProps = await tolerant(
-    gh
-      .paginate('GET /orgs/{org}/properties/values', { org, repository_query: q, per_page: 100 })
-      .then((r) => (r as { repository_name: string }[]).map((x) => x.repository_name)),
-    [] as string[],
-  );
-  if (byProps.length) return byProps;
-  const s = [`org:${org}`, 'archived:false', dominio && `topic:dominio-${dominio}`, stack && `topic:stack-${stack}`]
-    .filter(Boolean)
-    .join(' ');
-  return (await gh.paginate(gh.rest.search.repos, { q: s, per_page: 100 })).map((r) => r.name);
+async function selectRepos(gh: GitHub, org: string, dominio: string, technology: string): Promise<string[]> {
+  const active = (await gh.paginate(gh.rest.repos.listForOrg, { org, per_page: 100 }))
+    .filter((r) => !r.archived)
+    .map((r) => r.name);
+  const byTechnology = technology
+    ? new Set(
+        await tolerant(
+          gh
+            .paginate('GET /orgs/{org}/properties/values', {
+              org,
+              repository_query: `props.cp_technology:${technology}`,
+              per_page: 100,
+            })
+            .then((r) => (r as { repository_name: string }[]).map((x) => x.repository_name)),
+          [] as string[],
+        ),
+      )
+    : null;
+  return active.filter((r) => (!dominio || domainOf(r) === dominio) && (!byTechnology || byTechnology.has(r)));
 }
 
 async function activeBranches(
@@ -53,8 +60,8 @@ async function main(): Promise<void> {
     pattern: /^[A-Za-z0-9 ._:/#()-]{3,120}$/,
     message: 'reason: 3-120 caracteres (letras, números, espacios y . _ : / # ( ) -)',
   });
-  const dominio = str('dominio', { pattern: /^[a-z0-9-]{1,30}$/, message: 'dominio/stack inválidos' });
-  const stack = str('stack', { pattern: /^[a-z0-9-]{1,30}$/, message: 'dominio/stack inválidos' });
+  const dominio = str('dominio', { pattern: /^[a-z0-9-]{1,30}$/, message: 'dominio/technology inválidos' });
+  const technology = str('technology', { pattern: /^[a-z0-9-]{1,30}$/, message: 'dominio/technology inválidos' });
   const explicit = list(
     str('repositories', { pattern: /^[A-Za-z0-9_.,\s-]*$/, message: 'repositories/exclude inválidos' }),
   );
@@ -67,12 +74,14 @@ async function main(): Promise<void> {
   const limit = int('limit', 1, 100);
   const dry = bool('dry-run');
   const platform = str('platform-reviewers-team', { pattern: RX.team });
-  if (!explicit.length && !dominio && !stack)
-    fail('Indica repositories o al menos un selector (dominio / stack): no se recorre toda la organización a ciegas');
+  if (!explicit.length && !dominio && !technology)
+    fail(
+      'Indica repositories o al menos un selector (dominio / technology): no se recorre toda la organización a ciegas',
+    );
   const gh = client(str('token', { required: true }));
   const platformId = platform && !dry ? await teamId(gh, org, platform) : null;
 
-  const selected = [...new Set(explicit.length ? explicit : await selectRepos(gh, org, dominio, stack))]
+  const selected = [...new Set(explicit.length ? explicit : await selectRepos(gh, org, dominio, technology))]
     .filter((r) => !exclude.includes(r))
     .sort();
   if (!selected.length) fail('Ningún repositorio coincide con la selección');

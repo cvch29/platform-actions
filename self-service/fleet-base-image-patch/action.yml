@@ -23,15 +23,15 @@ inputs:
     description: "Motivo (CVE / ticket) para el CHANGELOG y el commit (3-120 caracteres)."
     required: true
   dominio:
-    description: "Selector por custom property dominio (vacío = cualquiera)."
+    description: "Selector por dominio, derivado del prefijo del nombre del repo (backend-ms, backend-fun, mobile…; vacío = cualquiera)."
     required: false
     default: ""
-  stack:
-    description: "Selector por custom property stack (vacío = cualquiera)."
+  technology:
+    description: "Selector por custom property cp_technology (vacío = cualquiera)."
     required: false
     default: ""
   repositories:
-    description: "Lista explícita de repos (separados por coma). Si se indica, reemplaza al selector dominio/stack."
+    description: "Lista explícita de repos (separados por coma). Si se indica, reemplaza al selector dominio/technology."
     required: false
     default: ""
   exclude:

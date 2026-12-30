@@ -1,6 +1,6 @@
 name: github-identity-request
 description: >-
-  Alta o baja de la identidad de Azure de una combinación unidad + equipo + dominio (+ stack): valida contra el
+  Alta o baja de la identidad de Azure de una combinación vertical + squad o team + tecnología: valida contra el
   catálogo y abre un PR en platform-infrastructure.
 author: DevSecOps
 
@@ -18,19 +18,20 @@ inputs:
     description: "Rama principal del repositorio de infraestructura."
     required: false
     default: "main"
-  unidad:
-    description: "Unidad (catalog/unidades.json)."
+  vertical:
+    description: "Vertical: tribu o CoE (catalog/verticales.json y custom property cp_vertical)."
     required: true
-  equipo:
-    description: "Equipo de la unidad (catalog/unidades.json)."
-    required: true
-  dominio:
-    description: "Dominio (catalog/dominios.json y custom property dominio)."
-    required: true
-  stack:
-    description: "Stack (custom property stack). Solo en dominios con una identidad por stack (key_vault_por_stack en catalog/dominios.json, ej. mobile: android | ios); vacío en los demás: su identidad cubre todos sus stacks."
+  squad:
+    description: "Squad de la vertical (cp_squad). Excluyente con team."
     required: false
     default: ""
+  team:
+    description: "Team de la vertical (cp_team). Excluyente con squad."
+    required: false
+    default: ""
+  technology:
+    description: "Tecnología (catalog/tecnologias.json y custom property cp_technology): una identidad por tecnología."
+    required: true
   environments:
     description: "Ambientes separados por coma: dev, qa, prod."
     required: true

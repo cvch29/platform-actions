@@ -1,12 +1,12 @@
-export const UNIDAD_ROLES = ['dev', 'dev-lt', 'qa'] as const;
-export type UnidadRole = (typeof UNIDAD_ROLES)[number];
+export const VERTICAL_ROLES = ['dev', 'dev-lt', 'qa'] as const;
+export type VerticalRole = (typeof VERTICAL_ROLES)[number];
 
-export interface UnidadTeams {
+export interface VerticalTeams {
   dev: string;
   lt: string;
   qa: string;
 }
 
-export function unidadTeams(unidad: string): UnidadTeams {
-  return { dev: `${unidad}-dev`, lt: `${unidad}-dev-lt`, qa: `${unidad}-qa` };
+export function verticalTeams(vertical: string): VerticalTeams {
+  return { dev: `${vertical}-dev`, lt: `${vertical}-dev-lt`, qa: `${vertical}-qa` };
 }

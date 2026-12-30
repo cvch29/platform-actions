@@ -4,7 +4,7 @@ import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, splitRepo, tolerant } from '@platform-actions/lib/github';
 import { bool, list, RX, str } from '@platform-actions/lib/inputs';
 import { teamRole } from '@platform-actions/lib/ownership';
-import { unidadTeams } from '@platform-actions/lib/teams';
+import { verticalTeams } from '@platform-actions/lib/teams';
 
 async function main(): Promise<void> {
   const actor = str('actor', { required: true, pattern: RX.login });
@@ -20,9 +20,9 @@ async function main(): Promise<void> {
   const admin = str('admin-team', { required: true, pattern: RX.team });
   const operator = str('operator-team', { pattern: RX.team });
   const appToken = core.getInput('app-token');
-  const unidad = str('unidad', {
+  const vertical = str('vertical', {
     pattern: RX.kebab,
-    message: 'unidad inválida (custom property unidad en kebab-case)',
+    message: 'vertical inválida (custom property cp_vertical en kebab-case)',
   });
   const full = workflowRepo();
   const { owner, repo } = splitRepo(full);
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   const maintainer = perm === 'admin' || perm === 'maintain';
   if (!appToken) {
     core.warning(
-      'Sin token de la App (cuenta personal, o la instalación no tiene Members read): no se puede comprobar la unidad; se exige maintain/admin',
+      'Sin token de la App (cuenta personal, o la instalación no tiene Members read): no se puede comprobar la vertical; se exige maintain/admin',
     );
     if (!maintainer) fail(`${actor} necesita maintain/admin en ${full} para ejecutar este job (tiene ${perm})`);
     return ok('maintainer', actor);
@@ -61,16 +61,16 @@ async function main(): Promise<void> {
   if (await tolerant(teamRole(app, owner, admin, actor), null)) return ok('admin', actor);
   if (operator && (await tolerant(teamRole(app, owner, operator, actor), null)))
     return ok('operator', `${actor} (${operator})`);
-  if (unidad) {
-    const teams = Object.values(unidadTeams(unidad));
+  if (vertical) {
+    const teams = Object.values(verticalTeams(vertical));
     for (const team of teams)
-      if (await tolerant(teamRole(app, owner, team, actor), null)) return ok('unidad', `${actor} (${team})`);
+      if (await tolerant(teamRole(app, owner, team, actor), null)) return ok('vertical', `${actor} (${team})`);
     fail(
-      `${actor} no pertenece a los equipos de la unidad dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar este job manualmente`,
+      `${actor} no pertenece a los equipos de la vertical dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar este job manualmente`,
     );
   }
-  core.warning(`${full} no declara la custom property unidad: se exige maintain/admin`);
-  if (!maintainer) fail(`Sin unidad dueña declarada, ${actor} necesita maintain/admin (tiene ${perm})`);
+  core.warning(`${full} no declara la custom property cp_vertical: se exige maintain/admin`);
+  if (!maintainer) fail(`Sin vertical dueña declarada, ${actor} necesita maintain/admin (tiene ${perm})`);
   return ok('maintainer', actor);
 }
 

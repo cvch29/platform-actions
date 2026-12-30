@@ -15,7 +15,7 @@ inputs:
     description: "Login que disparó el workflow (github.actor)."
     required: true
   teams:
-    description: "Slugs de equipos autorizados, separados por coma (ej. canales-digitales-dev-lt,coe-ingenieria-dev)."
+    description: "Slugs de equipos autorizados, separados por coma (ej. tribu-canales-digitales-dev-lt,coe-cloud-dev)."
     required: true
   role:
     description: "Rol mínimo en esos equipos. Valores permitidos: member | maintainer."

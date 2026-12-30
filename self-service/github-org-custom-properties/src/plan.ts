@@ -16,33 +16,36 @@ export interface PlanItem {
 const editable = { required: false, values_editable_by: 'org_actors' };
 export const DESIRED: Property[] = [
   {
-    property_name: 'unidad',
+    property_name: 'cp_vertical',
     value_type: 'single_select',
     description:
-      'Unidad dueña: tribu de negocio o CoE (platform-infrastructure/catalog/unidades.json). La fija platform-selfservice.',
-    allowed_values: ['canales-digitales', 'canales-tradicionales', 'coe-ingenieria'],
+      'Vertical dueña: tribu de negocio o CoE (platform-infrastructure/catalog/verticales.json). Va en el subject OIDC.',
+    allowed_values: [
+      'tribu-canales-digitales',
+      'tribu-canales-tradicionales',
+      'tribu-datos',
+      'coe-ing-ia',
+      'coe-cloud',
+    ],
   },
   {
-    property_name: 'equipo',
-    value_type: 'string',
-    description: 'Equipo dueño dentro de la unidad: squad o equipo del CoE (kebab-case). La fija platform-selfservice.',
+    property_name: 'cp_squad',
+    value_type: 'single_select',
+    description: 'Squad dueño dentro de la vertical. Excluyente con cp_team. Va en el subject OIDC.',
+    allowed_values: ['cash', 'bifrost', 'wetransfer', 'intiverso', 'urpipro'],
   },
   {
-    property_name: 'proyecto',
-    value_type: 'string',
-    description: 'Proyecto (opcional, informativo): no interviene en identidades ni permisos.',
-  },
-  {
-    property_name: 'dominio',
+    property_name: 'cp_team',
     value_type: 'single_select',
     description:
-      'Dominio del componente (= carpetas domains/ de platform-actions): orquestador, validaciones e identidad de Azure junto con unidad, equipo y stack (platform-infrastructure/catalog/dominios.json).',
-    allowed_values: ['backend-ms', 'backend-fun', 'backend-api', 'mobile', 'library', 'infra'],
+      'Team dueño dentro de la vertical (CoE o equipos transversales). Excluyente con cp_squad. Va en el subject OIDC.',
+    allowed_values: ['apificacion'],
   },
   {
-    property_name: 'stack',
+    property_name: 'cp_technology',
     value_type: 'single_select',
-    description: 'Stack (tecnología) del componente dentro de su dominio.',
+    description:
+      'Tecnología del componente: elige el stack del pipeline y la identidad de Azure (platform-infrastructure/catalog/tecnologias.json). El dominio sale del prefijo del repo (ms-, fun-, api-, app-, lib-, db-).',
     allowed_values: [
       'java',
       'nodejs',
@@ -58,6 +61,11 @@ export const DESIRED: Property[] = [
       'terraform',
       'none',
     ],
+  },
+  {
+    property_name: 'proyecto',
+    value_type: 'string',
+    description: 'Proyecto (opcional, informativo): no interviene en identidades ni permisos.',
   },
 ].map((p) => ({ ...p, ...editable }));
 

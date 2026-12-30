@@ -9,20 +9,22 @@ describe('plan de custom properties', () => {
   it('idempotente y nunca quita valores permitidos', () => {
     const at = (name: string) => DESIRED.findIndex((p) => p.property_name === name);
     const current = DESIRED.map((p) => ({ ...p }));
-    const d = at('dominio');
+    const d = at('cp_vertical');
     current[d] = { ...current[d]!, allowed_values: ['legacy', ...current[d]!.allowed_values!] };
     const res = plan(current);
     expect(res.map((p) => p.action)).toEqual(DESIRED.map(() => 'sin cambios'));
     expect(res[d]!.want.allowed_values).toContain('legacy');
-    const missing = plan([{ ...DESIRED[at('stack')]!, allowed_values: ['java'] }]).find(
-      (p) => p.want.property_name === 'stack',
+    const missing = plan([{ ...DESIRED[at('cp_technology')]!, allowed_values: ['java'] }]).find(
+      (p) => p.want.property_name === 'cp_technology',
     )!;
     expect(missing.action).toBe('actualizar');
-    expect(missing.want.allowed_values).toEqual(DESIRED[at('stack')]!.allowed_values);
+    expect(missing.want.allowed_values).toEqual(DESIRED[at('cp_technology')]!.allowed_values);
   });
   it('tipo distinto = conflicto', () => {
     expect(
-      plan([{ property_name: 'stack', value_type: 'string' }]).find((p) => p.want.property_name === 'stack')!.action,
+      plan([{ property_name: 'cp_technology', value_type: 'string' }]).find(
+        (p) => p.want.property_name === 'cp_technology',
+      )!.action,
     ).toBe('conflicto');
   });
 });

@@ -2,18 +2,15 @@ import * as core from '@actions/core';
 
 import { fail, run, sleep } from '@platform-actions/lib/action';
 import { client, exists, fileAt, message, orNull } from '@platform-actions/lib/github';
-import { bool, choice, RX, str } from '@platform-actions/lib/inputs';
-import { repoOwnership } from '@platform-actions/lib/ownership';
-import { unidadTeams } from '@platform-actions/lib/teams';
-
-const STACKS = {
-  'backend-ms': ['java', 'nodejs', 'golang'],
-  'backend-fun': ['python'],
-  'backend-api': ['openapi'],
-  mobile: ['android', 'ios', 'react-native'],
-  library: ['maven', 'gradle', 'npm', 'android', 'ios'],
-  infra: ['terraform', 'none'],
-} as const;
+import { bool, RX, str } from '@platform-actions/lib/inputs';
+import {
+  ALL_TECHNOLOGIES,
+  DOMAIN_PREFIXES,
+  domainOf,
+  repoOwnership,
+  TECHNOLOGIES,
+} from '@platform-actions/lib/ownership';
+import { verticalTeams } from '@platform-actions/lib/teams';
 
 async function main(): Promise<void> {
   const adopt = bool('adopt');
@@ -31,11 +28,26 @@ async function main(): Promise<void> {
   if (!['internal', 'private'].includes(visibility) && !(adopt && !visibility))
     fail('visibility debe ser internal|private');
   const template = str('template-repository', { pattern: RX.repoFull });
-  const unidad = str('unidad', { required: true, pattern: RX.kebab, message: 'unidad/equipo inválidos' });
-  const equipo = str('equipo', { required: true, pattern: RX.kebab, message: 'unidad/equipo inválidos' });
+  const vertical = str('vertical', { required: true, pattern: RX.kebab, message: 'vertical inválida (kebab-case)' });
+  const squad = str('squad', { pattern: RX.kebab, message: 'squad inválido (kebab-case)' });
+  const team = str('team', { pattern: RX.kebab, message: 'team inválido (kebab-case)' });
+  if (!squad === !team) fail('Indica squad o team (excluyentes)');
+  const grupo = squad || team;
   const proyecto = str('proyecto', { pattern: RX.kebab, message: 'proyecto inválido (kebab-case)' });
-  const dominio = choice('dominio', Object.keys(STACKS) as (keyof typeof STACKS)[]);
-  const stack = choice('stack', STACKS[dominio]);
+  const technology = str('technology', { required: true });
+  const dominio = domainOf(repo);
+  if (!dominio) {
+    const prefixes = DOMAIN_PREFIXES.map(([p]) => p).join(' ');
+    if (!adopt) fail(`${repo} no tiene un prefijo de dominio conocido (${prefixes})`);
+    core.warning(
+      `${repo} no tiene un prefijo de dominio conocido (${prefixes}): no podrá usar los pipelines de plataforma`,
+    );
+  }
+  const allowed = TECHNOLOGIES[dominio] ?? (dominio ? [] : ALL_TECHNOLOGIES);
+  if (!allowed.includes(technology))
+    fail(
+      `technology ${technology} no es válida para el dominio ${dominio || '(sin prefijo)'}: ${allowed.join(' | ') || 'sin technologies'}`,
+    );
   const admin = str('admin-team', { required: true, pattern: RX.team });
   const security = str('security-team', { required: true, pattern: RX.team });
   const operator = str('operator-team', { required: true, pattern: RX.team });
@@ -44,8 +56,8 @@ async function main(): Promise<void> {
   let created = false;
   if (await exists(gh.rest.repos.get({ owner: org, repo }))) {
     const own = await repoOwnership(gh, org, repo);
-    const owner = own.unidad && own.equipo ? `${own.unidad}/${own.equipo}` : '';
-    const mine = `${unidad}/${equipo}`;
+    const owner = own.vertical && own.grupo ? `${own.vertical}/${own.grupo}` : '';
+    const mine = `${vertical}/${grupo}`;
     if (owner === mine) core.notice(`${repo} ya existe y es de ${mine}: se reconcilia la configuración`);
     else if (!owner && adopt) core.notice(`${repo} no declaraba dueño: se adopta para ${mine}`);
     else if (!owner)
@@ -114,7 +126,13 @@ async function main(): Promise<void> {
     .enableVulnerabilityAlerts({ owner: org, repo })
     .catch(() => core.warning('No se pudieron activar las alertas de Dependabot'));
 
-  const props = { unidad, equipo, proyecto: proyecto || null, dominio, stack };
+  const props = {
+    cp_vertical: vertical,
+    cp_squad: squad || null,
+    cp_team: team || null,
+    cp_technology: technology,
+    proyecto: proyecto || null,
+  };
   try {
     await gh.request('PATCH /repos/{owner}/{repo}/properties/values', {
       owner: org,
@@ -123,16 +141,21 @@ async function main(): Promise<void> {
     } as never);
   } catch (e) {
     fail(
-      `No se pudieron fijar las custom properties (definirlas en la organización: unidad, equipo, proyecto, dominio, stack): ${message(e)}`,
+      `No se pudieron fijar las custom properties (definirlas en la organización con github-org-custom-properties: cp_vertical, cp_squad, cp_team, cp_technology, proyecto): ${message(e)}`,
     );
   }
   await gh.rest.repos.replaceAllTopics({
     owner: org,
     repo,
-    names: [`unidad-${unidad}`, `equipo-${equipo}`, `dominio-${dominio}`, `stack-${stack}`],
+    names: [
+      `vertical-${vertical}`,
+      `${squad ? 'squad' : 'team'}-${grupo}`,
+      ...(dominio ? [`dominio-${dominio}`] : []),
+      `technology-${technology}`,
+    ],
   });
 
-  const t = unidadTeams(unidad);
+  const t = verticalTeams(vertical);
   const access = [
     [t.dev, 'push'],
     [t.lt, 'push'],
@@ -143,7 +166,7 @@ async function main(): Promise<void> {
   ] as const;
   for (const [team, permission] of access) {
     if (!(await exists(gh.rest.teams.getByName({ org, team_slug: team }))))
-      fail(`No existe el equipo ${team} (crear los equipos de la unidad con github-team-create)`);
+      fail(`No existe el equipo ${team} (crear los equipos de la vertical con github-team-create)`);
     await gh.rest.teams.addOrUpdateRepoPermissionsInOrg({ org, team_slug: team, owner: org, repo, permission });
   }
   for (const legacy of await gh.paginate(gh.rest.repos.listTeams, { owner: org, repo, per_page: 100 }))
@@ -155,7 +178,7 @@ async function main(): Promise<void> {
   const sq = `@${org}/${t.lt}`,
     pl = `@${org}/${admin}`;
   const content = [
-    `# Generado por platform-selfservice (unidad ${unidad} · equipo ${equipo}). Cambios vía PR con aprobación de plataforma.`,
+    `# Generado por platform-selfservice (vertical ${vertical} · ${squad ? 'squad' : 'team'} ${grupo}). Cambios vía PR con aprobación de plataforma.`,
     `*                   ${sq}`,
     `/.github/           ${pl}`,
     `/renovate.json      ${pl}`,

@@ -1,10 +1,12 @@
-export const KNOWN = ['unidad', 'equipo', 'proyecto', 'dominio', 'stack'] as const;
+export { DOMAIN_PREFIXES, domainOf } from '@platform-actions/lib/ownership';
 
-const OPTIONAL = new Set(['proyecto']);
+export const KNOWN = ['cp_vertical', 'cp_squad', 'cp_team', 'cp_technology', 'proyecto'] as const;
+
+const OPTIONAL = new Set(['proyecto', 'cp_squad', 'cp_team']);
 
 const GROUPS: [string, (name: string) => boolean][] = [
-  ['Ownership', (n) => n === 'unidad' || n === 'equipo' || n === 'proyecto'],
-  ['Componente', (n) => n === 'dominio' || n === 'stack'],
+  ['Ownership', (n) => ['cp_vertical', 'cp_squad', 'cp_team', 'proyecto'].includes(n)],
+  ['Componente', (n) => n === 'cp_technology' || n === 'dominio'],
   ['Calidad', (n) => n.includes('quality')],
 ];
 
@@ -17,6 +19,15 @@ export function normalize(values: { property_name: string; value: unknown }[]): 
     else if (Array.isArray(value) && value.length) out[property_name] = value.join(',');
   }
   return out;
+}
+
+export function ownerGroup(props: Properties): { kind: 'squad' | 'team' | ''; value: string; error: string } {
+  const squad = props.cp_squad ?? '';
+  const team = props.cp_team ?? '';
+  if (squad && team) return { kind: '', value: '', error: 'el repo declara cp_squad y cp_team: deben ser excluyentes' };
+  if (squad) return { kind: 'squad', value: squad, error: '' };
+  if (team) return { kind: 'team', value: team, error: '' };
+  return { kind: '', value: '', error: '' };
 }
 
 export const label = (name: string): string => name.replace(/^property_/, '');

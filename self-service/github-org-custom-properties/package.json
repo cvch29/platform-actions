@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Define (idempotente) las custom properties de organización que usa la plataforma: unidad, equipo (texto) y dominio, stack (listas cerradas). Solo las editan actores de la organización (el…",
+  "description": "Define (idempotente) las custom properties de organización que usa la plataforma: cp_vertical, cp_squad, cp_team, cp_technology (listas cerradas) y proyecto. Solo las editan actores de la organización.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

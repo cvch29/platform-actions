@@ -4,7 +4,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, message, orNull, status } from '@platform-actions/lib/github';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
 
-import { CLAIM_KEYS, compliant, describe, desired, type Template } from './subject.js';
+import { claimKeys, compliant, describe, desired, type Grupo, type Template } from './subject.js';
 
 const NAME = /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/;
 
@@ -27,10 +27,13 @@ async function permitted<T>(repo: string, p: Promise<T>): Promise<T> {
 
 async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
-  const unidad = str('unidad', { required: true, pattern: NAME });
-  const equipo = str('equipo', { required: true, pattern: NAME });
-  const dominio = str('dominio', { required: true, pattern: NAME });
-  const stack = str('stack', { pattern: NAME });
+  const vertical = str('vertical', { required: true, pattern: NAME });
+  const squad = str('squad', { pattern: NAME });
+  const team = str('team', { pattern: NAME });
+  const technology = str('technology', { required: true, pattern: NAME });
+  if (!squad === !team) fail('Indicar squad o team (uno de los dos: son excluyentes)');
+  const grupo: Grupo = squad ? 'squad' : 'team';
+  const valor = squad || team;
   const dry = bool('dry-run');
   const listOnly = bool('list-only');
   const gh = client(str('token', { required: true }));
@@ -38,18 +41,15 @@ async function main(): Promise<void> {
   const items = (await gh.paginate('GET /orgs/{org}/properties/values', {
     org,
     repository_query: [
-      `props.unidad:${unidad}`,
-      `props.equipo:${equipo}`,
-      `props.dominio:${dominio}`,
-      stack && `props.stack:${stack}`,
-    ]
-      .filter(Boolean)
-      .join(' '),
+      `props.cp_vertical:${vertical}`,
+      `props.cp_${grupo}:${valor}`,
+      `props.cp_technology:${technology}`,
+    ].join(' '),
     per_page: 100,
   })) as { repository_name: string }[];
   const repos = items.map((i) => i.repository_name).sort();
   if (!repos.length)
-    fail(`Ningún repo tiene unidad=${unidad}, equipo=${equipo}, dominio=${dominio}${stack ? `, stack=${stack}` : ''}`);
+    fail(`Ningún repo tiene cp_vertical=${vertical}, cp_${grupo}=${valor}, cp_technology=${technology}`);
   core.setOutput('repositories', repos.join(','));
   if (listOnly) return core.info(`Repos: ${repos.join(', ')}`);
 
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
       repo,
       orNull(gh.request('GET /repos/{owner}/{repo}/actions/oidc/customization/sub', { owner: org, repo })),
     )) as Template | null;
-    if (compliant(current)) {
+    if (compliant(current, grupo)) {
       rows.push([repo, describe(current), 'sin cambios']);
       continue;
     }
@@ -72,18 +72,15 @@ async function main(): Promise<void> {
           owner: org,
           repo,
           use_default: false,
-          include_claim_keys: [...CLAIM_KEYS],
+          include_claim_keys: claimKeys(grupo),
         }),
       );
     rows.push([repo, describe(current), dry ? 'se configuraría' : 'configurado']);
   }
 
   await core.summary
-    .addHeading(
-      `Subject OIDC · ${[unidad, equipo, dominio, stack].filter(Boolean).join('/')}${dry ? ' (dry-run)' : ''}`,
-      3,
-    )
-    .addRaw(`Plantilla: <code>${desired().include_claim_keys!.join(', ')}</code>`, true)
+    .addHeading(`Subject OIDC · ${vertical}/${valor}/${technology}${dry ? ' (dry-run)' : ''}`, 3)
+    .addRaw(`Plantilla: <code>${desired(grupo).include_claim_keys!.join(', ')}</code>`, true)
     .addTable([['Repo', 'Plantilla actual', 'Acción'].map((data) => ({ data, header: true })), ...rows])
     .write();
   core.setOutput('changed', changed.join(','));

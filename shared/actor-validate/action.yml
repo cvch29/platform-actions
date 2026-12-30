@@ -12,8 +12,8 @@ inputs:
     description: "Token de GitHub App con members read. Vacío con require-owner=true: se exige maintain/admin (cuentas personales o instalación sin ese permiso)."
     required: false
     default: ""
-  unidad:
-    description: "Unidad dueña del repo (custom property unidad, leída por shared/repo-properties). Vacío con require-owner=true: se exige maintain/admin."
+  vertical:
+    description: "Vertical dueña del repo (custom property cp_vertical, leída por shared/repo-properties). Vacío con require-owner=true: se exige maintain/admin."
     required: false
     default: ""
   actor:
@@ -23,7 +23,7 @@ inputs:
     description: "Evento del run (github.event_name)."
     required: true
   require-owner:
-    description: "Exigir pertenencia a la unidad dueña, a operación o a plataforma (true | false)."
+    description: "Exigir pertenencia a los equipos de la vertical dueña (<vertical>-dev, -dev-lt, -qa), a operación o a plataforma (true | false)."
     required: true
   allow-bots:
     description: "Permitir bots de confianza en este job (true | false)."
@@ -46,7 +46,7 @@ outputs:
   requester:
     description: "Identidad registrada para auditoría."
   mode:
-    description: "Cómo se autorizó: system | bot | repo | unidad | admin | maintainer."
+    description: "Cómo se autorizó: system | bot | repo | vertical | operator | admin | maintainer."
 
 runs:
   using: node24

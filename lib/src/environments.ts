@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 
 import { fail } from './action.js';
 import { orNull, type GitHub } from './github.js';
-import { repoOwnership } from './ownership.js';
+import { domainOf } from './ownership.js';
 
 export const ENVIRONMENTS = ['dev', 'qa', 'release-approval', 'prod', 'prod-approval'] as const;
 export type Env = (typeof ENVIRONMENTS)[number];
@@ -88,7 +88,7 @@ export interface ApplyEnvironments {
 
 export async function applyEnvironments(gh: GitHub, o: ApplyEnvironments): Promise<void> {
   const extra = o.platformTeam ? [o.platformTeam] : [];
-  const dominio = o.dominio ?? (await repoOwnership(gh, o.org, o.repo)).dominio;
+  const dominio = o.dominio ?? domainOf(o.repo);
   const rows: string[][] = [];
   const wanted = o.environments.includes('prod') ? [...o.environments, 'prod-approval'] : o.environments;
   for (const env of ENVIRONMENTS) {

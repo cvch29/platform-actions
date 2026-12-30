@@ -23,7 +23,7 @@ platform-actions/
 ├── change-management/              cambios en Ivanti (apertura, aprobación, cierre) y tickets de Jira
 ├── observability/                  eventos de deploy en Dynatrace y métricas DORA
 ├── platform-engineering/           herramientas de la plataforma: build/publicación de las actions JavaScript, Port
-├── self-service/                   autoservicio (platform-selfservice): equipos unidad/equipo, repos, acceso, AKS, Functions
+├── self-service/                   autoservicio (platform-selfservice): equipos por vertical, repos, acceso, AKS, Functions
 └── domains/
     ├── backend-ms/                 microservicios en AKS (contenedor) · build: setup · build sin pruebas · dist (dev/qa/prod) · test: setup · pruebas · Sonar · reporte (PR)
     │   ├── java/                   setup · build-test · dist
@@ -75,15 +75,15 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | Dominio | Action | Qué hace |
 |---|---|---|
 | **shared** | `github-api` | Deja el cliente de la API de GitHub de plataforma (REST / GraphQL con curl + jq, sin `gh`) para los scripts inline de un workflow |
-| | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la unidad dueña (`<unidad>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
-| | `repo-properties` | Lee las custom properties del repositorio, las muestra en el resumen y las expone como outputs |
+| | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la vertical dueña (`<vertical>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
+| | `repo-properties` | Lee las custom properties del repositorio (`cp_vertical`, `cp_squad` o `cp_team`, `cp_technology`), deriva el dominio del prefijo del nombre, las muestra en el resumen y las expone como outputs |
 | | `build-task` | Permite o rechaza el task de build de una app según la allowlist de DevSecOps; en producción exige el mismo task que certificó QA |
 | | `dependency-cache` | Caché de npm, Go o pip en modo `read`, `write` (solo en `main`) o `none`; en un tag siempre `none`. La usan los `setup` de cada stack |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
-| | `azure-login` / `aks-connect` | Login a Azure con OIDC o service principal; con `identities` (`AZURE_GH_IDENTITIES`) elige la identidad por las custom properties · credenciales de AKS con kubelogin |
+| | `azure-login` / `aks-connect` | Login a Azure con OIDC o service principal; con `identities` (`AZURE_GH_IDENTITIES`) elige la identidad por la clave `<vertical>/<squad o team>/<technology>/<env>` de los claims del token · credenciales de AKS con kubelogin |
 | | `notify-teams` | Tarjeta adaptativa en un canal de Microsoft Teams (webhook de Workflows): estado, hechos, enlaces (incluye el del run) y menciones; sin webhook no hace nada |
 | | `load-vars` · `load-secrets` · `load-secrets-kv` | Variables y secretos de las apps desde YAML versionado en `platform-workflows`: variables por ambiente · HashiCorp Vault (AppRole) · Azure Key Vault (OIDC). Exportan al resto del job |
-| | `platform-config` | Carga las variables de una app desde `env-vars/` por capas (tipo → tipo-unidad-stack → app; gana la más específica) |
+| | `platform-config` | Carga las variables de una app desde `env-vars/` por capas (tipo → tipo-vertical-technology → app; gana la más específica) |
 | | `platform-secrets-hv` | Carga los secretos de una app desde HashiCorp Vault con las rutas de `secrets-hv/` por capas; los exporta enmascarados |
 | | `secrets-hv-plan` | Resuelve las capas de `secrets-hv` por path de Vault (heredado entre capas o `path` por secreto), deja solo los secretos ganadores y genera un archivo por path para `load-secrets` |
 | | `platform-azure-login` | Login a Azure de las apps según `SECRETS_PROVIDER`: `hv` = service principal leído de Vault (sin releer si el job ya lo cargó); `kv` / `none` = OIDC |
@@ -149,16 +149,16 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `dora-metrics` | Métricas DORA del repositorio (frecuencia, lead time, tasa de fallos y recuperación) desde Deployments y los runs de prod y rollback |
 | **platform-engineering** | `port-report` | UPSERT en Port sin bloquear |
 | | `js-actions-build` · `js-actions-publish` | Compila las actions TypeScript del workspace pnpm y devuelve los `dist/` cambiados · los commitea firmados y publica el tag `vX.Y.Z` |
-| **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<unidad>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
-| | `ownership-resolve` · `service-resolve` | Unidad/equipo (custom properties/topics del repo) y los equipos por rol de la unidad (`<unidad>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-gitops-aks/envs` |
+| **self-service** | `authorize` | El actor debe estar en el equipo que exige la operación (`<vertical>-dev`, operación en prod, o plataforma para lo administrativo); delega en Port si el dispatcher es de confianza |
+| | `ownership-resolve` · `service-resolve` | Vertical y squad o team (custom properties `cp_*` del repo, o inputs) y los equipos por rol de la vertical (`<vertical>-dev`, `-dev-lt`, `-qa`) · namespace y Rollout desde `platform-gitops-aks/envs` |
 | | `fleet-base-image-patch` | Parchea la imagen base en una flota de repos: rama `release/X.Y.(Z+1)` desde la última versión publicada con el `FROM` actualizado |
-| | `github-org-custom-properties` | Esquema de custom properties de la organización (unidad, equipo, dominio, stack): plan + aplicación idempotente sin quitar valores |
-| | `github-identity-request` | Alta o baja de la identidad de Azure de una combinación unidad + equipo + dominio: valida contra `platform-infrastructure/catalog` y abre un PR con `environments/<ambiente>/tribus/registro.json` |
+| | `github-org-custom-properties` | Esquema de custom properties de la organización (`cp_vertical`, `cp_squad`, `cp_team`, `cp_technology`, `proyecto`): plan + aplicación idempotente sin quitar valores |
+| | `github-identity-request` | Alta o baja de la identidad de Azure de una combinación vertical + squad o team + technology: valida contra `platform-infrastructure/catalog` (`verticales.json`, `tecnologias.json`) y abre un PR con `environments/<ambiente>/tribus/registro.json` |
 | | `github-identity-publish` | Publica el client ID y el Key Vault de cada identidad de un ambiente en la variable de organización `AZURE_GH_IDENTITIES` |
-| | `github-oidc-subject` | Plantilla del subject OIDC (`repository_owner_id`, `repo_property_unidad`, `repo_property_equipo`, `repo_property_dominio`, `environment`) en los repos de una combinación; `dry-run` por defecto |
+| | `github-oidc-subject` | Plantilla del subject OIDC (`repository_owner_id`, `repo_property_cp_vertical`, `repo_property_cp_squad` o `repo_property_cp_team`, `repo_property_cp_technology`, `environment`) en los repos de una combinación; `dry-run` por defecto |
 | | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo con dueño, permisos, seguridad y CODEOWNERS (`adopt` regulariza uno existente) · rulesets, bypass y environments · solo environments |
 | | `github-repo-archive` · `github-repo-access` | Archiva un repo (con confirmación y sin despliegues vigentes) · acceso de otro equipo (nunca admin). Por la API de GitHub |
-| | `github-team` | Equipo por rol de una unidad (`<unidad>-dev`, `-dev-lt`, `-qa`; visible, sin padre) y alta/baja de miembros de la organización con rol member, por la API de GitHub (sin Terraform). Solo DevSecOps |
+| | `github-team` | Equipo por rol de una vertical (`<vertical>-dev`, `-dev-lt`, `-qa`; visible, sin padre) y alta/baja de miembros de la organización con rol member, por la API de GitHub (sin Terraform). Solo DevSecOps |
 | | `github-workflow-dispatch` | Ejecuta el workflow de un repo (`workflow_dispatch`) validando antes el trigger, los inputs declarados, los obligatorios y los valores `choice`/`boolean`; opcionalmente espera la conclusión |
 | | `jira-config` | Configuración de Jira Cloud como código (estados, workflows, esquemas y Automation): plan, apply o create-project. Nunca borra |
 | | `github-package-download` | Última versión final (`X.Y.Z`) de un package de GitHub Packages (maven, npm o container) con `SHA256SUMS` |
@@ -171,7 +171,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `gitops-namespace-quota` | Cuota del namespace de un servicio en un ambiente (PR) |
 | | `gitops-preview` | Ambientes efímeros por PR (commit): `create`, `destroy` o `cleanup` (PR cerrados o vencidos) |
 | | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |
-| | `github-security-alerts` · `github-access-review` | Alertas de GHAS por equipo con SLA · revisión de accesos para auditoría (CSV) |
+| | `github-security-alerts` · `github-access-review` | Alertas de GHAS por vertical y squad o team, con SLA · revisión de accesos para auditoría (CSV) |
 | | `github-user-offboard` | Baja de una persona: inventario y retiro de sus equipos, accesos directos y, opcional, la organización |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-api` · `apim-publish` | Spectral · oasdiff contra la base · APIs de APIM definidas en el repo (`validate`, `publish`, `smoke`) · import directo con política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |

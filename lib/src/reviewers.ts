@@ -15,7 +15,7 @@ export interface RequiredReviewer {
 }
 
 const PATTERN = /^!?[A-Za-z0-9._*?/[\]{}-]{1,200}$/;
-const TEAM = /^(\{unidad\}-)?[a-z0-9][a-z0-9-]*$/;
+const TEAM = /^(\{vertical\}-)?[a-z0-9][a-z0-9-]*$/;
 
 export function parseReviewers(value: string, source = 'required-reviewers'): ReviewerPolicy[] {
   const policies: ReviewerPolicy[] = [];
@@ -25,7 +25,9 @@ export function parseReviewers(value: string, source = 'required-reviewers'): Re
     .filter(Boolean)) {
     const [team = '', min = '', patterns = '', ...rest] = entry.split(':').map((p) => p.trim());
     if (rest.length || !TEAM.test(team) || !/^(10|\d)$/.test(min))
-      fail(`${source}: entrada inválida "${entry}" (formato equipo:mínimo:patrón,patrón; mínimo 0-10)`);
+      fail(
+        `${source}: entrada inválida "${entry}" (formato equipo:mínimo:patrón,patrón; mínimo 0-10; el único marcador es {vertical})`,
+      );
     const files = [
       ...new Set(
         patterns
@@ -42,14 +44,15 @@ export function parseReviewers(value: string, source = 'required-reviewers'): Re
   return policies;
 }
 
-export function expandReviewers(policies: ReviewerPolicy[], unidad: string): ReviewerPolicy[] {
+export function expandReviewers(policies: ReviewerPolicy[], vertical: string): ReviewerPolicy[] {
   const out = policies.map((p) => {
-    if (!p.team.startsWith('{unidad}-')) return p;
-    if (!RX.kebab.test(unidad)) fail(`required-reviewers usa {unidad} pero el repo no declara una unidad válida`);
-    return { ...p, team: p.team.replace('{unidad}', unidad) };
+    if (!p.team.startsWith('{vertical}-')) return p;
+    if (!RX.kebab.test(vertical))
+      fail('required-reviewers usa {vertical} pero el repo no declara una custom property cp_vertical válida');
+    return { ...p, team: p.team.replace('{vertical}', vertical) };
   });
   if (new Set(out.map((p) => p.team)).size !== out.length)
-    fail('required-reviewers: equipos repetidos tras resolver {unidad}');
+    fail('required-reviewers: equipos repetidos tras resolver {vertical}');
   return out;
 }
 

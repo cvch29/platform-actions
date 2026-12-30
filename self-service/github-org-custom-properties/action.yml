@@ -1,7 +1,7 @@
 name: github-org-custom-properties
 description: >-
-  Define (idempotente) las custom properties de organización de la plataforma: unidad, equipo, proyecto, dominio y
-  stack.
+  Define (idempotente) las custom properties de organización de la plataforma: cp_vertical, cp_squad, cp_team,
+  cp_technology y proyecto.
 author: DevSecOps
 
 inputs:

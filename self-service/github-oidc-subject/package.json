@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Configura la plantilla del subject OIDC (unidad + equipo + dominio + environment) en los repos de una combinación de custom properties.",
+  "description": "Configura la plantilla del subject OIDC (cp_vertical + cp_squad o cp_team + cp_technology + environment) en los repos de una combinación de custom properties.",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

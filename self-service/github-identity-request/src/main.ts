@@ -7,12 +7,13 @@ import { choice, list, RX, str } from '@platform-actions/lib/inputs';
 import {
   apply,
   entry,
+  grupoOf,
   key,
   NAME,
   parse,
   query,
   serialize,
-  stacksOf,
+  subject,
   validate,
   type Catalog,
   type Entry,
@@ -57,22 +58,27 @@ async function main(): Promise<void> {
   const org = str('organization', { required: true, pattern: RX.org });
   const r = gitopsRepo(core.getInput('token'), core.getInput('infra-repository'), core.getInput('infra-ref') || 'main');
   const e: Entry = entry(
-    str('unidad', { required: true, pattern: NAME, message: 'unidad: kebab-case, 2 a 40 caracteres' }),
-    str('equipo', { required: true, pattern: NAME, message: 'equipo: kebab-case, 2 a 40 caracteres' }),
-    str('dominio', { required: true, pattern: NAME, message: 'dominio: kebab-case, 2 a 40 caracteres' }),
-    str('stack', { pattern: NAME, message: 'stack: kebab-case, 2 a 40 caracteres' }),
+    str('vertical', { required: true, pattern: NAME, message: 'vertical: kebab-case, 2 a 40 caracteres' }),
+    str('squad', { pattern: NAME, message: 'squad: kebab-case, 2 a 40 caracteres' }),
+    str('team', { pattern: NAME, message: 'team: kebab-case, 2 a 40 caracteres' }),
+    str('technology', { required: true, pattern: NAME, message: 'technology: kebab-case, 2 a 40 caracteres' }),
   );
   const accion = choice('action', ['alta', 'baja'] as const);
   const envs = list(core.getInput('environments'));
   if (!envs.length || envs.some((x) => !ENVS.includes(x))) fail('environments: dev, qa, prod');
 
   const catalog: Catalog = {
-    unidades: await json(r, 'catalog/unidades.json'),
-    dominios: await json(r, 'catalog/dominios.json'),
+    verticales: await json(r, 'catalog/verticales.json'),
+    tecnologias: await json(r, 'catalog/tecnologias.json'),
   };
   const errors = validate(catalog, e);
   if (errors.length) fail(errors.join('\n'));
-  if (accion === 'alta') await checkAllowed(r, org, { unidad: e.unidad, dominio: e.dominio });
+  if (accion === 'alta')
+    await checkAllowed(r, org, {
+      cp_vertical: e.vertical,
+      [`cp_${grupoOf(e).kind}`]: grupoOf(e).value,
+      cp_technology: e.technology,
+    });
 
   const repos = await repositories(r, org, e);
   core.setOutput('repositories', repos.join(','));
@@ -104,13 +110,7 @@ async function main(): Promise<void> {
 
   const verb = accion === 'alta' ? 'alta' : 'baja';
   const slug = key(e).split('/').join('-');
-  const dominio = catalog.dominios[e.dominio]!;
-  const subjects = stacksOf(dominio, e)
-    .map(
-      (s) =>
-        `- \`repository_owner_id:<org>:repo_property_unidad:${e.unidad}:repo_property_equipo:${e.equipo}:repo_property_dominio:${e.dominio}:repo_property_stack:${s}:environment:<ambiente>\``,
-    )
-    .join('\n');
+  const tecnologia = catalog.tecnologias[e.technology]!;
   const reposText = repos.length
     ? repos.map((n) => `- \`${n}\``).join('\n')
     : '_Ningún repo tiene hoy esta combinación de custom properties._';
@@ -118,7 +118,7 @@ async function main(): Promise<void> {
     accion === 'alta'
       ? 'Al hacer merge, `infra-<ambiente>` crea la identidad `id-gh-' +
         `${slug}-<ambiente>\`` +
-        ' (y el Key Vault de la unidad si es la primera) y publica su client ID en la variable `AZURE_GH_IDENTITIES`. ' +
+        ' (y el Key Vault de la vertical si es la primera) y publica su client ID en la variable `AZURE_GH_IDENTITIES`. ' +
         'Después, `github-oidc-subject` configura la plantilla del subject en los repos (cambia su login a Azure: hacerlo cuando el repo ya use la identidad nueva).'
       : 'Al hacer merge, `infra-<ambiente>` elimina la identidad y su client ID sale de `AZURE_GH_IDENTITIES`.';
   await openPr(
@@ -126,8 +126,8 @@ async function main(): Promise<void> {
     `selfservice/github-identity-${verb}-${slug}`,
     `feat(tribus): ${verb} de identidad ${key(e)} en ${done.join(', ')}`,
     `${verb[0]!.toUpperCase()}${verb.slice(1)} de la identidad de GitHub Actions para \`${key(e)}\` en ${done.join(', ')}.\n\n` +
-      `Subjects (uno por stack):\n\n${subjects}\n\n` +
-      `Permisos del dominio \`${e.dominio}\`: ${dominio.grants.map((g) => `\`${g}\``).join(', ')}.\n\n` +
+      `Subject:\n\n- \`${subject(e)}\`\n\n` +
+      `Permisos de la tecnología \`${e.technology}\`: ${tecnologia.grants.map((g) => `\`${g}\``).join(', ')}.\n\n` +
       `Repos con esta combinación hoy:\n\n${reposText}\n\n${next}` +
       footer(core.getInput('requester')),
     additions,

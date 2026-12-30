@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Autoriza una operación de autoservicio: quien ejecuta el workflow debe pertenecer (con el rol pedido) a alguno de los equipos dueños (equipo / unidad) o al equipo administrador de plataforma. Si el…",
+  "description": "Autoriza una operación de autoservicio: quien ejecuta el workflow debe pertenecer (con el rol pedido) a alguno de los equipos dueños (squad o team / vertical) o al equipo administrador de plataforma. Si el…",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

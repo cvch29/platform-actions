@@ -53,7 +53,7 @@ async function main(): Promise<void> {
         core.warning(`El equipo ${slug} tiene bypass pero no acceso directo a ${repo}: sin write no puede hacer merge`);
     }
   }
-  const reviewerPolicies = expandReviewers(reviewerInput, (await repoOwnership(gh, org, repo)).unidad);
+  const reviewerPolicies = expandReviewers(reviewerInput, (await repoOwnership(gh, org, repo)).vertical);
   const requiredReviewers = await resolveReviewers(gh, org, reviewerPolicies);
   for (const p of reviewerPolicies) {
     const access = await orNull(

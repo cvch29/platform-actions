@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Crea un repositorio de la organización (vacío o desde un template de golden path) con la propiedad de su unidad/equipo: custom properties unidad, equipo, dominio, stack; topics para Port;…",
+  "description": "Crea un repositorio de la organización (vacío o desde un template de golden path) con su dueño: custom properties cp_vertical, cp_squad o cp_team, cp_technology (el dominio sale del prefijo del nombre); topics para Port;…",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

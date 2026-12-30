@@ -16,7 +16,7 @@ inputs:
     required: false
     default: "."
   key-vault:
-    description: "Key Vault por defecto cuando ningún archivo anterior declara keyvault.name o keyvault.names (el de la unidad, que entrega azure-login con identities). Vacío = solo el de los archivos."
+    description: "Key Vault por defecto cuando ningún archivo anterior declara keyvault.name o keyvault.names (el de la vertical, que entrega azure-login con identities). Vacío = solo el de los archivos."
     required: false
     default: ""
   fail-on-missing:

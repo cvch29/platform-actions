@@ -6,7 +6,7 @@ author: DevSecOps
 
 inputs:
   github-token:
-    description: "Token del workflow (github.token) para leer la custom property unidad del repo."
+    description: "Token del workflow (github.token) para leer la custom property cp_vertical del repo."
     required: true
   stack:
     description: "Stack de allowlist.yml: android | ios | react-native | java | nodejs | golang | python | maven | gradle | npm (los tres últimos, librerías)."

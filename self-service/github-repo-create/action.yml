@@ -12,7 +12,7 @@ inputs:
     description: "Organización de GitHub."
     required: true
   repository:
-    description: "Nombre final del repositorio (kebab-case, 3-50)."
+    description: "Nombre final del repositorio (kebab-case, 3-50), con el prefijo de su dominio (ms-, fun-, api-, app-, lib-, iac-…)."
     required: true
   description:
     description: "Descripción del repositorio (10-200 caracteres). adopt: vacío = conservar la actual."
@@ -30,21 +30,23 @@ inputs:
     description: "Template owner/nombre del golden path. Vacío = repositorio vacío con README."
     required: false
     default: ""
-  unidad:
-    description: "Unidad dueña: tribu o CoE (custom property unidad, lista cerrada)."
+  vertical:
+    description: "Vertical dueña: tribu o CoE (custom property cp_vertical, lista cerrada)."
     required: true
-  equipo:
-    description: "Equipo dueño dentro de la unidad (squad o equipo del CoE)."
-    required: true
+  squad:
+    description: "Squad dueño dentro de la vertical (cp_squad). Excluyente con team."
+    required: false
+    default: ""
+  team:
+    description: "Team dueño dentro de la vertical (cp_team). Excluyente con squad."
+    required: false
+    default: ""
   proyecto:
     description: "Proyecto (opcional, informativo; kebab-case). Vacío = sin proyecto."
     required: false
     default: ""
-  dominio:
-    description: "Dominio. Valores permitidos: backend-ms | backend-fun | backend-api | mobile | library | infra."
-    required: true
-  stack:
-    description: "Stack del dominio. backend-ms: java | nodejs | golang · backend-fun: python · backend-api: openapi · mobile: android | ios | react-native · library: maven | gradle | npm | android | ios · infra: terraform | none."
+  technology:
+    description: "Technology (cp_technology), válida para el dominio del prefijo del nombre. ms-/mic-: java | nodejs | golang · fun-/fn-: python · api-: openapi · app-: android | ios | react-native · lib-: maven | gradle | npm | android | ios · iac-: terraform | none."
     required: true
   admin-team:
     description: "Slug del equipo de plataforma (admin del repo y dueño de .github/ en CODEOWNERS)."

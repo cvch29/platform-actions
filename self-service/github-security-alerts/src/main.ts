@@ -65,7 +65,8 @@ async function main(): Promise<void> {
   const owners = new Map(
     props.map((p) => {
       const get = (k: string): string => String(p.properties.find((x) => x.property_name === k)?.value ?? '');
-      return [p.repository_name, get('unidad') && get('equipo') ? `${get('unidad')}/${get('equipo')}` : ''];
+      const grupo = get('cp_squad') || get('cp_team');
+      return [p.repository_name, get('cp_vertical') && grupo ? `${get('cp_vertical')}/${grupo}` : ''];
     }),
   );
   const rows = bySquad(alerts, (r) => owners.get(r) || '(sin dueño)', sla, now);
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
     `SLA en días: crítica ${sla.critical} · alta ${sla.high} · media ${sla.medium} · baja ${sla.low}`,
     true,
   ).addTable([
-    ['Unidad / equipo', 'Abiertas', 'Críticas', 'Altas', 'Secretos', 'Fuera de SLA'].map((data) => ({
+    ['Vertical / squad o team', 'Abiertas', 'Críticas', 'Altas', 'Secretos', 'Fuera de SLA'].map((data) => ({
       data,
       header: true,
     })),

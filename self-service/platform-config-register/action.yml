@@ -15,8 +15,9 @@ inputs:
     description: "Repositorio de la app (= app-config por defecto)."
     required: true
   dominio:
-    description: "Dominio del repo: backend-ms | backend-fun | backend-api | mobile | library | infra."
-    required: true
+    description: "Dominio del repo: backend-ms | backend-fun | backend-api | mobile | library | infra. Vacío = el del prefijo del nombre del repo."
+    required: false
+    default: ""
   config-ref:
     description: "Rama principal de platform-workflows."
     required: false

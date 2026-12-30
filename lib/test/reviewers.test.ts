@@ -17,11 +17,15 @@ describe('reviewers', () => {
     );
     expect(parseReviewers('')).toEqual([]);
   });
-  it('{unidad}', () => {
-    const p = parseReviewers('{unidad}-dev-lt:1:**/*;{unidad}-qa:1:**/*;security-glb:1:**/*');
-    expect(expandReviewers(p, 'canales').map((x) => x.team)).toEqual(['canales-dev-lt', 'canales-qa', 'security-glb']);
+  it('{vertical}', () => {
+    const p = parseReviewers('{vertical}-dev-lt:1:**/*;{vertical}-qa:1:**/*;security-glb:1:**/*');
+    expect(expandReviewers(p, 'coe-cloud').map((x) => x.team)).toEqual([
+      'coe-cloud-dev-lt',
+      'coe-cloud-qa',
+      'security-glb',
+    ]);
     expect(() => expandReviewers(p, '')).toThrow();
-    expect(() => parseReviewers('{equipo}-dev:1:**/*')).toThrow();
+    expect(() => parseReviewers('{unidad}-dev:1:**/*')).toThrow();
   });
   it('rechaza entradas inválidas', () => {
     expect(() => parseReviewers('qa:1')).toThrow();

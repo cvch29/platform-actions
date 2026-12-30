@@ -8,7 +8,7 @@ export type Environment = (typeof ENVIRONMENTS)[number];
 export interface Rule {
   task: string;
   environments: string[];
-  unidades?: string[];
+  verticales?: string[];
   repos?: string[];
 }
 export interface Defaults {
@@ -22,7 +22,7 @@ export interface Stack {
 export interface Request {
   task: string;
   environment: Environment;
-  unidad: string;
+  vertical: string;
   repo: string;
 }
 
@@ -69,11 +69,11 @@ export function parseAllowlist(text: string): Record<string, Stack> {
       },
       tasks: s.tasks.map((item, i) => {
         const where = `${name}.tasks[${i}]`;
-        const r = dict(item, where, ['task', 'environments', 'unidades', 'repos']);
+        const r = dict(item, where, ['task', 'environments', 'verticales', 'repos']);
         return {
           task: command(r.task, `${where}.task`),
           environments: names(r.environments, `${where}.environments`, ENVIRONMENTS),
-          ...('unidades' in r && { unidades: names(r.unidades, `${where}.unidades`) }),
+          ...('verticales' in r && { verticales: names(r.verticales, `${where}.verticales`) }),
           ...('repos' in r && { repos: names(r.repos, `${where}.repos`) }),
         };
       }),
@@ -91,8 +91,8 @@ export function rejection(rules: Rule[], req: Request): string | null {
   const reasons = same.map((r) => {
     if (!r.environments.includes(req.environment))
       return `no está permitido en ${req.environment} (solo ${r.environments.join(', ')})`;
-    if (r.unidades && !r.unidades.includes(req.unidad))
-      return `no está permitido para ${req.unidad ? `la unidad ${req.unidad}` : 'un repo sin custom property unidad'} (solo ${r.unidades.join(', ')})`;
+    if (r.verticales && !r.verticales.includes(req.vertical))
+      return `no está permitido para ${req.vertical ? `la vertical ${req.vertical}` : 'un repo sin custom property cp_vertical'} (solo ${r.verticales.join(', ')})`;
     if (r.repos && !r.repos.includes(req.repo)) return `no está permitido para el repo ${req.repo}`;
     return null;
   });

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Resuelve la propiedad unidad / equipo y los slugs de sus equipos (unidad-<unidad>, equipo-<unidad>-<equipo>). Desde inputs (alta de equipos y repos) o desde un repositorio existente (custom properties…",
+  "description": "Resuelve la vertical, el squad o team y los slugs de sus equipos por rol (<vertical>-dev, -dev-lt, -qa). Desde inputs (alta de equipos y repos) o desde un repositorio existente (custom properties cp_vertical, cp_squad, cp_team…",
   "main": "dist/index.mjs",
   "scripts": {
     "build": "node ../../scripts/build.mjs",

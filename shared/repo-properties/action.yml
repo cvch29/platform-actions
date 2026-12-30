@@ -1,6 +1,7 @@
 name: repo-properties
 description: >-
-  Lee las custom properties del repositorio, las muestra en el resumen y las expone como outputs.
+  Lee las custom properties del repositorio (cp_vertical, cp_squad o cp_team, cp_technology), deriva el dominio del prefijo
+  del nombre y las expone como outputs.
 author: DevSecOps
 
 inputs:
@@ -15,16 +16,24 @@ inputs:
 outputs:
   properties:
     description: "Todas las custom properties del repo como JSON {nombre: valor}."
-  unidad:
-    description: "Custom property unidad (vacío si no está definida)."
-  equipo:
-    description: "Custom property equipo (vacío si no está definida)."
+  vertical:
+    description: "Custom property cp_vertical: tribu o CoE dueño (vacío si no está definida)."
+  squad:
+    description: "Custom property cp_squad (vacío si el repo usa cp_team o no la define)."
+  team:
+    description: "Custom property cp_team (vacío si el repo usa cp_squad o no la define)."
+  grupo:
+    description: "Valor de cp_squad o cp_team, el que tenga el repo (son excluyentes)."
+  grupo-tipo:
+    description: "squad | team según cuál declara el repo (vacío si ninguno o ambos)."
+  technology:
+    description: "Custom property cp_technology (vacío si no está definida)."
+  stack:
+    description: "Igual que technology: stack con el que los workflows eligen el pipeline."
   proyecto:
     description: "Custom property proyecto (opcional, informativa; vacío si no está definida)."
   dominio:
-    description: "Custom property dominio (vacío si no está definida)."
-  stack:
-    description: "Custom property stack (vacío si no está definida)."
+    description: "Dominio derivado del prefijo del nombre del repo: ms- o mic- backend-ms · fun- o fn- backend-fun · api- backend-api · app- mobile · lib- library · db- database (vacío si no coincide)."
 
 runs:
   using: node24

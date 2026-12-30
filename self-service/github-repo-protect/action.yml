@@ -41,8 +41,8 @@ inputs:
   required-reviewers:
     description: >-
       Aprobaciones por equipo en los PRs (regla required reviewers del ruleset), adicionales a required-approvals:
-      equipo:mínimo:patrón,patrón separados por ; ({unidad} = unidad del repo; patrones fnmatch, ! para excluir; ej.
-      {unidad}-dev-lt:1:**/*;{unidad}-qa:1:**/*;security-glb:1:**/*;devsecops-glb:1:.github/**/*,Dockerfile,helm/**/*).
+      equipo:mínimo:patrón,patrón separados por ; ({vertical} = custom property cp_vertical del repo; patrones fnmatch, ! para
+      excluir; ej. {vertical}-dev-lt:1:**/*;{vertical}-qa:1:**/*;security-glb:1:**/*;devsecops-glb:1:.github/**/*,Dockerfile,helm/**/*).
       Cada equipo necesita acceso write al repo. Vacío = sin aprobaciones por equipo.
     required: false
     default: ""

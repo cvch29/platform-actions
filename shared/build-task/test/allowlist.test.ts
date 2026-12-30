@@ -19,12 +19,12 @@ stacks:
 const req = (over: Partial<Request> = {}): Request => ({
   task: BANCA,
   environment: 'calidad',
-  unidad: 'canales',
+  vertical: 'canales',
   repo: 'app-banca',
   ...over,
 });
 const rules = parseAllowlist(
-  yml(`{task: "${BANCA}", environments: [desarrollo, calidad], unidades: [canales], repos: [app-banca]}`),
+  yml(`{task: "${BANCA}", environments: [desarrollo, calidad], verticales: [canales], repos: [app-banca]}`),
 ).android!.tasks;
 
 describe('allowlist.yml', () => {
@@ -34,7 +34,7 @@ describe('allowlist.yml', () => {
       expect(stack.default.pr).toBeTruthy();
       for (const environment of ENVIRONMENTS) {
         const task = defaultTask(stack, environment);
-        if (task) expect(rejection(stack.tasks, req({ task, environment, unidad: '', repo: 'x' }))).toBeNull();
+        if (task) expect(rejection(stack.tasks, req({ task, environment, vertical: '', repo: 'x' }))).toBeNull();
       }
     }
   });
@@ -48,10 +48,10 @@ describe('allowlist.yml', () => {
     expect(rejection(android!.tasks, req({ task: android!.default.build!, environment: 'pr' }))).toMatch(/en pr/);
   });
   it.each([
-    ['clave mal escrita', `{task: "${STD}", environments: [calidad], unidad: [canales]}`],
+    ['clave mal escrita', `{task: "${STD}", environments: [calidad], vertical: [canales]}`],
     ['sin environments', `{task: "${STD}"}`],
     ['ambiente desconocido', `{task: "${STD}", environments: [prod]}`],
-    ['lista de unidades vacía', `{task: "${STD}", environments: [calidad], unidades: []}`],
+    ['lista de verticales vacía', `{task: "${STD}", environments: [calidad], verticales: []}`],
     ['default sin separar', `{task: "${STD}", environments: [calidad], default: x}`],
     ['caracteres de shell', `{task: "package; id", environments: [calidad]}`],
   ])('rechaza la lista: %s', (_, rule) => {
@@ -60,18 +60,18 @@ describe('allowlist.yml', () => {
 });
 
 describe('rejection', () => {
-  it('permite cuando coinciden task, ambiente, unidad y repo', () => expect(rejection(rules, req())).toBeNull());
+  it('permite cuando coinciden task, ambiente, vertical y repo', () => expect(rejection(rules, req())).toBeNull());
   it.each([
     ['task', req({ task: `${BANCA} -x test` }), /no está en la lista/],
     ['ambiente', req({ environment: 'produccion' }), /no está permitido en produccion/],
-    ['unidad', req({ unidad: 'creditos' }), /la unidad creditos/],
-    ['unidad vacía', req({ unidad: '' }), /sin custom property unidad/],
+    ['vertical', req({ vertical: 'creditos' }), /la vertical creditos/],
+    ['vertical vacía', req({ vertical: '' }), /sin custom property cp_vertical/],
     ['repo', req({ repo: 'app-otra' }), /el repo app-otra/],
   ])('rechaza por %s', (_, r, message) => expect(rejection(rules, r)).toMatch(message));
   it('permite si alguna de varias reglas del mismo task coincide', () => {
-    const more = [...rules, { task: BANCA, environments: ['produccion'], unidades: ['creditos'] }];
-    expect(rejection(more, req({ environment: 'produccion', unidad: 'creditos' }))).toBeNull();
-    expect(rejection(more, req({ environment: 'produccion' }))).toMatch(/unidad canales/);
+    const more = [...rules, { task: BANCA, environments: ['produccion'], verticales: ['creditos'] }];
+    expect(rejection(more, req({ environment: 'produccion', vertical: 'creditos' }))).toBeNull();
+    expect(rejection(more, req({ environment: 'produccion' }))).toMatch(/vertical canales/);
   });
 });
 
@@ -97,8 +97,8 @@ describe('lint de librerías móviles', () => {
 describe('lint', () => {
   const problems = (...rules: string[]) => lint(parseAllowlist(yml(rules.join('\n      - ')))).join('\n');
   const both = 'environments: [calidad, produccion]';
-  it('acepta un flavor limitado a una unidad', () =>
-    expect(problems(`{task: "${BANCA}", ${both}, unidades: [canales]}`)).toBe(''));
+  it('acepta un flavor limitado a una vertical', () =>
+    expect(problems(`{task: "${BANCA}", ${both}, verticales: [canales]}`)).toBe(''));
   it.each([
     ['sin dos puntos inicial', [`{task: "lintDebug", environments: [pr]}`], /formato no válido para pr/],
     [
@@ -109,25 +109,25 @@ describe('lint', () => {
     ['calidad sin produccion', [`{task: "${STD}", environments: [calidad]}`], /está en calidad y no en produccion/],
     ['produccion sin calidad', [`{task: "${STD}", environments: [produccion]}`], /está en produccion y no en calidad/],
     [
-      'calidad y produccion en unidades distintas',
+      'calidad y produccion en verticales distintas',
       [
-        `{task: "${STD}", environments: [calidad], unidades: [canales]}`,
-        `{task: "${STD}", environments: [produccion], unidades: [creditos]}`,
+        `{task: "${STD}", environments: [calidad], verticales: [canales]}`,
+        `{task: "${STD}", environments: [produccion], verticales: [creditos]}`,
       ],
       /está en calidad y no en produccion/,
     ],
     ['regla duplicada', [`{task: "${STD}", ${both}}`, `{task: "${STD}", ${both}}`], /tasks\[1\].*repetido/],
     [
       'regla cubierta por otra general',
-      [`{task: "${STD}", ${both}, unidades: [canales]}`, `{task: "${STD}", ${both}}`],
+      [`{task: "${STD}", ${both}, verticales: [canales]}`, `{task: "${STD}", ${both}}`],
       /tasks\[0\].*repetido/,
     ],
   ])('avisa: %s', (_, rules, message) => expect(problems(...rules)).toMatch(message));
-  it('acepta calidad y produccion en reglas separadas de la misma unidad', () =>
+  it('acepta calidad y produccion en reglas separadas de la misma vertical', () =>
     expect(
       problems(
-        `{task: "${STD}", environments: [calidad], unidades: [canales]}`,
-        `{task: "${STD}", environments: [produccion], unidades: [canales]}`,
+        `{task: "${STD}", environments: [calidad], verticales: [canales]}`,
+        `{task: "${STD}", environments: [produccion], verticales: [canales]}`,
       ),
     ).toBe(''));
   it('avisa si el stack no compila con task', () =>

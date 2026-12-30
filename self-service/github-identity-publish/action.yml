@@ -14,7 +14,7 @@ inputs:
     description: "Ambiente: dev | qa | prod."
     required: true
   identities:
-    description: 'JSON: lista de {"unidad", "equipo", "dominio", "stacks": [...], "client_id", "key_vault"} de las identidades del ambiente (de los tags en rg-tribus-<ambiente>).'
+    description: 'JSON: lista de {"vertical", "grupo", "technology", "client_id", "key_vault"} de las identidades del ambiente (de los tags en rg-tribus-<ambiente>); grupo es el squad o el team.'
     required: true
   variable:
     description: "Variable de la organización."

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { unidadTeams } from '../src/teams.js';
+import { verticalTeams } from '../src/teams.js';
 
 describe('teams', () => {
-  it('unidadTeams', () => {
-    expect(unidadTeams('canales')).toEqual({ dev: 'canales-dev', lt: 'canales-dev-lt', qa: 'canales-qa' });
+  it('verticalTeams', () => {
+    expect(verticalTeams('tribu-canales-digitales')).toEqual({
+      dev: 'tribu-canales-digitales-dev',
+      lt: 'tribu-canales-digitales-dev-lt',
+      qa: 'tribu-canales-digitales-qa',
+    });
   });
 });

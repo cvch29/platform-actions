@@ -3,7 +3,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull, tolerant, type GitHub } from '@platform-actions/lib/github';
 import { list, RX, str } from '@platform-actions/lib/inputs';
-import { repoProperties } from '@platform-actions/lib/ownership';
+import { DOMAIN_PREFIXES, ownershipOf, repoProperties, TECHNOLOGIES } from '@platform-actions/lib/ownership';
 import { expandReviewers, parseReviewers } from '@platform-actions/lib/reviewers';
 
 type Row = [string, string, string];
@@ -62,9 +62,22 @@ async function main(): Promise<void> {
     (await orNull(gh.rest.repos.get(R))) ?? fail(`No existe ${org}/${name} o la App no está instalada en él`);
 
   const props = await repoProperties(gh, org, name);
-  for (const p of ['unidad', 'equipo', 'dominio', 'stack'])
+  const own = ownershipOf(name, props);
+  for (const p of ['cp_vertical', 'cp_technology'])
     props[p] ? ok(`property \`${p}\``, props[p]!) : bad(`property \`${p}\``, 'sin valor (github-repo-create la fija)');
-  const dominio = props.dominio ?? '';
+  if (props.cp_squad && props.cp_team) bad('property `cp_squad` / `cp_team`', 'tiene las dos: deben ser excluyentes');
+  else if (own.grupo) ok(`property \`cp_${own.grupoTipo}\``, own.grupo);
+  else bad('property `cp_squad` / `cp_team`', 'sin valor (github-repo-create la fija)');
+  for (const p of ['unidad', 'equipo', 'dominio', 'stack'])
+    if (props[p]) warn(`property \`${p}\``, 'propiedad del modelo anterior: ya no la lee la plataforma');
+  const dominio = own.dominio;
+  if (!dominio) bad('dominio', `el nombre no tiene un prefijo conocido (${DOMAIN_PREFIXES.map(([p]) => p).join(' ')})`);
+  else if (props.cp_technology && !(TECHNOLOGIES[dominio] ?? []).includes(props.cp_technology))
+    bad(
+      'dominio',
+      `${dominio}: cp_technology ${props.cp_technology} no es válida (${(TECHNOLOGIES[dominio] ?? []).join(' | ')})`,
+    );
+  else ok('dominio', `${dominio} (prefijo del nombre)`);
 
   if (info.allow_auto_merge) ok('Allow auto-merge', 'activo');
   else bad('Allow auto-merge', 'desactivado: los PRs de cherry-pick y release-cut quedan esperando merge manual');
@@ -232,8 +245,9 @@ async function main(): Promise<void> {
       );
   }
   const integrationId = rulesets.get('platform-integration');
-  const reviewerPolicies = props.unidad ? expandReviewers(reviewerInput, props.unidad) : [];
-  if (reviewerInput.length && !props.unidad) warn('aprobaciones por equipo', 'sin unidad declarada: no se comprueban');
+  const reviewerPolicies = own.vertical ? expandReviewers(reviewerInput, own.vertical) : [];
+  if (reviewerInput.length && !own.vertical)
+    warn('aprobaciones por equipo', 'sin cp_vertical declarada: no se comprueban');
   if (integrationId && reviewerPolicies.length) {
     type Required = { file_patterns: string[]; minimum_approvals: number; reviewer: { id: number } };
     const current = await tolerant(

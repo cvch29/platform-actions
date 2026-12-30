@@ -1,6 +1,7 @@
 name: ownership-resolve
 description: >-
-  Resuelve la unidad, el equipo y los equipos por rol de un repo (desde inputs o sus custom properties).
+  Resuelve la vertical, el squad o team y los equipos por rol de un repo (desde inputs o sus custom properties
+  cp_vertical, cp_squad y cp_team).
 author: DevSecOps
 
 inputs:
@@ -10,16 +11,20 @@ inputs:
   organization:
     description: "Organización de GitHub."
     required: true
-  unidad:
-    description: "Unidad (kebab-case, 3-30). Vacío si se resuelve desde repository."
+  vertical:
+    description: "Vertical (kebab-case, 3-30). Vacío si se resuelve desde repository."
     required: false
     default: ""
-  equipo:
-    description: "Equipo (kebab-case, 3-30). Vacío = solo unidad, o si se resuelve desde repository."
+  squad:
+    description: "Squad (kebab-case, 3-30). Excluyente con team. Vacío = solo vertical, o si se resuelve desde repository."
+    required: false
+    default: ""
+  team:
+    description: "Team (kebab-case, 3-30). Excluyente con squad. Vacío = solo vertical, o si se resuelve desde repository."
     required: false
     default: ""
   repository:
-    description: "Repositorio (nombre, sin owner) del que leer la propiedad. Vacío = usar unidad/equipo."
+    description: "Repositorio (nombre, sin owner) del que leer la propiedad. Vacío = usar vertical/squad/team."
     required: false
     default: ""
   require-teams:
@@ -28,16 +33,18 @@ inputs:
     default: "true"
 
 outputs:
-  unidad:
-    description: "Unidad."
-  equipo:
-    description: "Equipo (vacío si solo unidad)."
+  vertical:
+    description: "Vertical."
+  grupo:
+    description: "Squad o team (vacío si solo vertical)."
+  grupo-tipo:
+    description: "squad | team (vacío si solo vertical)."
   dev-team:
-    description: "Equipo de developers de la unidad (<unidad>-dev)."
+    description: "Equipo de developers de la vertical (<vertical>-dev)."
   lt-team:
-    description: "Equipo de líderes técnicos de la unidad (<unidad>-dev-lt): aprueban PRs."
+    description: "Equipo de líderes técnicos de la vertical (<vertical>-dev-lt): aprueban PRs."
   qa-team:
-    description: "Equipo de QA de la unidad (<unidad>-qa): aprueba PRs y el environment release-approval."
+    description: "Equipo de QA de la vertical (<vertical>-qa): aprueba PRs y el environment release-approval."
 
 runs:
   using: node24

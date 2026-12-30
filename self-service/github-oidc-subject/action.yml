@@ -11,19 +11,20 @@ inputs:
   organization:
     description: "Organización de GitHub."
     required: true
-  unidad:
-    description: "Unidad."
+  vertical:
+    description: "Vertical (cp_vertical): tribu o CoE."
     required: true
-  equipo:
-    description: "Equipo."
-    required: true
-  dominio:
-    description: "Dominio."
-    required: true
-  stack:
-    description: "Stack (solo en dominios con una identidad por stack, ej. mobile). Vacío = todos los stacks del dominio."
+  squad:
+    description: "Squad (cp_squad). Excluyente con team."
     required: false
     default: ""
+  team:
+    description: "Team (cp_team). Excluyente con squad."
+    required: false
+    default: ""
+  technology:
+    description: "Tecnología (cp_technology)."
+    required: true
   dry-run:
     description: "Solo mostrar el plan (true) o aplicarlo (false)."
     required: false
@@ -35,7 +36,7 @@ inputs:
 
 outputs:
   repositories:
-    description: "Repos con la combinación unidad + equipo + dominio (+ stack), separados por coma."
+    description: "Repos con la combinación cp_vertical + cp_squad o cp_team + cp_technology, separados por coma."
   changed:
     description: "Repos configurados (o que se configurarían con dry-run), separados por coma."
 

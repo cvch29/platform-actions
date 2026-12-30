@@ -1,21 +1,22 @@
-export const CLAIM_KEYS = [
+export type Grupo = 'squad' | 'team';
+
+export const claimKeys = (grupo: Grupo): string[] => [
   'repository_owner_id',
-  'repo_property_unidad',
-  'repo_property_equipo',
-  'repo_property_dominio',
-  'repo_property_stack',
+  'repo_property_cp_vertical',
+  `repo_property_cp_${grupo}`,
+  'repo_property_cp_technology',
   'environment',
-] as const;
+];
 
 export interface Template {
   use_default: boolean;
   include_claim_keys?: string[] | null;
 }
 
-export const desired = (): Template => ({ use_default: false, include_claim_keys: [...CLAIM_KEYS] });
+export const desired = (grupo: Grupo): Template => ({ use_default: false, include_claim_keys: claimKeys(grupo) });
 
-export function compliant(t: Template | null): boolean {
-  return !!t && !t.use_default && JSON.stringify(t.include_claim_keys ?? []) === JSON.stringify(CLAIM_KEYS);
+export function compliant(t: Template | null, grupo: Grupo): boolean {
+  return !!t && !t.use_default && JSON.stringify(t.include_claim_keys ?? []) === JSON.stringify(claimKeys(grupo));
 }
 
 export function describe(t: Template | null): string {

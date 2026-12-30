@@ -13,7 +13,7 @@ inputs:
     required: false
     default: ""
   type:
-    description: "Archivo base de secrets-hv (backend-ms | backend-fun | backend-api). Vacío = la custom property dominio. Solo hv."
+    description: "Archivo base de secrets-hv (backend-ms | backend-fun | backend-api). Vacío = el dominio derivado del prefijo del repo. Solo hv."
     required: false
     default: ""
   environment:
@@ -156,7 +156,7 @@ runs:
         [[ "$HAS_SUB" == "true" ]] || MISSING+=(AZURE_SUBSCRIPTION_ID)
         if (( ${#MISSING[@]} )); then
           [[ -z "$HV_LOADED" ]] || echo "::error::El paso Platform secrets · HashiCorp Vault de este job no cargó ${MISSING[*]}: revisa sus advertencias y su resumen (path inexistente, sin permiso o key faltante)"
-          echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} del service principal. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<unidad>-<stack>.yml o apps/<app>.yml) y créalos en Vault"
+          echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} del service principal. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<vertical>-<technology>.yml o apps/<app>.yml) y créalos en Vault"
           exit 1
         fi
 

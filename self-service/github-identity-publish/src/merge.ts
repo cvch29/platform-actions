@@ -3,10 +3,9 @@ export interface Published {
   key_vault: string;
 }
 export interface Found extends Published {
-  unidad: string;
-  equipo: string;
-  dominio: string;
-  stacks: string[];
+  vertical: string;
+  grupo: string;
+  technology: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,18 +17,15 @@ export function parseFound(text: string): Found[] {
   if (!Array.isArray(data)) throw new Error('identities debe ser una lista');
   return data.map((x) => {
     const f = x as Partial<Found>;
-    for (const k of ['unidad', 'equipo', 'dominio'] as const)
+    for (const k of ['vertical', 'grupo', 'technology'] as const)
       if (typeof f[k] !== 'string' || !PART.test(f[k])) throw new Error(`identities: ${k} inválido (${String(f[k])})`);
-    if (!Array.isArray(f.stacks) || !f.stacks.length || f.stacks.some((s) => typeof s !== 'string' || !PART.test(s)))
-      throw new Error(`identities: stacks inválido en ${f.unidad}/${f.equipo}/${f.dominio}`);
     if (typeof f.client_id !== 'string' || !UUID.test(f.client_id))
       throw new Error('identities: client_id debe ser UUID');
     if (typeof f.key_vault !== 'string' || !KV.test(f.key_vault)) throw new Error('identities: key_vault inválido');
     return {
-      unidad: f.unidad!,
-      equipo: f.equipo!,
-      dominio: f.dominio!,
-      stacks: f.stacks,
+      vertical: f.vertical!,
+      grupo: f.grupo!,
+      technology: f.technology!,
       client_id: f.client_id,
       key_vault: f.key_vault,
     };
@@ -44,8 +40,7 @@ export function parseCurrent(text: string | null): Record<string, Published> {
   return data as Record<string, Published>;
 }
 
-export const keys = (f: Found, env: string): string[] =>
-  f.stacks.map((s) => `${f.unidad}/${f.equipo}/${f.dominio}/${s}/${env}`);
+export const keys = (f: Found, env: string): string[] => [`${f.vertical}/${f.grupo}/${f.technology}/${env}`];
 
 export function merge(current: Record<string, Published>, env: string, found: Found[]): Record<string, Published> {
   const out: Record<string, Published> = {};
