@@ -13,11 +13,11 @@ async function main(): Promise<void> {
   const { owner, repo } = splitRepo(gitops);
   const gh = client(str('token', { required: true }));
 
-  const text = await fileAt(gh, owner, repo, `envs/${env}/${svc}/app.yaml`, ref);
+  const text = await fileAt(gh, owner, repo, `envs/${env}/${svc}/app.yml`, ref);
   if (text === null) fail(`${svc} no está registrado en ${gitops}/envs/${env} (¿es un microservicio AKS?)`);
   const app = (parse(text) ?? {}) as { namespace?: string; service?: string };
-  if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(app.namespace ?? '')) fail('namespace inválido en app.yaml');
-  if (app.service !== svc) fail(`app.yaml declara service=${app.service}, se esperaba ${svc}`);
+  if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(app.namespace ?? '')) fail('namespace inválido en app.yml');
+  if (app.service !== svc) fail(`app.yml declara service=${app.service}, se esperaba ${svc}`);
   core.setOutput('namespace', app.namespace);
   core.setOutput('workload', app.service);
   core.info(`${svc} en ${env}: namespace ${app.namespace}`);

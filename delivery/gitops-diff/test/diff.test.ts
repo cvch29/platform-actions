@@ -6,9 +6,11 @@ describe('gitops-diff', () => {
   it('affected', () => {
     expect(
       affected([
-        'envs/prod/ms-a/app.yaml',
-        'envs/prod/ms-a/values.yaml',
-        'envs/dev/ms-b/values.yaml',
+        'envs/prod/ms-a/app.yml',
+        'envs/prod/ms-a/values.yml',
+        'envs/dev/ms-b/values.yml',
+        'envs/qa/ms-c/values.yaml',
+        'envs/qa/ms-c/app.yaml',
         'charts/microservice-base/values.yaml',
         'envs/README.md',
       ]),

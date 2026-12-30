@@ -1,6 +1,6 @@
 name: gitops-service-register
 description: >-
-  Alta de un servicio en el repo GitOps: abre un PR con envs/<env>/<servicio>/app.yaml y values.yaml por ambiente y agrega el namespace al AppProject.
+  Alta de un servicio en el repo GitOps: abre un PR con envs/<env>/<servicio>/app.yml y values.yml por ambiente y agrega el namespace al AppProject.
 author: DevSecOps
 
 inputs:

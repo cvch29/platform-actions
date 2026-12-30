@@ -18,13 +18,12 @@ async function create(r: GitopsRepo, services: GitHub, service: string): Promise
   const pr = await orNull(services.rest.pulls.get({ owner: r.owner, repo: service, pull_number: prNumber }));
   if (!pr || pr.state !== 'open') fail(`El PR #${prNumber} de ${service} no existe o está cerrado`);
   if (pr.head.repo?.full_name !== `${r.owner}/${service}`) fail('No se despliegan ramas de forks');
-  const dev = await read(r, `envs/dev/${service}/app.yaml`);
+  const dev = await read(r, `envs/dev/${service}/app.yml`);
   if (dev === null) fail(`${service} no está registrado en dev (usar gitops-service-register)`);
   const get = (k: string): string =>
-    new RegExp(`^${k}:\\s*(\\S+)`, 'm').exec(dev)?.[1] ?? fail(`envs/dev/${service}/app.yaml sin ${k}`);
+    new RegExp(`^${k}:\\s*(\\S+)`, 'm').exec(dev)?.[1] ?? fail(`envs/dev/${service}/app.yml sin ${k}`);
   const domain =
-    f.ingressDomain((await read(r, `envs/dev/${service}/values.yaml`)) ?? '') ??
-    fail('dev sin platform.ingress.domain');
+    f.ingressDomain((await read(r, `envs/dev/${service}/values.yml`)) ?? '') ?? fail('dev sin platform.ingress.domain');
   const dir = `envs/preview/${name}`;
   await signedCommit(r.gh, r.owner, r.repo, {
     branch: r.base,
@@ -33,7 +32,7 @@ async function create(r: GitopsRepo, services: GitHub, service: string): Promise
     body: `Solicitado por ${core.getInput('requester') || '—'}`,
     changes: {
       additions: {
-        [`${dir}/app.yaml`]: f.appYaml({
+        [`${dir}/app.yml`]: f.appYaml({
           service: name,
           baseService: service,
           namespace: get('namespace'),
@@ -42,7 +41,7 @@ async function create(r: GitopsRepo, services: GitHub, service: string): Promise
           sourceRevision: pr.head.sha,
           chartRevision: get('chartRevision'),
         }),
-        [`${dir}/values.yaml`]: f.previewValues(name, service, tag, domain),
+        [`${dir}/values.yml`]: f.previewValues(name, service, tag, domain),
       },
     },
   });
@@ -64,7 +63,7 @@ async function remove(r: GitopsRepo, names: string[], why: string): Promise<void
     expectedHead: await head(r),
     headline: `preview: eliminar ${names.length > 1 ? `${names.length} ambientes` : names[0]}`,
     body: why,
-    changes: { deletions: names.flatMap((n) => [`envs/preview/${n}/app.yaml`, `envs/preview/${n}/values.yaml`]) },
+    changes: { deletions: names.flatMap((n) => [`envs/preview/${n}/app.yml`, `envs/preview/${n}/values.yml`]) },
   });
   await core.summary.addHeading('Ambientes efímeros eliminados', 3).addList(names).write();
 }

@@ -33,7 +33,7 @@ async function chartCommit(charts: string, revision: string): Promise<string> {
 }
 
 async function render(rev: string, app: App, work: string, reader: GitHub, charts: string): Promise<string> {
-  const appYaml = await show(rev, `envs/${app.env}/${app.service}/app.yaml`);
+  const appYaml = await show(rev, `envs/${app.env}/${app.service}/app.yml`);
   if (appYaml === null) return '';
   const spec = parseApp(appYaml);
   const dir = await mkdtemp(join(work, `${app.env}-${app.service}-`));
@@ -56,9 +56,9 @@ async function render(rev: string, app: App, work: string, reader: GitHub, chart
       files.push(f);
     }
   }
-  const gitops = await show(rev, `envs/${app.env}/${app.service}/values.yaml`);
+  const gitops = await show(rev, `envs/${app.env}/${app.service}/values.yml`);
   if (gitops !== null) {
-    const f = join(dir, 'gitops-values.yaml');
+    const f = join(dir, 'gitops-values.yml');
     await writeFile(f, gitops);
     files.push(f);
   }

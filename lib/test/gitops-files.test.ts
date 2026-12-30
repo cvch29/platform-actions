@@ -24,7 +24,7 @@ describe('gitops-files', () => {
     expect(() => checkNamespace('pagos')).not.toThrow();
   });
 
-  it('app.yaml y preview', () => {
+  it('app.yml y preview', () => {
     expect(
       parse(
         appYaml({

@@ -1,6 +1,6 @@
 name: service-resolve
 description: >-
-  Resuelve un microservicio desplegado en AKS desde el repo GitOps (envs/<ambiente>/<servicio>/app.yaml): namespace y
+  Resuelve un microservicio desplegado en AKS desde el repo GitOps (envs/<ambiente>/<servicio>/app.yml): namespace y
   nombre del Rollout. Falla si el servicio no está registrado en ese ambiente.
 author: DevSecOps
 

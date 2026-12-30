@@ -26,8 +26,8 @@ async function main(): Promise<void> {
     message: 'target-version inválido',
   });
   const token = core.getInput('github-token');
-  const values = `envs/${env}/${svc}/values.yaml`;
-  const app = `envs/${env}/${svc}/app.yaml`;
+  const values = `envs/${env}/${svc}/values.yml`;
+  const app = `envs/${env}/${svc}/app.yml`;
   if (!existsSync(`${cwd}/${values}`)) fail(`No existe ${values}`);
   const current = imageTag(await readFile(`${cwd}/${values}`, 'utf8'));
 

@@ -16,7 +16,7 @@ export interface AppSpec {
 export function affected(files: string[]): App[] {
   const seen = new Map<string, App>();
   for (const f of files) {
-    const m = /^envs\/(dev|qa|prod)\/([a-z0-9-]+)\/(app|values)\.yaml$/.exec(f);
+    const m = /^envs\/(dev|qa|prod)\/([a-z0-9-]+)\/(app|values)\.yml$/.exec(f);
     if (m) seen.set(`${m[1]}/${m[2]}`, { env: m[1]!, service: m[2]! });
   }
   return [...seen.values()].sort((a, b) => `${a.env}/${a.service}`.localeCompare(`${b.env}/${b.service}`));
@@ -26,7 +26,7 @@ export function parseApp(text: string): AppSpec {
   const a = parseYaml(text) as Record<string, unknown>;
   const get = (k: string): string => {
     const v = a?.[k];
-    if (typeof v !== 'string' || !v) throw new Error(`app.yaml sin ${k}`);
+    if (typeof v !== 'string' || !v) throw new Error(`app.yml sin ${k}`);
     return v;
   };
   return {

@@ -77,7 +77,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | **shared** | `github-api` | Deja el cliente de la API de GitHub de plataforma (REST / GraphQL con curl + jq, sin `gh`) para los scripts inline de un workflow |
 | | `actor-validate` | Ejecutor del pipeline: permiso en el repo; manual/prod/rollback → equipos de la vertical dueña (`<vertical>-dev/-dev-lt/-qa`), operación o plataforma; bots de confianza (nunca en prod/rollback) |
 | | `repo-properties` | Lee las custom properties del repositorio (`cp_vertical`, `cp_squad` o `cp_team`, `cp_technology`), deriva el dominio del prefijo del nombre, las muestra en el resumen y las expone como outputs |
-| | `build-task` | Permite o rechaza el task de build de una app según la allowlist de DevSecOps; en producción exige el mismo task que certificó QA |
+| | `build-task` | Permite o rechaza el task de build de una app según la allowlist de DevSecOps (stack, ambiente, vertical y repo) |
 | | `dependency-cache` | Caché de npm, Go o pip en modo `read`, `write` (solo en `main`) o `none`; en un tag siempre `none`. La usan los `setup` de cada stack |
 | | `changed-files` | Clasifica los cambios (app / CI / docs) para correr solo lo que aplica |
 | | `azure-login` / `aks-connect` | Login a Azure con OIDC o service principal; con `identities` (`AZURE_GH_IDENTITIES`) elige la identidad por la clave `<vertical>/<squad o team>/<technology>/<env>` de los claims del token · credenciales de AKS con kubelogin |
@@ -128,7 +128,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `terraform-validate` | fmt + validate + `terraform test` de cada módulo o stack de una carpeta, sin credenciales |
 | | `terraform-policy` · `terraform-cost` | Políticas OPA / Rego sobre el plan con Conftest · costo mensual del plan con Infracost y umbral opcional |
 | **delivery** | `container-build` | Imagen solo runtime con el binario ya construido en el runner |
-| | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback (con `deploy-mode` fija `deployer` en `app.yaml`: `helm` o `gitops`) · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
+| | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback (con `deploy-mode` fija `deployer` en `app.yml`: `helm` o `gitops`) · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
 | | `helm-deploy` | Despliega el microservicio con Helm (`deployer: helm`) y vuelve a la revisión anterior si falla. Requiere `aks-connect` y `gitops-promote` |
 | | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `helm/` solo admite `values-dev.yml`, `values-qa.yml` y `values-prod.yml`, completos → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
 | | `gitops-diff` | En un PR de `platform-gitops-aks`, renderiza las apps afectadas en base y head y comenta el diff de manifiestos |
@@ -167,7 +167,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | | `credentials-expiry` | Vencimientos de certificados (PEM/DER/P12), perfiles `.mobileprovision`, tokens de SonarQube y Dynatrace y fechas declaradas (`nombre=YYYY-MM-DD`); output `report` para Teams |
 | | `platform-config-register` | Abre un PR en `platform-workflows` con los archivos de configuración vacíos (env-vars, secrets-hv, secrets-kv) de un repo nuevo |
-| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yaml` y `values.yaml` por ambiente y namespace en el AppProject) |
+| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yml` y `values.yml` por ambiente y namespace en el AppProject) |
 | | `gitops-namespace-quota` | Cuota del namespace de un servicio en un ambiente (PR) |
 | | `gitops-preview` | Ambientes efímeros por PR (commit): `create`, `destroy` o `cleanup` (PR cerrados o vencidos) |
 | | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |

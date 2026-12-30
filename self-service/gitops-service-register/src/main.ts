@@ -7,8 +7,8 @@ import { list, RX, str } from '@platform-actions/lib/inputs';
 
 async function siblings(r: GitopsRepo, env: string): Promise<{ domain: string; chart: string }> {
   for (const d of await dirs(r, `envs/${env}`)) {
-    const domain = f.ingressDomain((await read(r, `envs/${env}/${d}/values.yaml`)) ?? '');
-    const chart = /^chartRevision:\s*(\S+)/m.exec((await read(r, `envs/${env}/${d}/app.yaml`)) ?? '')?.[1];
+    const domain = f.ingressDomain((await read(r, `envs/${env}/${d}/values.yml`)) ?? '');
+    const chart = /^chartRevision:\s*(\S+)/m.exec((await read(r, `envs/${env}/${d}/app.yml`)) ?? '')?.[1];
     if (domain && chart) return { domain, chart };
   }
   fail(`No hay ningún servicio en envs/${env} del que tomar el dominio de ingress y la versión del chart`);
@@ -26,12 +26,12 @@ async function main(): Promise<void> {
   const additions: Record<string, string> = {};
   for (const env of envs) {
     const dir = `envs/${env}/${service}`;
-    if ((await read(r, `${dir}/app.yaml`)) !== null) {
+    if ((await read(r, `${dir}/app.yml`)) !== null) {
       core.notice(`${service} ya está registrado en ${env}`);
       continue;
     }
     const { domain, chart } = await siblings(r, env);
-    additions[`${dir}/app.yaml`] = f.appYaml({
+    additions[`${dir}/app.yml`] = f.appYaml({
       service,
       namespace,
       team,
@@ -40,7 +40,7 @@ async function main(): Promise<void> {
       chartRevision: chart,
       deployer: 'pending',
     });
-    additions[`${dir}/values.yaml`] = f.serviceValues(env, service, team, domain);
+    additions[`${dir}/values.yml`] = f.serviceValues(env, service, team, domain);
   }
   if (!Object.keys(additions).length) fail(`${service} ya está registrado en ${envs.join(', ')}`);
   const nsPath = 'argocd/files/namespaces.yaml';

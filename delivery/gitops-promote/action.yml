@@ -21,7 +21,7 @@ inputs:
     description: "Tag a desplegar. dev: vX.Y.Z-dev.N o vX.Y.Z-rc.N. qa: vX.Y.Z-rc.N. prod: vX.Y.Z."
     required: true
   source-revision:
-    description: "sourceRevision explícito para app.yaml (rollback). Vacío = tag, o commit actual en tags -dev."
+    description: "sourceRevision explícito para app.yml (rollback). Vacío = tag, o commit actual en tags -dev."
     required: false
     default: ""
   change-type:
@@ -29,7 +29,7 @@ inputs:
     required: false
     default: "deploy"
   deploy-mode:
-    description: "Quién despliega. Valores permitidos: helm | gitops | vacío (respeta el deployer actual de app.yaml; quita deployer: pending)."
+    description: "Quién despliega. Valores permitidos: helm | gitops | vacío (respeta el deployer actual de app.yml; quita deployer: pending)."
     required: false
     default: ""
 
@@ -114,8 +114,8 @@ runs:
         MODE: ${{ inputs.deploy-mode }}
       run: |
         set -euo pipefail
-        FILE="envs/$ENVIRONMENT/$SVC/values.yaml"
-        APP="envs/$ENVIRONMENT/$SVC/app.yaml"
+        FILE="envs/$ENVIRONMENT/$SVC/values.yml"
+        APP="envs/$ENVIRONMENT/$SVC/app.yml"
         [[ -f "$FILE" && -f "$APP" ]] || { echo "::error::No existen $FILE / $APP en el repo GitOps"; exit 1; }
         git config user.name "platform-gitops-bot"
         git config user.email "platform-gitops-bot@users.noreply.github.com"

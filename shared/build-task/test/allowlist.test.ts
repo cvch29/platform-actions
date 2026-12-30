@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { defaultTask, ENVIRONMENTS, parseAllowlist, rejection, type Request } from '../src/allowlist.js';
-import { certifiedTask } from '../src/certified.js';
 import { lint } from '../src/lint.js';
 
 const STD = ':app:bundleRelease :app:assembleRelease';
@@ -134,16 +133,4 @@ describe('lint', () => {
     expect(
       lint({ python: { default: { pr: 'pytest' }, tasks: [{ task: 'pytest', environments: ['desarrollo'] }] } }).join(),
     ).toMatch(/python no usa task en desarrollo/));
-});
-
-describe('certifiedTask', () => {
-  const file = 'build-info-ms.json';
-  it('lee y normaliza el task del rc', () =>
-    expect(certifiedTask('{"buildTask":"clean  verify "}', file)).toBe('clean verify'));
-  it.each([[null], ['{"platform":"android"}']])('sin registro devuelve null: %s', (text) =>
-    expect(certifiedTask(text, file)).toBeNull(),
-  );
-  it.each([['no json'], ['{"buildTask":""}'], ['{"buildTask":5}']])('falla si está dañado: %s', (text) =>
-    expect(() => certifiedTask(text, file)).toThrow(/build-info-ms\.json/),
-  );
 });

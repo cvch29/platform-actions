@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   const r = gitopsRepo(core.getInput('token'), core.getInput('gitops-repository'), core.getInput('gitops-ref'));
   const service = str('service-name', { required: true, pattern: RX.service });
   const env = choice('environment', ['dev', 'qa', 'prod'] as const);
-  const app = await read(r, `envs/${env}/${service}/app.yaml`);
+  const app = await read(r, `envs/${env}/${service}/app.yml`);
   const namespace = /^namespace:\s*(\S+)/m.exec(app ?? '')?.[1];
   if (!namespace) fail(`${service} no está registrado en ${env}`);
   ok(() => f.checkNamespace(namespace));
