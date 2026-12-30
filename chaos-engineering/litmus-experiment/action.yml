@@ -113,7 +113,9 @@ runs:
         NAME="${BASE}-${RUN_ID}-${ATTEMPT}"; NAME="${NAME:0:50}"
         EXP_NAME=$(yq -r '.spec.experiments[0].name' "$EXP")
         yq ".metadata.name = \"$NAME\" | .metadata.namespace = \"$CNS\" | .spec.appinfo.appns = \"$NS\" | .spec.engineState = \"active\"" "$EXP" \
-          | kubectl apply -f -
+          > "$RUNNER_TEMP/engine-final.yaml"
+        yq -o=json '.' "$RUNNER_TEMP/engine-final.yaml" > "$RUNNER_TEMP/engine.json"
+        kubectl apply -f "$RUNNER_TEMP/engine-final.yaml"
         { echo "name=$NAME"; echo "result=${NAME}-${EXP_NAME}"; } >> "$GITHUB_OUTPUT"
 
     - name: Wait for result
@@ -124,9 +126,14 @@ runs:
         RESULT: ${{ steps.engine.outputs.result }}
         CNS: ${{ inputs.chaos-namespace }}
         TO: ${{ inputs.timeout-seconds }}
+        EXP_FILE: ${{ inputs.experiment }}
+        SVC: ${{ inputs.service-name }}
+        NS: ${{ inputs.target-namespace }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -uo pipefail
-        deadline=$(( $(date +%s) + TO ))
+        started=$(date +%s)
+        deadline=$(( started + TO ))
         while :; do
           STATUS=$(kubectl -n "$CNS" get chaosengine "$NAME" -o jsonpath='{.status.engineStatus}')
           echo "$(date +%T) engine=$STATUS"
@@ -134,11 +141,15 @@ runs:
           (( $(date +%s) < deadline )) || { echo "::error::Timeout del experimento"; kubectl -n "$CNS" patch chaosengine "$NAME" --type merge -p '{"spec":{"engineState":"stop"}}'; exit 1; }
           sleep 15
         done
-        VERDICT=$(kubectl -n "$CNS" get chaosresult "$RESULT" -o jsonpath='{.status.experimentStatus.verdict}')
-        PROBES=$(kubectl -n "$CNS" get chaosresult "$RESULT" -o jsonpath='{.status.experimentStatus.probeSuccessPercentage}')
+        export ELAPSED=$(( $(date +%s) - started ))
+        RJ="$RUNNER_TEMP/chaosresult.json"
+        kubectl -n "$CNS" get chaosresult "$RESULT" -o json > "$RJ" || echo '{}' > "$RJ"
+        VERDICT=$(jq -r '.status.experimentStatus.verdict // ""' "$RJ")
+        PROBES=$(jq -r '.status.experimentStatus.probeSuccessPercentage // ""' "$RJ")
         echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
-        kubectl -n "$CNS" get chaosresult "$RESULT" -o yaml | yq '.status'
-        echo "### Chaos $RESULT: verdict=$VERDICT probes=${PROBES}%" >> "$GITHUB_STEP_SUMMARY"
+        jq '.status' "$RJ" | yq -P '.'
+        bash "$ACTION_PATH/summary.sh" "$RJ" "$RUNNER_TEMP/engine.json" >> "$GITHUB_STEP_SUMMARY" \
+          || echo "### Chaos $RESULT: verdict=$VERDICT probes=${PROBES}%" >> "$GITHUB_STEP_SUMMARY"
         [[ "$VERDICT" == "Pass" ]] || { echo "::error::Hipótesis de estado estable no se cumplió (verdict=$VERDICT)"; exit 1; }
 
     - name: Cleanup

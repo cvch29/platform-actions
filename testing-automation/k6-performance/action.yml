@@ -137,14 +137,20 @@ runs:
               allowPrivilegeEscalation: false
               capabilities: {drop: [ALL]}
         EOF
-        echo "name=$NAME" >> "$GITHUB_OUTPUT"
+        { echo "name=$NAME"; echo "url=$URL"; } >> "$GITHUB_OUTPUT"
 
     - name: Check thresholds
       shell: bash
       env:
         NAME: ${{ steps.run.outputs.name }}
+        URL: ${{ steps.run.outputs.url }}
         K6NS: ${{ inputs.k6-namespace }}
         TO: ${{ inputs.timeout-seconds }}
+        SVC: ${{ inputs.service-name }}
+        PROFILE: ${{ inputs.profile }}
+        SCRIPT: ${{ inputs.script }}
+        PAR: ${{ inputs.parallelism }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -uo pipefail
         deadline=$(( $(date +%s) + TO ))
@@ -156,13 +162,23 @@ runs:
           sleep 20
         done
         FAILED=0
-        for pod in $(kubectl -n "$K6NS" get pods -l "k6_cr=$NAME,runner=true" -o name); do
-          echo "::group::$pod"; kubectl -n "$K6NS" logs "$pod" --tail=80; echo "::endgroup::"
+        LOGS="$RUNNER_TEMP/k6-logs"
+        mkdir -p "$LOGS"
+        i=0
+        for pod in $(kubectl -n "$K6NS" get pods -l "k6_cr=$NAME,runner=true" -o name | sort); do
+          i=$((i + 1))
+          kubectl -n "$K6NS" logs "$pod" > "$LOGS/$i.log" 2>&1
+          echo "${pod#pod/}" > "$LOGS/$i.pod"
+          echo "::group::$pod"; tail -n 80 "$LOGS/$i.log"; echo "::endgroup::"
           CODE=$(kubectl -n "$K6NS" get "$pod" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}')
+          echo "$CODE" > "$LOGS/$i.code"
           [[ "$CODE" == "0" ]] || { echo "::error::$pod terminó con código $CODE (99 = thresholds incumplidos)"; FAILED=1; }
         done
         [[ "$STAGE" != "error" ]] || FAILED=1
-        echo "### k6 $NAME: $([[ $FAILED == 0 ]] && echo OK || echo FALLÓ)" >> "$GITHUB_STEP_SUMMARY"
+        RESULT=$([[ $FAILED == 0 ]] && echo OK || echo FALLÓ)
+        export RESULT STAGE
+        bash "$ACTION_PATH/summary.sh" "$LOGS" >> "$GITHUB_STEP_SUMMARY" \
+          || echo "### k6 $NAME: $RESULT" >> "$GITHUB_STEP_SUMMARY"
         exit $FAILED
 
     - name: Delete TestRun
