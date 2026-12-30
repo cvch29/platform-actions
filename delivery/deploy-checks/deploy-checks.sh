@@ -39,6 +39,35 @@ elif k get deployment "$SVC" -o json > "$WL"; then
   KIND=Deployment
 fi
 
+CURH=""; STABLEH=""; WIMG=""
+if [[ -n "$KIND" ]]; then
+  read -r CURH STABLEH WIMG <<<"$(jq -r '[(.status.currentPodHash // "-"), (.status.stableRS // "-"), .spec.template.spec.containers[0].image] | @tsv' "$WL")"
+fi
+PJ="$TMP/pods.json"
+k get pods -l "$SEL" -o json > "$PJ" || echo '{"items":[]}' > "$PJ"
+jq -r --arg kind "$KIND" --arg cur "$CURH" --arg stable "$STABLEH" --arg img "$WIMG" '.items[]
+  | (.metadata.labels["rollouts-pod-template-hash"] // "") as $h
+  | (if $kind == "Rollout" then
+      (if $h == $cur and $h == $stable then "estable" elif $h == $cur then "canary" elif $h == $stable then "estable" else "anterior" end)
+    else (if .spec.containers[0].image == $img then "actual" else "anterior" end) end) as $role
+  | (if $kind == "Rollout" then ($h == $cur) else (.spec.containers[0].image == $img) end) as $current
+  | [
+  .metadata.name,
+  (.status.phase // "-"),
+  "\([.status.containerStatuses[]? | select(.ready)] | length)/\(.spec.containers | length)",
+  ([.status.containerStatuses[]?.restartCount] | add // 0),
+  ([.status.containerStatuses[]? | .state.waiting.reason // empty] | first // "-"),
+  ([.status.containerStatuses[]? | .lastState.terminated.reason // empty] | first // "-"),
+  (.spec.containers[0].image | split("/") | last),
+  (.spec.nodeName // "-"),
+  (((now - (.metadata.creationTimestamp | fromdateiso8601)) / 60) | floor),
+  $role,
+  (if $current then 1 else 0 end),
+  ({"canary": 0, "estable": 1, "actual": 1, "anterior": 2}[$role])
+] | @tsv' "$PJ" | sort -t $'\t' -k12,12n -k1,1 > "$TMP/pods.tsv"
+NEWREADY=$(awk -F'\t' '$11 == 1 && $2 == "Running" {split($3, r, "/"); if (r[1] == r[2]) n++} END {print n + 0}' "$TMP/pods.tsv")
+OLDPODS=$(awk -F'\t' '$10 == "anterior" {n++} END {print n + 0}' "$TMP/pods.tsv")
+
 FIRST=false; READY=0
 if [[ -z "$KIND" ]]; then
   row fail "Workload" "No existe un Rollout ni un Deployment \`$SVC\` en \`$NS\`"
@@ -60,8 +89,10 @@ else
   fi
   [[ "$REVISION" == "1" ]] && FIRST=true
   CUR_TAG="${IMG##*:}"
-  D="$KIND \`$PHASE\`, $READY/$DESIRED réplicas listas, imagen \`${IMG##*/}\`, revisión $REVISION"
+  READY="$NEWREADY"
+  D="$KIND \`$PHASE\`, $READY/$DESIRED réplicas de la revisión actual listas, imagen \`${IMG##*/}\`, revisión $REVISION"
   [[ "$KIND" == Rollout && "$STEPS" != "0" ]] && D="$D, paso $STEP/$STEPS"
+  (( OLDPODS > 0 )) && D="$D. $OLDPODS pod(s) de la revisión anterior todavía activos: Argo Rollouts o Kubernetes los bajan solos"
   if [[ "$READY" == "0" ]]; then
     row fail "Workload" "$D. Ninguna réplica lista"
   elif [[ -n "$TAG" && "$CUR_TAG" != "$TAG" ]]; then
@@ -91,33 +122,21 @@ else
   if [[ "$RP" != "si" || "$LP" != "si" ]]; then row warn "Probes" "$D"; else row ok "Probes" "$D"; fi
 fi
 
-PJ="$TMP/pods.json"
-k get pods -l "$SEL" -o json > "$PJ" || echo '{"items":[]}' > "$PJ"
-jq -r '.items[] | [
-  .metadata.name,
-  (.status.phase // "-"),
-  "\([.status.containerStatuses[]? | select(.ready)] | length)/\(.spec.containers | length)",
-  ([.status.containerStatuses[]?.restartCount] | add // 0),
-  ([.status.containerStatuses[]? | .state.waiting.reason // empty] | first // "-"),
-  ([.status.containerStatuses[]? | .lastState.terminated.reason // empty] | first // "-"),
-  (.spec.containers[0].image | split("/") | last),
-  (.spec.nodeName // "-"),
-  (((now - (.metadata.creationTimestamp | fromdateiso8601)) / 60) | floor),
-  (.metadata.labels["rollouts-pod-template-hash"] // "-")
-] | @tsv' "$PJ" > "$TMP/pods.tsv"
-
 TOTAL=0; PREADY=0; RESTARTS=0; BAD=""; OOM=""; NOTREADY=""
-while IFS=$'\t' read -r P PH CR RS WR LT IM ND AGE H; do
+while IFS=$'\t' read -r P PH CR RS WR LT IM ND AGE ROLE CURR ORD; do
   [[ -z "$P" ]] && continue
   TOTAL=$((TOTAL + 1)); RESTARTS=$((RESTARTS + RS))
   if [[ "$PH" == Running && "${CR%%/*}" == "${CR##*/}" ]]; then PREADY=$((PREADY + 1)); else NOTREADY="$NOTREADY $P"; fi
   case "$WR" in CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError|CreateContainerError|InvalidImageName) BAD="$BAD $P($WR)" ;; esac
   [[ "$LT" == OOMKilled ]] && OOM="$OOM $P"
-  printf '| `%s` | %s | %s | %s | %s | `%s` | %s | %s min |\n' "$P" "$PH" "$CR" "$RS" "$([[ "$WR" != "-" ]] && echo "$WR" || echo "$LT")" "$IM" "$ND" "$AGE" >> "$PODS_MD"
+  case "$ROLE" in canary) RL="**canary**" ;; anterior) RL="anterior (bajando)" ;; *) RL="$ROLE" ;; esac
+  printf '| `%s` | %s | %s | %s | %s | %s | `%s` | %s | %s min |\n' "$P" "$RL" "$PH" "$CR" "$RS" "$([[ "$WR" != "-" ]] && echo "$WR" || echo "$LT")" "$IM" "$ND" "$AGE" >> "$PODS_MD"
 done < "$TMP/pods.tsv"
-NODES=$(awk -F'\t' '$2 == "Running" {print $8}' "$TMP/pods.tsv" | sort -u | grep -c . || true)
+NODES=$(awk -F'\t' '$2 == "Running" && $10 != "anterior" {print $8}' "$TMP/pods.tsv" | sort -u | grep -c . || true)
+LIVE=$(awk -F'\t' '$2 == "Running" && $10 != "anterior" {split($3, r, "/"); if (r[1] == r[2]) n++} END {print n + 0}' "$TMP/pods.tsv")
+ROLES=$(awk -F'\t' '{c[$10]++} END {for (r in c) printf "%s%d %s", (n++ ? ", " : ""), c[r], r}' "$TMP/pods.tsv")
 
-D="$PREADY/$TOTAL pods Running y Ready, $RESTARTS reinicios"
+D="$PREADY/$TOTAL pods Running y Ready${ROLES:+ ($ROLES)}, $RESTARTS reinicios"
 if (( TOTAL == 0 )); then
   row fail "Pods" "No hay pods con \`$SEL\`"
 elif [[ -n "$BAD" ]]; then
@@ -131,16 +150,16 @@ elif [[ -n "$NOTREADY" || "$RESTARTS" -gt 0 ]]; then
 else
   row ok "Pods" "$D"
 fi
-if (( PREADY > 1 && NODES == 1 )); then
-  row warn "Distribución" "Los $PREADY pods están en un solo nodo: una caída del nodo deja el servicio sin réplicas"
-elif (( PREADY > 0 )); then
-  row ok "Distribución" "$PREADY pods en $NODES nodo(s)"
+if (( LIVE > 1 && NODES == 1 )); then
+  row warn "Distribución" "Los $LIVE pods activos están en un solo nodo: una caída del nodo deja el servicio sin réplicas"
+elif (( LIVE > 0 )); then
+  row ok "Distribución" "$LIVE pod(s) activos en $NODES nodo(s)"
 fi
 
 if k get service "$SVC" -o name >/dev/null; then
   EPR=$(k get endpointslices -l "kubernetes.io/service-name=$SVC" -o json | jq '[.items[].endpoints[]? | select(.conditions.ready == true)] | length')
   EPR="${EPR:-0}"
-  PORTS=$(k get service "$SVC" -o jsonpath='{range .spec.ports[*]}{.port}/{.name} {end}')
+  PORTS=$(k get service "$SVC" -o jsonpath='{range .spec.ports[*]}{.port}/{.name} {end}' | sed 's/ *$//')
   if (( EPR == 0 )); then row fail "Service" "\`$SVC\` sin endpoints listos: el tráfico no llega a ningún pod"
   else row ok "Service" "\`$SVC\` ($PORTS) con $EPR endpoint(s) listos"; fi
   k get service "$SVC-canary" -o name >/dev/null && row info "Service canary" "\`$SVC-canary\` existe (lo usa Argo Rollouts durante el canary)"
@@ -162,7 +181,7 @@ if [[ ! -s "$TMP/ing.tsv" ]]; then
 else
   while IFS=$'\t' read -r IN HOST ADDR CAN W; do
     if [[ "$CAN" == "true" ]]; then
-      row info "Ingress canary" "\`$IN\` peso ${W}% (Argo Rollouts lo crea con el nombre <rollout>-<ingress>-canary)"
+      row info "Ingress canary" "\`$IN\` peso ${W}% (Argo Rollouts lo nombra \`<rollout>-<ingress>-canary\`)"
     elif [[ "$ADDR" == "-" ]]; then
       row warn "Ingress" "\`$IN\` host \`$HOST\` sin dirección asignada: revisa el ingress controller y la ingressClassName"
     else
@@ -323,8 +342,8 @@ OPEN=""; $FIRST && OPEN=" open"
   if [[ -s "$PODS_MD" ]]; then
     echo "<details$OPEN><summary>Pods ($PREADY/$TOTAL listos)</summary>"
     echo
-    echo "| Pod | Fase | Ready | Reinicios | Motivo | Imagen | Nodo | Edad |"
-    echo "|---|---|---|---|---|---|---|---|"
+    echo "| Pod | Rol | Fase | Ready | Reinicios | Motivo | Imagen | Nodo | Edad |"
+    echo "|---|---|---|---|---|---|---|---|---|"
     cat "$PODS_MD"
     echo
     echo "</details>"
