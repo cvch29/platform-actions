@@ -1,0 +1,38 @@
+name: service-profile
+description: >-
+  Detecta el framework del servicio desde el repo (Spring Boot, Quarkus o la convención de Node.js y Go), lee su
+  application.properties o .yml y publica las rutas de readiness, liveness y OpenAPI y la variable del puerto.
+author: DevSecOps
+
+inputs:
+  stack:
+    description: "Stack del repo (cp_technology). Valores con perfil: java | nodejs | golang; con otro valor los outputs quedan vacíos."
+    required: true
+  working-directory:
+    description: "Directorio del servicio, relativo al workspace."
+    required: false
+    default: "."
+  summary:
+    description: "Publica el perfil en el summary del job (false = solo outputs)."
+    required: false
+    default: "true"
+
+outputs:
+  framework:
+    description: "spring | quarkus | node | go (vacío si no se reconoce)."
+  readiness-path:
+    description: "Ruta HTTP de readiness esperada (vacío si no se reconoce el framework)."
+  liveness-path:
+    description: "Ruta HTTP de liveness esperada (vacío si no se reconoce el framework)."
+  openapi-path:
+    description: "Ruta donde el servicio publica su OpenAPI: /v3/api-docs (Spring con springdoc), /q/openapi (Quarkus) o la configurada; vacío en Node.js y Go."
+  port-env:
+    description: "Variable con la que el servicio recibe el puerto: SERVER_PORT | QUARKUS_HTTP_PORT | PORT."
+  openapi-file:
+    description: "OpenAPI del repo: api/openapi.yaml, .yml o .json, el primero que exista (vacío si no hay)."
+  config:
+    description: "Archivo de configuración leído (src/main/resources/application.properties, .yaml o .yml; vacío si no hay)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

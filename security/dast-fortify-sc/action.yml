@@ -1,6 +1,6 @@
 name: dast-fortify-sc
 description: >-
-  DAST con Fortify ScanCentral sobre QA: espera a que termine y falla si no completa.
+  DAST con Fortify ScanCentral sobre QA: con los scan settings de ScanCentral (fcli) o con la colección de Postman del repo (API de ScanCentral DAST); espera a que termine y falla si no completa.
 author: DevSecOps
 
 inputs:
@@ -14,8 +14,9 @@ inputs:
     description: "CIToken de SSC con acceso a ScanCentral DAST (secret)."
     required: true
   settings:
-    description: "CI/CD token (o id) de los scan settings del servicio en ScanCentral DAST."
-    required: true
+    description: "CI/CD token (o id) de los scan settings del servicio en ScanCentral DAST. Obligatorio sin collection."
+    required: false
+    default: ""
   policy:
     description: "Política de escaneo (nombre o id). Vacío = la de los settings."
     required: false
@@ -24,6 +25,34 @@ inputs:
     description: "Espera máxima del escaneo (ej. 90m, 3h)."
     required: false
     default: "2h"
+  collection:
+    description: "Colección de Postman v2.1 del repo para un escaneo guiado por la colección (API de ScanCentral DAST). Vacío = escaneo con settings."
+    required: false
+    default: ""
+  scdast-url:
+    description: "URL https de la API de ScanCentral DAST (ej. https://dast.example.com). Obligatoria con collection."
+    required: false
+    default: ""
+  application:
+    description: "Aplicación en ScanCentral DAST / SSC (con collection)."
+    required: false
+    default: ""
+  application-version:
+    description: "Versión de la aplicación en ScanCentral DAST / SSC (con collection)."
+    required: false
+    default: ""
+  scan-settings-xml:
+    description: "ScanSettings.xml base con los marcadores URLBASE y SERVERPORT (con collection). Vacío = ScanSettings.xml de esta action."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente, para {{environment}} en la colección."
+    required: false
+    default: "qa"
+  service-name:
+    description: "Nombre del servicio, para {{serviceName}} en la colección."
+    required: false
+    default: ""
   fcli-version:
     description: "Versión de fcli que instala fortify/github-action/setup."
     required: false
@@ -42,22 +71,43 @@ runs:
         POLICY: ${{ inputs.policy }}
         TIMEOUT: ${{ inputs.timeout }}
         FCLI: ${{ inputs.fcli-version }}
+        COLLECTION: ${{ inputs.collection }}
+        SCDAST_URL: ${{ inputs.scdast-url }}
+        APP: ${{ inputs.application }}
+        APP_VERSION: ${{ inputs.application-version }}
+        XML: ${{ inputs.scan-settings-xml }}
+        SVC: ${{ inputs.service-name }}
       run: |
         set -euo pipefail
+        if [[ -n "$COLLECTION" ]]; then
+          [[ "$COLLECTION" =~ ^[A-Za-z0-9._/-]+\.json$ && "$COLLECTION" != *..* && -f "$COLLECTION" ]] || { echo "::error::collection debe ser un .json del repo: $COLLECTION"; exit 1; }
+          [[ "$SCDAST_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*$ ]] || { echo "::error::scdast-url debe ser https (variable FORTIFY_SCDAST_URL)"; exit 1; }
+          [[ "$APP" =~ ^[A-Za-z0-9\ ._-]{1,120}$ ]] || { echo "::error::application inválida (variable FORTIFY_SCDAST_APPLICATION)"; exit 1; }
+          [[ "$APP_VERSION" =~ ^[A-Za-z0-9\ ._-]{1,120}$ ]] || { echo "::error::application-version inválida (variable FORTIFY_SCDAST_APPLICATION_VERSION)"; exit 1; }
+          [[ -z "$SVC" || "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+          [[ -z "$XML" || ( "$XML" =~ ^[A-Za-z0-9._/-]+\.xml$ && "$XML" != *..* ) ]] || { echo "::error::scan-settings-xml debe ser un .xml del repo"; exit 1; }
+          F="${XML:-$GITHUB_ACTION_PATH/ScanSettings.xml}"
+          [[ -f "$F" ]] || { echo "::error::Falta $F: exporta el ScanSettings.xml base de ScanCentral DAST con los marcadores URLBASE y SERVERPORT"; exit 1; }
+          grep -q URLBASE "$F" || { echo "::error::$F no tiene el marcador URLBASE de la URL a escanear"; exit 1; }
+        else
+          [[ -n "$SETTINGS" ]] || { echo "::error::settings es obligatorio sin collection (variable FORTIFY_SCDAST_SETTINGS)"; exit 1; }
+        fi
         [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path"; exit 1; }
         [[ "$F_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*/?$ ]] || { echo "::error::ssc-url debe ser https"; exit 1; }
         [[ "$HAS_TOKEN" == "true" ]] || { echo "::error::Falta ssc-token (secret FORTIFY_SSC_TOKEN)"; exit 1; }
-        [[ "$SETTINGS" =~ ^[A-Za-z0-9-]{1,64}$ ]] || { echo "::error::settings inválido (CI/CD token o id)"; exit 1; }
+        [[ -z "$SETTINGS" || "$SETTINGS" =~ ^[A-Za-z0-9-]{1,64}$ ]] || { echo "::error::settings inválido (CI/CD token o id)"; exit 1; }
         [[ -z "$POLICY" || "$POLICY" =~ ^[A-Za-z0-9\ ._-]{1,80}$ ]] || { echo "::error::policy inválida"; exit 1; }
         [[ "$TIMEOUT" =~ ^[0-9]{1,4}[smh]$ ]] || { echo "::error::timeout inválido (ej. 90m, 2h)"; exit 1; }
         [[ "$FCLI" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::fcli-version debe ser X.Y.Z"; exit 1; }
 
     - name: Setup fcli
+      if: inputs.collection == ''
       uses: fortify/github-action/setup@0540f6aefd95d12a5fbed40f406d825fad64330e # v3.1.1
       with:
         fcli: ${{ inputs.fcli-version }}
 
     - name: Fortify ScanCentral DAST
+      if: inputs.collection == ''
       shell: bash
       env:
         F_URL: ${{ inputs.ssc-url }}
@@ -81,6 +131,31 @@ runs:
           echo "### DAST · Fortify ScanCentral DAST"
           echo "- Escaneo \`$NAME\` (id $ID) completado sobre \`$TARGET\`. Hallazgos y política de seguridad: SSC ($F_URL)."
         } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Setup Node
+      if: inputs.collection != ''
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "22"
+
+    - name: Fortify ScanCentral DAST · collection
+      if: inputs.collection != ''
+      shell: bash
+      env:
+        SCDAST_URL: ${{ inputs.scdast-url }}
+        SSC_TOKEN: ${{ inputs.ssc-token }}
+        TARGET: ${{ inputs.target-url }}
+        TIMEOUT: ${{ inputs.timeout }}
+        COLLECTION: ${{ inputs.collection }}
+        APPLICATION: ${{ inputs.application }}
+        APPLICATION_VERSION: ${{ inputs.application-version }}
+        SETTINGS_XML: ${{ inputs.scan-settings-xml }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        SERVICE_NAME: ${{ inputs.service-name }}
+      run: |
+        set -euo pipefail
+        export SETTINGS_XML="${SETTINGS_XML:-$GITHUB_ACTION_PATH/ScanSettings.xml}"
+        node "$GITHUB_ACTION_PATH/postman-scan.mjs"
 
     - name: Fortify cleanup
       if: always()

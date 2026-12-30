@@ -12,13 +12,21 @@ inputs:
     required: false
     default: "api"
   openapi-path:
-    description: "Ruta relativa del OpenAPI expuesto por el servicio (para scan-type api)."
+    description: "Ruta del OpenAPI publicado por el servicio (para scan-type api), por ejemplo /v3/api-docs (Spring Boot) o /q/openapi (Quarkus). Vacío = el servicio no publica: se usa openapi-file."
     required: false
     default: "/v3/api-docs"
+  openapi-file:
+    description: "OpenAPI del repo, relativo al workspace, que se usa si el servicio no publica el suyo en openapi-path. Vacío = api/openapi.yaml, api/openapi.yml o api/openapi.json si existe."
+    required: false
+    default: ""
   max-minutes:
     description: "Máximo de minutos del escaneo activo (API scan, 1-120). Al cumplirse ZAP corta el escaneo y entrega el reporte con lo encontrado."
     required: false
     default: "20"
+  threads:
+    description: "Conexiones simultáneas de ZAP contra el servicio en el escaneo activo (API scan, 1-10). Más rápido, pero con más carga sobre el pod."
+    required: false
+    default: "2"
 
 outputs:
   reports-artifact-name:
@@ -37,9 +45,12 @@ runs:
         URL: ${{ inputs.target-url }}
         TYPE: ${{ inputs.scan-type }}
         OAS: ${{ inputs.openapi-path }}
+        OAS_FILE: ${{ inputs.openapi-file }}
         MAX: ${{ inputs.max-minutes }}
+        THREADS: ${{ inputs.threads }}
       run: |
         set -euo pipefail
+        [[ "$THREADS" =~ ^([1-9]|10)$ ]] || { echo "::error::threads debe estar entre 1 y 10"; exit 1; }
         [[ "$MAX" =~ ^[0-9]{1,3}$ ]] && (( MAX >= 1 && MAX <= 120 )) || { echo "::error::max-minutes debe estar entre 1 y 120"; exit 1; }
         [[ "$TYPE" =~ ^(baseline|api)$ ]] || { echo "::error::scan-type debe ser baseline | api"; exit 1; }
         if [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]{2,5}$ ]]; then
@@ -47,7 +58,8 @@ runs:
         else
           [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path, o http://127.0.0.1:<puerto> de un port-forward"; exit 1; }
         fi
-        [[ "$OAS" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::openapi-path inválido"; exit 1; }
+        [[ -z "$OAS" || "$OAS" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::openapi-path inválido"; exit 1; }
+        [[ -z "$OAS_FILE" || ( "$OAS_FILE" =~ ^[A-Za-z0-9._/-]+\.(ya?ml|json)$ && "$OAS_FILE" != /* && "$OAS_FILE" != *..* ) ]] || { echo "::error::openapi-file debe ser una ruta relativa a un .yaml, .yml o .json"; exit 1; }
 
     - name: Platform rules
       shell: bash
@@ -68,30 +80,67 @@ runs:
         allow_issue_writing: false
         artifact_name: zap-baseline
 
-    - name: ZAP API scan
+    - name: OpenAPI source
+      id: oas
       if: inputs.scan-type == 'api'
       shell: bash
       env:
         URL: ${{ inputs.target-url }}
         OAS: ${{ inputs.openapi-path }}
-        MAX: ${{ inputs.max-minutes }}
+        OAS_FILE: ${{ inputs.openapi-file }}
       run: |
         set -euo pipefail
         mkdir -p zap-out && chmod 777 zap-out
+        CODE=none
+        [[ -z "$OAS" ]] || CODE=$(curl -s -o "$RUNNER_TEMP/oas-live" -w '%{http_code}' --max-time 15 "${URL}${OAS}" || true)
+        if [[ "$CODE" == "200" ]] && grep -Eq '(^|[{,[:space:]])"?(openapi|swagger)"?[[:space:]]*:' "$RUNNER_TEMP/oas-live"; then
+          echo "OpenAPI publicado por el servicio: ${URL}${OAS}"
+          { echo "source=live"; echo "target=${URL}${OAS}"; } >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        FILE="$OAS_FILE"
+        if [[ -z "$FILE" ]]; then
+          for f in api/openapi.yaml api/openapi.yml api/openapi.json; do
+            if [[ -f "$f" ]]; then FILE="$f"; break; fi
+          done
+        fi
+        if [[ -z "$FILE" || ! -f "$FILE" ]]; then
+          echo "::error::El servicio no publica el OpenAPI${OAS:+ en ${OAS} (HTTP ${CODE})} y el repo no tiene ${OAS_FILE:-api/openapi.yaml}: publica el contrato en el servicio o agrégalo al repo"
+          exit 1
+        fi
+        grep -Eq '(^|[{,[:space:]])"?(openapi|swagger)"?[[:space:]]*:' "$FILE" || { echo "::error::$FILE no parece un OpenAPI (falta openapi: o swagger:)"; exit 1; }
+        EXT="${FILE##*.}"
+        cp "$FILE" "zap-out/openapi.$EXT"
+        if [[ -n "$OAS" ]]; then echo "::notice::El servicio no publica el OpenAPI en ${OAS} (HTTP ${CODE}): ZAP usa $FILE del repo contra ${URL}"; else echo "ZAP usa $FILE del repo contra ${URL}"; fi
+        { echo "source=file"; echo "target=openapi.$EXT"; } >> "$GITHUB_OUTPUT"
+
+    - name: ZAP API scan
+      if: inputs.scan-type == 'api'
+      shell: bash
+      env:
+        URL: ${{ inputs.target-url }}
+        SOURCE: ${{ steps.oas.outputs.source }}
+        TARGET: ${{ steps.oas.outputs.target }}
+        MAX: ${{ inputs.max-minutes }}
+        THREADS: ${{ inputs.threads }}
+      run: |
+        set -euo pipefail
         cp .platform-zap-rules.tsv zap-out/rules.tsv
+        OVERRIDE=()
+        [[ "$SOURCE" != "file" ]] || OVERRIDE=(-O "$URL")
         NAME="zap-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$$"
         RULE=$(( MAX / 4 > 1 ? MAX / 4 : 1 ))
-        echo "ZAP API scan sobre ${URL}${OAS} · escaneo activo hasta ${MAX} min (${RULE} min por regla) · 15 s por request"
+        echo "ZAP API scan sobre ${TARGET}${OVERRIDE[1]:+ contra ${URL}} · escaneo activo hasta ${MAX} min (${RULE} min por regla) · ${THREADS} conexiones · 15 s por request"
         (
           WARNED=0
           for (( m = 1; ; m++ )); do
             sleep 60
-            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${URL}${OAS}" || true)
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${URL}/" || true)
             if [[ "$CODE" == "000" ]]; then
               (( WARNED )) || echo "::warning::El objetivo ${URL} dejó de responder durante el escaneo (¿se cayó el port-forward o el pod?): las requests de ZAP esperan su timeout"
               WARNED=1
             fi
-            echo "ZAP escaneando · ${m} min · ${URL}${OAS} responde HTTP ${CODE}"
+            echo "ZAP escaneando · ${m} min · ${URL} responde HTTP ${CODE}"
           done
         ) &
         BEAT=$!
@@ -99,8 +148,8 @@ runs:
         trap 'kill "$BEAT" 2>/dev/null || true; docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
         RC=0
         timeout --signal=TERM "$(( MAX + 15 ))m" docker run --rm --name "$NAME" --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-          zap-api-scan.py -t "${URL}${OAS}" -f openapi -c rules.tsv -r report.html -J report.json -I -T 10 \
-          -z "-config scanner.maxScanDurationInMins=${MAX} -config scanner.maxRuleDurationInMins=${RULE} -config connection.timeoutInSecs=15" || RC=$?
+          zap-api-scan.py -t "$TARGET" ${OVERRIDE[@]+"${OVERRIDE[@]}"} -f openapi -c rules.tsv -r report.html -J report.json -I -T 10 \
+          -z "-config scanner.maxScanDurationInMins=${MAX} -config scanner.maxRuleDurationInMins=${RULE} -config connection.timeoutInSecs=15 -config scanner.threadPerHost=${THREADS}" || RC=$?
         [[ "$RC" -ne 124 ]] || { echo "::error::ZAP no terminó en $(( MAX + 15 )) min: se detuvo el contenedor"; exit 1; }
         [[ "$RC" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
 

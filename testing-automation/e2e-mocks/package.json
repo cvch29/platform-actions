@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@platform-actions/lib": "workspace:*",
     "yaml": "catalog:"
   }
 }

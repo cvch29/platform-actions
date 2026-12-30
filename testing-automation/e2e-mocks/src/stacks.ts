@@ -1,6 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { ServiceProfile } from '@platform-actions/lib/framework';
+
 import type { Config, Stack } from './config.js';
 
 export interface ServicePlan {
@@ -8,6 +10,8 @@ export interface ServicePlan {
   start: string;
   portEnv: string;
   health: string;
+  env: Record<string, string>;
+  samePortEnvs: string[];
 }
 
 export interface Fs {
@@ -30,32 +34,56 @@ export function bootJar(dir: string, fs: Fs = realFs): string | undefined {
   return jars.length ? `target/${jars[0]}` : undefined;
 }
 
-export function servicePlan(stack: Stack, cfg: Config, dir: string, fs: Fs = realFs): ServicePlan | undefined {
+export function quarkusJar(dir: string, fs: Fs = realFs): string | undefined {
+  if (fs.exists(join(dir, 'target', 'quarkus-app', 'quarkus-run.jar'))) return 'target/quarkus-app/quarkus-run.jar';
+  const runner = fs
+    .list(join(dir, 'target'))
+    .filter((f) => f.endsWith('-runner.jar'))
+    .sort();
+  return runner.length ? `target/${runner[0]}` : undefined;
+}
+
+export function servicePlan(
+  stack: Stack,
+  cfg: Config,
+  dir: string,
+  fs: Fs = realFs,
+  profile?: ServiceProfile,
+): ServicePlan | undefined {
   const s = cfg.service;
+  const health = (def: string) => s.health ?? (profile?.readinessPath || def);
+  const portEnv = (def: string) => profile?.portEnv || def;
   switch (stack) {
     case 'nodejs':
       return {
         ...(s.build ? { build: s.build } : fs.exists(join(dir, 'dist')) ? {} : { build: 'npm run build' }),
         start: s.start ?? 'node dist/server.js',
-        portEnv: 'PORT',
-        health: s.health ?? '/health/readiness',
+        portEnv: portEnv('PORT'),
+        health: health('/health/readiness'),
+        env: {},
+        samePortEnvs: [],
       };
     case 'java': {
       const mvn = fs.exists(join(dir, 'mvnw')) ? './mvnw' : 'mvn';
-      const jar = bootJar(dir, fs);
+      const quarkus = profile?.framework === 'quarkus';
+      const jar = quarkus ? quarkusJar(dir, fs) : bootJar(dir, fs);
       return {
         ...(s.build ? { build: s.build } : jar ? {} : { build: `${mvn} -B -ntp -q -DskipTests package` }),
         start: s.start ?? (jar ? `java -jar ${q(jar)}` : ''),
-        portEnv: 'SERVER_PORT',
-        health: s.health ?? '/actuator/health/readiness',
+        portEnv: portEnv(quarkus ? 'QUARKUS_HTTP_PORT' : 'SERVER_PORT'),
+        health: health(quarkus ? '/q/health/ready' : '/actuator/health/readiness'),
+        env: quarkus ? { QUARKUS_MANAGEMENT_ENABLED: 'false' } : {},
+        samePortEnvs: quarkus ? [] : ['MANAGEMENT_SERVER_PORT'],
       };
     }
     case 'golang':
       return {
         build: s.build ?? 'go build -o .e2e/bin/app ./cmd/server',
         start: s.start ?? '.e2e/bin/app',
-        portEnv: 'PORT',
-        health: s.health ?? '/health/readiness',
+        portEnv: portEnv('PORT'),
+        health: health('/health/readiness'),
+        env: {},
+        samePortEnvs: [],
       };
     default:
       return undefined;

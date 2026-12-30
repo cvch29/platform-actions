@@ -133,6 +133,13 @@ function contract(v: unknown, where: string): Contract {
   return { repo, ref, path };
 }
 
+export const DEFAULT_CONFIGS = ['e2e/e2e.yaml', 'e2e/e2e.yml'];
+export const DEFAULT_CONTRACTS = ['api/openapi.yaml', 'api/openapi.yml', 'api/openapi.json'];
+
+export function pickExisting(candidates: readonly string[], exists: (path: string) => boolean): string | undefined {
+  return candidates.find((c) => exists(c));
+}
+
 export function parseConfig(source: string, stack: Stack): Config {
   let raw: unknown;
   try {

@@ -132,9 +132,10 @@ runs:
               limits: {cpu: "1", memory: 512Mi}
             securityContext:
               runAsNonRoot: true
+              seccompProfile: {type: RuntimeDefault}
+            containerSecurityContext:
               allowPrivilegeEscalation: false
               capabilities: {drop: [ALL]}
-              seccompProfile: {type: RuntimeDefault}
         EOF
         echo "name=$NAME" >> "$GITHUB_OUTPUT"
 

@@ -8,9 +8,9 @@ inputs:
     description: "Stack del repositorio. Valores permitidos: java | nodejs | golang | android | ios | react-native."
     required: true
   config:
-    description: "Ruta del archivo de configuración, relativa a working-directory."
+    description: "Ruta del archivo de configuración, relativa a working-directory. Vacío = e2e/e2e.yaml o e2e/e2e.yml."
     required: false
-    default: "e2e/e2e.yaml"
+    default: ""
   working-directory:
     description: "Directorio del proyecto."
     required: false
@@ -44,9 +44,13 @@ runs:
       run: |
         set -euo pipefail
         [[ "$STACK" =~ ^(java|nodejs|golang|android|ios|react-native)$ ]] || { echo "::error::stack inválido"; exit 1; }
-        [[ "$CONFIG" =~ ^[A-Za-z0-9._/-]+$ && "$CONFIG" != *..* ]] || { echo "::error::config inválido"; exit 1; }
+        [[ -z "$CONFIG" || ( "$CONFIG" =~ ^[A-Za-z0-9._/-]+$ && "$CONFIG" != *..* ) ]] || { echo "::error::config inválido"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9._/-]+$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
-        [[ -f "$WD/$CONFIG" ]] || { echo "::error::No existe $WD/$CONFIG"; exit 1; }
+        if [[ -n "$CONFIG" ]]; then
+          [[ -f "$WD/$CONFIG" ]] || { echo "::error::No existe $WD/$CONFIG"; exit 1; }
+        else
+          [[ -f "$WD/e2e/e2e.yaml" || -f "$WD/e2e/e2e.yml" ]] || { echo "::error::No existe $WD/e2e/e2e.yaml ni $WD/e2e/e2e.yml"; exit 1; }
+        fi
 
     - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

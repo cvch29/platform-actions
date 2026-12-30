@@ -1,7 +1,7 @@
 name: deploy-checks
 description: >-
   Verificación de solo lectura después del despliegue: workload, pods Running y Ready, endpoints, ingress y canary,
-  config, montaje y claves de secretos (sin valores), workload identity, HPA, PDB, cuota y eventos Warning. Deja un
+  config, montaje y claves de secretos (sin valores), workload identity, rutas de los probes contra el perfil del servicio, HPA, PDB, cuota y eventos Warning. Deja un
   resumen en el job; en el primer despliegue lo muestra expandido. Requiere aks-connect previo.
 author: DevSecOps
 
@@ -27,6 +27,14 @@ inputs:
     description: "Ventana de eventos Warning a revisar, en minutos (5-120)."
     required: false
     default: "15"
+  readiness-path:
+    description: "Ruta de readiness del perfil del servicio. Si el probe HTTP del workload usa otra ruta, queda como advertencia. Vacío = no se compara."
+    required: false
+    default: ""
+  liveness-path:
+    description: "Ruta de liveness del perfil del servicio. Si el probe HTTP del workload usa otra ruta, queda como advertencia. Vacío = no se compara."
+    required: false
+    default: ""
   fail-on-error:
     description: "Fallar el step si alguna verificación queda en Falla (true | false). Las advertencias nunca fallan."
     required: false
@@ -59,6 +67,8 @@ runs:
         ANS: ${{ inputs.argocd-namespace }}
         WINDOW: ${{ inputs.events-window-minutes }}
         FAIL: ${{ inputs.fail-on-error }}
+        READY_PATH: ${{ inputs.readiness-path }}
+        LIVE_PATH: ${{ inputs.liveness-path }}
       run: |
         set -euo pipefail
         DNS='^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
@@ -68,6 +78,9 @@ runs:
         [[ -z "$TAG" || "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::image-tag inválido"; exit 1; }
         [[ "$WINDOW" =~ ^[0-9]+$ ]] && (( WINDOW >= 5 && WINDOW <= 120 )) || { echo "::error::events-window-minutes entre 5 y 120"; exit 1; }
         [[ "$FAIL" =~ ^(true|false)$ ]] || { echo "::error::fail-on-error debe ser true|false"; exit 1; }
+        for p in "$READY_PATH" "$LIVE_PATH"; do
+          [[ -z "$p" || "$p" =~ ^/[A-Za-z0-9._~/-]*$ ]] || { echo "::error::readiness-path/liveness-path inválidos"; exit 1; }
+        done
         command -v kubectl >/dev/null || { echo "::error::kubectl no está disponible: ejecutar aks-connect antes"; exit 1; }
         command -v jq >/dev/null || { echo "::error::jq no está disponible en el runner"; exit 1; }
 
@@ -82,4 +95,6 @@ runs:
         ARGOCD_NS: ${{ inputs.argocd-namespace }}
         WINDOW: ${{ inputs.events-window-minutes }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        READY_PATH: ${{ inputs.readiness-path }}
+        LIVE_PATH: ${{ inputs.liveness-path }}
       run: bash "$GITHUB_ACTION_PATH/deploy-checks.sh"

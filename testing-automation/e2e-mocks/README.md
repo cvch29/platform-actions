@@ -1,6 +1,6 @@
 # e2e-mocks
 
-Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del servicio o de la app se simula a partir de su contrato OpenAPI, y todas las llamadas se validan contra ese contrato. Corre en el job `quality` del PR de backend-ms y de mobile cuando el repositorio tiene `e2e/e2e.yaml`.
+Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del servicio o de la app se simula a partir de su contrato OpenAPI, y todas las llamadas se validan contra ese contrato. Corre en el job `quality` del PR de backend-ms y de mobile cuando el repositorio tiene `e2e/e2e.yaml` (o `e2e/e2e.yml`).
 
 ## Qué hace
 
@@ -8,7 +8,7 @@ Pruebas E2E rápidas, sin cluster ni ambientes compartidos: cada dependencia del
 |---|---|---|
 | Dependencias | Prism por cada entrada de `dependencies`: responde a partir del contrato o, con `mock`, reenvía a un mock de Karate. En ambos casos valida pedido y respuesta | Igual |
 | Servicio | Compila si hace falta y levanta el artefacto con las URLs de los mocks; espera el health | No aplica |
-| Fuzz | Schemathesis genera pedidos a partir de `api/openapi.yaml` del propio servicio: falla con errores 5xx, códigos no documentados, respuestas fuera de esquema o datos válidos rechazados | No aplica |
+| Fuzz | Schemathesis genera pedidos a partir del contrato del propio servicio (`fuzz.contract`; por defecto `api/openapi.yaml`, `api/openapi.yml` o `api/openapi.json`, el primero que exista): falla con errores 5xx, códigos no documentados, respuestas fuera de esquema o datos válidos rechazados | No aplica |
 | Escenarios | Karate de `e2e/features` contra el servicio (`baseUrl`) | Las pruebas e2e de la app (ver abajo) |
 | Contratos | Falla si Prism registró alguna llamada o respuesta fuera de contrato | Igual |
 
@@ -62,9 +62,9 @@ Todo es opcional; las claves desconocidas son un error, para que un error de tip
 
 | Clave | Por defecto | Uso |
 |---|---|---|
-| `service.build` | `npm run build` si no hay `dist/` · `mvn -DskipTests package` (o `./mvnw`) si no hay jar en `target/` · `go build -o .e2e/bin/app ./cmd/server` | Comando de compilación (solo backend) |
-| `service.start` | `node dist/server.js` · `java -jar target/<jar>` · `.e2e/bin/app` | Comando que levanta el servicio. El puerto llega en `PORT` (nodejs, golang) o `SERVER_PORT` (java) |
-| `service.health` | `/health/readiness` · `/actuator/health/readiness` (java) | Debe responder 2xx antes de empezar |
+| `service.build` | `npm run build` si no hay `dist/` · `mvn -DskipTests package` (o `./mvnw`) si no hay jar ejecutable en `target/` · `go build -o .e2e/bin/app ./cmd/server` | Comando de compilación (solo backend) |
+| `service.start` | `node dist/server.js` · `java -jar target/<jar>` (Spring Boot) o `java -jar target/quarkus-app/quarkus-run.jar` (Quarkus; si no, `target/*-runner.jar`) · `.e2e/bin/app` | Comando que levanta el servicio. El puerto llega en la variable del perfil: `PORT` (nodejs, golang), `SERVER_PORT` (Spring Boot, también como `MANAGEMENT_SERVER_PORT`) o `QUARKUS_HTTP_PORT` (Quarkus, con `QUARKUS_MANAGEMENT_ENABLED=false`) |
+| `service.health` | La ruta de readiness del perfil del servicio: `/health/readiness` (nodejs, golang), `/actuator/health/readiness` (Spring Boot) o `/q/health/ready` (Quarkus), ajustada por `application.properties` o `.yml` | Debe responder 2xx antes de empezar |
 | `service.env` | | Variables extra para el servicio |
 | `dependencies[].name` / `env` | | Nombre de la dependencia y variable donde el servicio o las pruebas reciben su URL |
 | `dependencies[].contract` | | Ruta local o `{ repo, ref, path }`. `ref` debe ser un tag `vX.Y.Z` o un SHA: el contrato contra el que se prueba no cambia sin un PR |
@@ -75,6 +75,12 @@ Todo es opcional; las claves desconocidas son un error, para que un error de tip
 | `fuzz.mode` | `positive` | `negative` o `all` agregan datos inválidos y exigen que el servicio los rechace con 4xx |
 | `tests.karate` | `e2e/features` si existe | Escenarios Karate (backend). Reciben `baseUrl`; si la carpeta trae `karate-config.js`, se usa ese |
 | `tests.command` | ver abajo | Comando de pruebas. En backend recibe `E2E_BASE_URL` |
+
+### Perfil del servicio (backend)
+
+Sin `service.*`, la action calcula el perfil del servicio con el mismo código que `shared/service-profile` (`lib/src/framework.ts`): reconoce Spring Boot o Quarkus en `pom.xml` o `build.gradle`, lee `src/main/resources/application.properties` o `.yml` y de ahí saca el jar, la variable del puerto y la ruta de health. El log lo muestra, por ejemplo *perfil: quarkus · health /bff-app/v1/health/ready · puerto QUARKUS_HTTP_PORT*. Lo que se defina en `service.*` gana sobre el perfil.
+
+En E2E el health va siempre por el puerto del servicio: con Spring Boot se pasa el mismo puerto en `MANAGEMENT_SERVER_PORT` y con Quarkus se apaga la interfaz de management. Si `application.properties` separa el health en otro puerto, el perfil lo avisa, porque los probes del chart tampoco lo encontrarían en el puerto del servicio.
 
 ### Pruebas e2e de mobile
 

@@ -841,6 +841,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/service-profile:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   shared/setup-artifact-registry:
     dependencies:
       '@actions/core':
@@ -861,6 +870,9 @@ importers:
 
   testing-automation/e2e-mocks:
     dependencies:
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
       yaml:
         specifier: 'catalog:'
         version: 2.9.1

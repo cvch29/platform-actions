@@ -49,9 +49,21 @@ inputs:
     required: false
     default: ""
   common-suite:
-    description: "Suite común según el dominio y cp_technology del repo (services/common/<dominio>-<technology>, ej. common/backend-ms-java). Valores permitidos: auto | none."
+    description: "Suite común según el dominio, cp_technology y el perfil del servicio: common/<dominio>-<technology>-quarkus, common/<dominio>-<technology> o la genérica common/<dominio> con las rutas del perfil. Valores permitidos: auto | none."
     required: false
     default: "auto"
+  framework:
+    description: "Framework del servicio (output framework de shared/service-profile): spring | quarkus | node | go. Vacío = sin perfil."
+    required: false
+    default: ""
+  readiness-path:
+    description: "Ruta de readiness del servicio (output readiness-path de shared/service-profile). Vacío = sin perfil."
+    required: false
+    default: ""
+  liveness-path:
+    description: "Ruta de liveness del servicio (output liveness-path de shared/service-profile)."
+    required: false
+    default: ""
 
 outputs:
   reports-artifact-name:
@@ -76,9 +88,16 @@ runs:
         NS: ${{ inputs.namespace }}
         TEST_SUITE: ${{ inputs.test-suite }}
         COMMON: ${{ inputs.common-suite }}
+        FRAMEWORK: ${{ inputs.framework }}
+        READY: ${{ inputs.readiness-path }}
+        LIVE: ${{ inputs.liveness-path }}
       run: |
         set -euo pipefail
         [[ "$COMMON" =~ ^(auto|none)$ ]] || { echo "::error::common-suite debe ser auto|none"; exit 1; }
+        [[ -z "$FRAMEWORK" || "$FRAMEWORK" =~ ^[a-z][a-z0-9-]{1,20}$ ]] || { echo "::error::framework inválido"; exit 1; }
+        for p in "$READY" "$LIVE"; do
+          [[ -z "$p" || "$p" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::Ruta de health inválida: $p"; exit 1; }
+        done
         [[ "$SUITE" =~ ^(smoke|regression)$ ]] || { echo "::error::suite debe ser smoke|regression"; exit 1; }
         [[ -z "$TEST_SUITE" || "$TEST_SUITE" =~ ^[a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*$ ]] || { echo "::error::test-suite debe ser una o varias carpetas separadas por coma"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
@@ -116,16 +135,29 @@ runs:
         LIST: ${{ inputs.test-suite || inputs.service-name }}
         DOMINIO: ${{ steps.props.outputs.dominio }}
         TECH: ${{ steps.props.outputs.technology }}
+        FRAMEWORK: ${{ inputs.framework }}
+        READY: ${{ inputs.readiness-path }}
         BASE: .testing/src/test/resources/services
       run: |
         set -euo pipefail
         PATHS=()
         if [[ "$DOMINIO" =~ ^[a-z-]+$ && "$TECH" =~ ^[a-z-]+$ ]]; then
-          if [[ -d "$BASE/common/$DOMINIO-$TECH" ]]; then
-            PATHS+=("common/$DOMINIO-$TECH")
-            echo "Suite común: services/common/$DOMINIO-$TECH"
+          CANDIDATES=()
+          if [[ "$FRAMEWORK" == "quarkus" ]]; then
+            CANDIDATES+=("$DOMINIO-$TECH-quarkus")
+          elif [[ -z "$READY" || "$FRAMEWORK" == "spring" || "$TECH" != "java" ]]; then
+            CANDIDATES+=("$DOMINIO-$TECH")
+          fi
+          [[ -z "$READY" ]] || CANDIDATES+=("$DOMINIO")
+          COMMON=""
+          for c in "${CANDIDATES[@]}"; do
+            if [[ -d "$BASE/common/$c" ]]; then COMMON="$c"; break; fi
+          done
+          if [[ -n "$COMMON" ]]; then
+            PATHS+=("common/$COMMON")
+            echo "Suite común: services/common/$COMMON"
           else
-            echo "::notice::No hay suite común para $DOMINIO-$TECH (services/common/$DOMINIO-$TECH): solo se corren las pruebas del servicio"
+            echo "::notice::No hay suite común para $DOMINIO-$TECH${FRAMEWORK:+ ($FRAMEWORK)}: solo se corren las pruebas del servicio"
           fi
         fi
         MISSING=()
@@ -187,10 +219,13 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         BASE_URL: ${{ inputs.target-mode == 'url' && inputs.base-url || steps.pf.outputs.url }}
         FUNCTION_KEY: ${{ inputs.function-key }}
+        READY: ${{ inputs.readiness-path }}
+        LIVE: ${{ inputs.liveness-path }}
       run: |
         set -euo pipefail
         mvn -B -ntp test -Dtest=KarateRunnerTest \
-          -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL"
+          -Dkarate.env="$ENVIRONMENT" -Dservice="$SVC" -Dtags="@$SUITE" -DbaseUrl="$BASE_URL" \
+          -DreadinessPath="$READY" -DlivenessPath="$LIVE"
         REPORT=target/karate-reports/karate-summary-json.txt
         TOTAL=$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log((r.scenariosPassed || 0) + (r.scenariosfailed || 0))' "$REPORT" 2>/dev/null || echo 0)
         if (( TOTAL == 0 )); then

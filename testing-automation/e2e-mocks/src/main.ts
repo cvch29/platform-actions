@@ -3,7 +3,19 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSy
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BACKEND_STACKS, ConfigError, parseConfig, STACKS, type Config, type Stack } from './config.js';
+import { serviceProfile, type FileReader, type ServiceProfile } from '@platform-actions/lib/framework';
+
+import {
+  BACKEND_STACKS,
+  ConfigError,
+  DEFAULT_CONFIGS,
+  DEFAULT_CONTRACTS,
+  parseConfig,
+  pickExisting,
+  STACKS,
+  type Config,
+  type Stack,
+} from './config.js';
 import { resolveContract } from './contracts.js';
 import {
   capture,
@@ -15,7 +27,7 @@ import {
   waitReady,
   type Background,
 } from './processes.js';
-import { defaultTestCommand, pickSimulator, servicePlan, testEnv } from './stacks.js';
+import { defaultTestCommand, pickSimulator, realFs, servicePlan, testEnv } from './stacks.js';
 
 interface Phase {
   name: string;
@@ -57,9 +69,21 @@ function options(argv: string[]): Options {
   return {
     stack: stack as Stack,
     dir: resolve(pick('dir', 'E2E_DIR', '.')),
-    config: pick('config', 'E2E_CONFIG', 'e2e/e2e.yaml'),
+    config: pick('config', 'E2E_CONFIG'),
     iosScheme,
     token: process.env.E2E_REPO_TOKEN || process.env.GITHUB_TOKEN || '',
+  };
+}
+
+function repoReader(dir: string): FileReader {
+  return {
+    read: (path) => {
+      try {
+        return readFileSync(join(dir, path), 'utf8');
+      } catch {
+        return undefined;
+      }
+    },
   };
 }
 
@@ -181,8 +205,15 @@ async function startService(
   o: Options,
   work: string,
   depEnv: Record<string, string>,
+  profile: ServiceProfile,
 ): Promise<{ url: string; bg: Background }> {
-  let plan = servicePlan(o.stack, cfg, o.dir);
+  console.log(
+    profile.framework
+      ? `perfil: ${profile.framework} · health ${profile.readinessPath} · puerto ${profile.portEnv}${profile.config ? ` · ${profile.config}` : ''}`
+      : `perfil: framework no reconocido para ${o.stack}, se usan los valores por defecto`,
+  );
+  for (const w of profile.warnings) warnLine(w);
+  let plan = servicePlan(o.stack, cfg, o.dir, realFs, profile);
   if (!plan) throw new Error(`el stack ${o.stack} no levanta servicio`);
   if (plan.build) {
     group(`Build: ${plan.build}`);
@@ -193,11 +224,13 @@ async function startService(
     });
     endGroup();
     if (code !== 0) throw new Error(`falló el build (${plan.build})`);
-    plan = servicePlan(o.stack, { ...cfg, service: { ...cfg.service, build: undefined } }, o.dir) ?? plan;
+    plan =
+      servicePlan(o.stack, { ...cfg, service: { ...cfg.service, build: undefined } }, o.dir, realFs, profile) ?? plan;
   }
   if (!plan.start) throw new Error('no se encontró el artefacto a ejecutar: definir service.start en e2e.yaml');
   const port = await freePort();
-  const env = { ...process.env, ...depEnv, ...cfg.service.env, [plan.portEnv]: String(port) };
+  const ports = Object.fromEntries([plan.portEnv, ...plan.samePortEnvs].map((k) => [k, String(port)]));
+  const env = { ...process.env, ...plan.env, ...depEnv, ...cfg.service.env, ...ports };
   const bg = startBackground('servicio', plan.start, { cwd: o.dir, env, log: join(work, 'logs', 'service.log') });
   await waitReady(bg, { port, path: plan.health }, cfg.service.timeoutSeconds);
   const url = `http://127.0.0.1:${port}`;
@@ -248,8 +281,10 @@ function summary(o: Options, phases: Phase[], work: string) {
 
 async function main(): Promise<number> {
   const o = options(process.argv.slice(2));
-  const configPath = resolve(o.dir, o.config);
-  if (!existsSync(configPath)) throw new ConfigError(`no existe ${o.config}`);
+  const configRel = o.config || pickExisting(DEFAULT_CONFIGS, (p) => existsSync(resolve(o.dir, p)));
+  if (!configRel) throw new ConfigError(`no existe ${DEFAULT_CONFIGS.join(' ni ')}`);
+  const configPath = resolve(o.dir, configRel);
+  if (!existsSync(configPath)) throw new ConfigError(`no existe ${configRel}`);
   const cfg = parseConfig(readFileSync(configPath, 'utf8'), o.stack);
   const work = join(o.dir, '.e2e');
   workDir = work;
@@ -270,14 +305,18 @@ async function main(): Promise<number> {
   let baseUrl = '';
   if (backend) {
     group('Servicio');
-    baseUrl = (await startService(cfg, o, work, deps.env)).url;
+    baseUrl = (await startService(cfg, o, work, deps.env, serviceProfile(o.stack, repoReader(o.dir)))).url;
     endGroup();
   }
 
   if (cfg.fuzz.enabled) {
-    const contract = resolve(o.dir, cfg.fuzz.contract);
+    const contractRel =
+      cfg.fuzz.contract === DEFAULT_CONTRACTS[0]
+        ? (pickExisting(DEFAULT_CONTRACTS, (p) => existsSync(resolve(o.dir, p))) ?? cfg.fuzz.contract)
+        : cfg.fuzz.contract;
+    const contract = resolve(o.dir, contractRel);
     if (!existsSync(contract)) {
-      phases.push({ name: 'fuzz', ok: false, detail: `no existe ${cfg.fuzz.contract}` });
+      phases.push({ name: 'fuzz', ok: false, detail: `no existe ${contractRel}` });
     } else {
       const st = await ensureSchemathesis(work);
       const toml = join(work, 'schemathesis.toml');

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ServiceProfile } from '@platform-actions/lib/framework';
+
 import { parseConfig } from '../src/config.js';
-import { bootJar, defaultTestCommand, pickSimulator, servicePlan, testEnv, type Fs } from '../src/stacks.js';
+import {
+  bootJar,
+  defaultTestCommand,
+  pickSimulator,
+  quarkusJar,
+  servicePlan,
+  testEnv,
+  type Fs,
+} from '../src/stacks.js';
 
 const fs = (files: Record<string, string[]>, exists: string[] = []): Fs => ({
   exists: (p) => exists.some((e) => p.endsWith(e)),
@@ -41,6 +51,68 @@ describe('servicePlan', () => {
   it('respeta lo definido en e2e.yaml', () => {
     const cfg = parseConfig('service: { build: make, start: ./run, health: /ok }', 'golang');
     expect(servicePlan('golang', cfg, '/r', fs({}))).toMatchObject({ build: 'make', start: './run', health: '/ok' });
+  });
+
+  const profile = (p: Partial<ServiceProfile>): ServiceProfile => ({
+    framework: '',
+    readinessPath: '',
+    livenessPath: '',
+    openapiPath: '',
+    portEnv: '',
+    openapiFile: '',
+    config: '',
+    warnings: [],
+    ...p,
+  });
+
+  it('java quarkus usa quarkus-run.jar, su puerto y el health del perfil', () => {
+    const cfg = parseConfig('', 'java');
+    const p = profile({ framework: 'quarkus', readinessPath: '/bff/v1/health/ready', portEnv: 'QUARKUS_HTTP_PORT' });
+    const plan = servicePlan(
+      'java',
+      cfg,
+      '/r',
+      fs({ target: ['app-1.0.jar'] }, ['target/quarkus-app/quarkus-run.jar']),
+      p,
+    );
+    expect(plan).toMatchObject({
+      start: "java -jar 'target/quarkus-app/quarkus-run.jar'",
+      portEnv: 'QUARKUS_HTTP_PORT',
+      health: '/bff/v1/health/ready',
+      env: { QUARKUS_MANAGEMENT_ENABLED: 'false' },
+      samePortEnvs: [],
+    });
+    expect(plan?.build).toBeUndefined();
+  });
+
+  it('java quarkus no toma el jar delgado y empaqueta si falta el ejecutable', () => {
+    const p = profile({ framework: 'quarkus' });
+    const plan = servicePlan('java', parseConfig('', 'java'), '/r', fs({ target: ['app-1.0.jar'] }), p);
+    expect(plan).toMatchObject({
+      build: 'mvn -B -ntp -q -DskipTests package',
+      start: '',
+      portEnv: 'QUARKUS_HTTP_PORT',
+      health: '/q/health/ready',
+    });
+  });
+
+  it('quarkusJar acepta el uber-jar -runner', () => {
+    expect(quarkusJar('/r', fs({ target: ['app-1.0.jar', 'app-1.0-runner.jar'] }))).toBe('target/app-1.0-runner.jar');
+  });
+
+  it('java spring usa el health del perfil y lleva el actuator al mismo puerto', () => {
+    const p = profile({ framework: 'spring', readinessPath: '/api/actuator/health/readiness', portEnv: 'SERVER_PORT' });
+    const plan = servicePlan('java', parseConfig('', 'java'), '/r', fs({ target: ['app.jar'] }), p);
+    expect(plan).toMatchObject({
+      health: '/api/actuator/health/readiness',
+      samePortEnvs: ['MANAGEMENT_SERVER_PORT'],
+    });
+  });
+
+  it('service.health de e2e.yaml gana sobre el perfil', () => {
+    const cfg = parseConfig('service: { health: /ok }', 'java');
+    const p = profile({ framework: 'quarkus', readinessPath: '/q/health/ready', portEnv: 'QUARKUS_HTTP_PORT' });
+    expect(servicePlan('java', cfg, '/r', fs({}), p)?.health).toBe('/ok');
   });
 
   it('mobile no levanta servicio', () => {

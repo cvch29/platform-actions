@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { ConfigError, parseConfig } from '../src/config.js';
+import { ConfigError, DEFAULT_CONFIGS, DEFAULT_CONTRACTS, parseConfig, pickExisting } from '../src/config.js';
+
+describe('pickExisting', () => {
+  it('elige el primer archivo que existe, en orden', () => {
+    const files = new Set(['api/openapi.yml', 'api/openapi.json']);
+    expect(pickExisting(DEFAULT_CONTRACTS, (p) => files.has(p))).toBe('api/openapi.yml');
+    expect(pickExisting(DEFAULT_CONFIGS, (p) => p === 'e2e/e2e.yml')).toBe('e2e/e2e.yml');
+    expect(pickExisting(DEFAULT_CONFIGS, () => false)).toBeUndefined();
+  });
+});
 
 describe('parseConfig', () => {
   it('backend sin nada configurado: fuzz activo con valores por defecto', () => {

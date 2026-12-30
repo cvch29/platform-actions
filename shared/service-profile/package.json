@@ -1,0 +1,17 @@
+{
+  "name": "@platform-actions/service-profile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Detecta el framework del servicio y publica sus rutas de health, OpenAPI y la variable del puerto.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}
