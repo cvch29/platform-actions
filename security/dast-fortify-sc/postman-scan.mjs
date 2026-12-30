@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const env = process.env;
@@ -168,8 +168,29 @@ async function main() {
   if (!scan.id) fail('ScanCentral no devolvió el id del escaneo');
   console.log(`Escaneo ScanCentral DAST ${scan.id} (${name}) con la colección ${env.COLLECTION} sobre ${START_URL}`);
 
-  const deadline = Date.now() + limit;
+  const started = Date.now();
   let s = {};
+  const record = (result) => {
+    if (!env.SUMMARY_FILE) return;
+    writeFileSync(
+      env.SUMMARY_FILE,
+      JSON.stringify({
+        mode: 'collection',
+        scanId: scan.id,
+        name,
+        target: START_URL,
+        collection: env.COLLECTION,
+        application: env.APPLICATION,
+        applicationVersion: env.APPLICATION_VERSION,
+        versionId,
+        result,
+        elapsedSeconds: Math.round((Date.now() - started) / 1000),
+        item: s,
+      }),
+    );
+  };
+  record('started');
+  const deadline = Date.now() + limit;
   let result = '';
   while (!result) {
     if (Date.now() > deadline) fail(`El escaneo ${scan.id} no terminó en ${env.TIMEOUT}: revísalo en ScanCentral DAST`);
@@ -177,6 +198,7 @@ async function main() {
     const status = s.scanStatusTypeDescription;
     const publish = s.publishStatusTypeDescription;
     console.log(`Escaneo ${scan.id}: ${status} · ${publish} · ${s.requestCount ?? 0} requests`);
+    record('running');
     if (publish === 'Published') result = 'published';
     else if (status === 'Complete' && publish === 'NotPublished') {
       if (!s.requestCount)
@@ -191,17 +213,8 @@ async function main() {
     } else await new Promise((r) => setTimeout(r, POLL_MS));
   }
 
-  if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(
-      env.GITHUB_STEP_SUMMARY,
-      [
-        '### DAST · Fortify ScanCentral DAST (colección de Postman)',
-        `- Escaneo \`${name}\` (id ${scan.id}) completado sobre \`${START_URL}\` con \`${env.COLLECTION}\`: ${s.requestCount ?? 0} requests.`,
-        `- Resultados publicados en SSC (${env.APPLICATION} · ${env.APPLICATION_VERSION}).`,
-        '',
-      ].join('\n'),
-    );
-  }
+  s = (await api('GET', `/api/v2/scans/${scan.id}/scan-summary`)).item || s;
+  record('published');
 }
 
 await main();

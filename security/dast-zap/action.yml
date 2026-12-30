@@ -153,6 +153,22 @@ runs:
         [[ "$RC" -ne 124 ]] || { echo "::error::ZAP no terminó en $(( MAX + 15 )) min: se detuvo el contenedor"; exit 1; }
         [[ "$RC" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
 
+    - name: Summary
+      if: always()
+      shell: bash
+      env:
+        SCAN_TYPE: ${{ inputs.scan-type }}
+        TARGET_URL: ${{ inputs.target-url }}
+        SOURCE: ${{ steps.oas.outputs.source }}
+        OAS_TARGET: ${{ steps.oas.outputs.target }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -uo pipefail
+        REPORT=$([[ "$SCAN_TYPE" == "api" ]] && echo zap-out/report.json || echo report_json.json)
+        [[ -f "$REPORT" ]] || { echo "::warning::ZAP no generó $REPORT: sin resumen de alertas"; exit 0; }
+        node "$ACTION_PATH/summary.mjs" "$REPORT" .platform-zap-rules.tsv >> "$GITHUB_STEP_SUMMARY" \
+          || echo "::warning::No se pudo generar el resumen de ZAP: revisa el reporte del artifact"
+
     - name: Artifact · reports
       id: artifact-reports
       if: always() && inputs.scan-type == 'api'

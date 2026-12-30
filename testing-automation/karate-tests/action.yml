@@ -241,23 +241,12 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         TEST_SUITE: ${{ steps.suites.outputs.paths || inputs.test-suite || inputs.service-name }}
         REPORT: .testing/target/karate-reports/karate-summary-json.txt
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
         [[ -f "$REPORT" ]] || { echo "::warning::Karate no generó $REPORT"; exit 0; }
-        node -e '
-          const r = JSON.parse(require("fs").readFileSync(process.env.REPORT, "utf8"));
-          const failed = (r.featureSummary || []).filter((f) => f.failed);
-          const out = [
-            `### Karate · ${process.env.SUITE} · ${process.env.ENVIRONMENT}`,
-            "",
-            `Suites \`${process.env.TEST_SUITE}\`: ${r.scenariosPassed} escenarios OK, ${r.scenariosfailed} con fallas, en ${(r.elapsedTime / 1000).toFixed(1)} s.`,
-          ];
-          if (failed.length) {
-            out.push("", "| Feature | Fallidos |", "|---|---|");
-            for (const f of failed) out.push(`| \`${f.relativePath}\` | ${f.failedCount} de ${f.scenarioCount} |`);
-          }
-          console.log(out.join("\n"));
-        ' >> "$GITHUB_STEP_SUMMARY"
+        node "$ACTION_PATH/summary.mjs" "$(dirname "$REPORT")" >> "$GITHUB_STEP_SUMMARY" \
+          || echo "::warning::No se pudo generar el resumen de Karate: revisa el reporte HTML del artifact"
 
     - name: Artifact · reports
       id: artifact-reports

@@ -116,6 +116,7 @@ runs:
         POLICY: ${{ inputs.policy }}
         TIMEOUT: ${{ inputs.timeout }}
         TARGET: ${{ inputs.target-url }}
+        SUMMARY_FILE: ${{ runner.temp }}/scdast-summary.json
       run: |
         set -euo pipefail
         fcli ssc session login --url "$F_URL" -t "$SSC_TOKEN" >/dev/null
@@ -125,12 +126,21 @@ runs:
         ID=$(fcli sc-dast scan start "${ARGS[@]}" -o 'expr={id}')
         [[ "$ID" =~ ^[0-9]+$ ]] || { echo "::error::ScanCentral DAST no devolvió un id de escaneo: $ID"; exit 1; }
         echo "Escaneo ScanCentral DAST $ID ($NAME) sobre $TARGET"
+        STARTED=$(date +%s)
+        record() {
+          local item
+          item=$(fcli sc-dast scan get "$ID" -o json 2>/dev/null) || item='{}'
+          jq -e . >/dev/null 2>&1 <<< "$item" || item='{}'
+          jq -n --arg id "$ID" --arg name "$NAME" --arg target "$TARGET" --arg result "$1" \
+            --argjson elapsed "$(( $(date +%s) - STARTED ))" --argjson item "$item" \
+            '{mode: "settings", scanId: $id, name: $name, target: $target, result: $result, elapsedSeconds: $elapsed, item: (if ($item | type) == "array" then ($item[0] // {}) else $item end)}' \
+            > "$SUMMARY_FILE" || true
+        }
+        RC=0
         fcli sc-dast scan wait-for "$ID" -s Complete -i 1m -t "$TIMEOUT" \
-          --on-failure-state fail --on-unknown-state fail --on-timeout fail --progress simple
-        {
-          echo "### DAST · Fortify ScanCentral DAST"
-          echo "- Escaneo \`$NAME\` (id $ID) completado sobre \`$TARGET\`. Hallazgos y política de seguridad: SSC ($F_URL)."
-        } >> "$GITHUB_STEP_SUMMARY"
+          --on-failure-state fail --on-unknown-state fail --on-timeout fail --progress simple || RC=$?
+        record "$([[ $RC -eq 0 ]] && echo complete || echo running)"
+        exit $RC
 
     - name: Setup Node
       if: inputs.collection != ''
@@ -152,10 +162,23 @@ runs:
         SETTINGS_XML: ${{ inputs.scan-settings-xml }}
         ENVIRONMENT: ${{ inputs.environment }}
         SERVICE_NAME: ${{ inputs.service-name }}
+        SUMMARY_FILE: ${{ runner.temp }}/scdast-summary.json
       run: |
         set -euo pipefail
         export SETTINGS_XML="${SETTINGS_XML:-$GITHUB_ACTION_PATH/ScanSettings.xml}"
         node "$GITHUB_ACTION_PATH/postman-scan.mjs"
+
+    - name: Summary
+      if: always()
+      shell: bash
+      env:
+        SUMMARY_FILE: ${{ runner.temp }}/scdast-summary.json
+        SSC_URL: ${{ inputs.ssc-url }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        [[ -f "$SUMMARY_FILE" ]] || exit 0
+        node "$ACTION_PATH/summary.mjs" "$SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY" \
+          || echo "::warning::No se pudo generar el resumen de ScanCentral DAST: revisa el escaneo en SSC"
 
     - name: Fortify cleanup
       if: always()
