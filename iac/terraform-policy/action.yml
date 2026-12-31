@@ -38,6 +38,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install Conftest"' EXIT
         V=0.71.1; SUM=c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985
         D="$RUNNER_TEMP/conftest"; mkdir -p "$D"
         curl -fsSL --retry 3 -o "$D/c.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v$V/conftest_${V}_Linux_x86_64.tar.gz"

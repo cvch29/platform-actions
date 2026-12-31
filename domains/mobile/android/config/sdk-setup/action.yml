@@ -54,7 +54,7 @@ runs:
           mkdir -p "$SDK/cmdline-tools" && unzip -q "$ZIP" -d "$RUNNER_TEMP/clt" && mv "$RUNNER_TEMP/clt/cmdline-tools" "$SDK/cmdline-tools/latest"
           rm -f "$ZIP"
           SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-          echo "Command-line Tools $BUILD instaladas en $SDK"
+          printf '\033[32m[OK]\033[0m   %s\n' "Command-line Tools $BUILD instaladas en $SDK"
         fi
         [[ "$SDK" =~ ^[A-Za-z0-9._/\ -]+$ ]] || { echo "::error::Ruta del SDK no soportada: $SDK"; exit 1; }
 
@@ -66,3 +66,4 @@ runs:
         { echo "$(dirname "$SDKMANAGER")"; echo "$SDK/platform-tools"; } >> "$GITHUB_PATH"
         echo "root=$SDK" >> "$GITHUB_OUTPUT"
         "$SDKMANAGER" --sdk_root="$SDK" --version | sed 's/^/sdkmanager /'
+        printf '\033[32m[OK]\033[0m   %s\n' "Android SDK listo en $SDK"

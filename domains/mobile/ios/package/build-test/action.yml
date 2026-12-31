@@ -94,6 +94,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Export JUnit"' EXIT
         [[ -d build/TestResults.xcresult ]] || { echo "Sin xcresult: no hay JUnit"; exit 0; }
         if ! xcrun xcresulttool get test-results tests --path build/TestResults.xcresult > build/test-results.json 2>/dev/null; then
           echo "::warning::Esta versión de Xcode no exporta test-results (xcresulttool, Xcode 16+): sin JUnit para el reporte de pruebas"

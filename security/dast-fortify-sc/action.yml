@@ -120,6 +120,7 @@ runs:
         SUMMARY_FILE: ${{ runner.temp }}/scdast-summary.json
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Fortify ScanCentral DAST · F_URL=${F_URL:-—} · POLICY=${POLICY:-—} · TIMEOUT=${TIMEOUT:-—} · TARGET=${TARGET:-—}"' EXIT
         fcli ssc session login --url "$F_URL" -t "$SSC_TOKEN" >/dev/null
         NAME="${GITHUB_REPOSITORY#*/}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
         ARGS=(-n "$NAME" -s "$SETTINGS")
@@ -178,7 +179,7 @@ runs:
         SSC_URL: ${{ inputs.ssc-url }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Summary · SUMMARY_FILE=${SUMMARY_FILE:-—} · SSC_URL=${SSC_URL:-—} · ACTION_PATH=${ACTION_PATH:-—}"' EXIT
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Summary · SSC_URL=${SSC_URL:-—} · ACTION_PATH=${ACTION_PATH:-—}"' EXIT
         [[ -f "$SUMMARY_FILE" ]] || exit 0
         node "$ACTION_PATH/summary.mjs" "$SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY" \
           || echo "::warning::No se pudo generar el resumen de ScanCentral DAST: revisa el escaneo en SSC"

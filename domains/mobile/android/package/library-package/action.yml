@@ -66,6 +66,7 @@ runs:
         WS: ${{ github.workspace }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Package AAR · GRADLE=${GRADLE:-—} · V=${V:-—} · STAGE_IN=${STAGE_IN:-—} · WS=${WS:-—}"' EXIT
         [[ "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::Comando Gradle inválido"; exit 1; }
         STAGE="${STAGE_IN:-$RUNNER_TEMP/platform-stage}"; [[ "$STAGE" == /* ]] || STAGE="$WS/$STAGE"
         rm -rf "$STAGE"; mkdir -p "$STAGE"

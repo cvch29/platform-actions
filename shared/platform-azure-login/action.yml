@@ -46,6 +46,7 @@ runs:
         PROVIDER: ${{ inputs.secrets-provider }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Resolve · auth · PROVIDER=${PROVIDER:-—}"' EXIT
         [[ "$PROVIDER" =~ ^(hv|kv|none)$ ]] || { echo "::error::secrets-provider (variable SECRETS_PROVIDER) debe ser hv | kv | none: '$PROVIDER'"; exit 1; }
         echo "auth=$([[ "$PROVIDER" == "hv" ]] && echo service-principal || echo oidc)" >> "$GITHUB_OUTPUT"
         echo "Azure login · secrets-provider $PROVIDER → $([[ "$PROVIDER" == "hv" ]] && echo 'service principal (Vault)' || echo OIDC)"

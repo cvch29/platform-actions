@@ -67,4 +67,5 @@ runs:
           if [[ $rc -eq 0 ]]; then echo "### Checkov · ✅ ${DIR:-$PLAN}"; else echo "### Checkov · ❌ ${DIR:-$PLAN}"; fi
           echo '<details><summary>Detalle</summary>'; echo; echo '```'; tail -c 30000 "$RUNNER_TEMP/checkov.txt"; echo '```'; echo '</details>'
         } >> "$GITHUB_STEP_SUMMARY"
+        (( rc != 0 )) || printf '\033[32m[OK]\033[0m   %s\n' "Checkov sin hallazgos · ${DIR:-$PLAN}"
         exit "$rc"

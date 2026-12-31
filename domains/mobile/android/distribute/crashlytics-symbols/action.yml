@@ -70,6 +70,7 @@ runs:
         FBT: ${{ inputs.firebase-tools-version }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Upload mapping · APP=${APP:-—} · SYMBOLS=${SYMBOLS:-—} · RES=${RES:-—} · NATIVE=${NATIVE:-—} · FBT=${FBT:-—}"' EXIT
         ID=$(sed -n 's/.*mapping_file_id"[^>]*>\([^<]*\)<.*/\1/p' "$RES" | head -1)
         npx --yes "firebase-tools@$FBT" crashlytics:mappingfile:upload --app="$APP" --resource-file="$RES" "$SYMBOLS"
         NATIVE_MSG="no"

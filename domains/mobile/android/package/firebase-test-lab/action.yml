@@ -94,6 +94,7 @@ runs:
         BUCKET: ${{ inputs.results-bucket }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Test Lab · TYPE=${TYPE:-—} · APP=${APP:-—} · TEST=${TEST:-—} · DEVICES=${DEVICES:-—} · TIMEOUT=${TIMEOUT:-—}"' EXIT
         ARGS=(--project "$PROJECT" --timeout "$TIMEOUT" --results-dir "${GITHUB_REPOSITORY#*/}/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --format=json)
         [[ -z "$BUCKET" ]] || ARGS+=(--results-bucket "$BUCKET")
         IFS=';' read -r -a DEVS <<<"$DEVICES"

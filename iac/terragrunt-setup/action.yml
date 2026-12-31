@@ -35,3 +35,4 @@ runs:
         echo "$SUM  $D/terragrunt" | sha256sum -c --quiet
         chmod +x "$D/terragrunt"
         echo "$D" >> "$GITHUB_PATH"
+        printf '\033[32m[OK]\033[0m   %s\n' "Terragrunt $V instalado"

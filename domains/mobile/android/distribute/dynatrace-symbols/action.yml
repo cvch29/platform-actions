@@ -62,6 +62,7 @@ runs:
         SYMBOLS: ${{ inputs.mapping-path }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Upload mapping · DT_URL=${DT_URL:-—} · DT_APP=${DT_APP:-—} · PKG=${PKG:-—} · VC=${VC:-—} · VN=${VN:-—}"' EXIT
         SIZE=$(wc -c < "$SYMBOLS" | tr -d ' ')
         (( SIZE <= 104857600 )) || { echo "::error::mapping.txt supera 100 MiB ($SIZE bytes): límite de Dynatrace"; exit 1; }
         HDR="$RUNNER_TEMP/dt-headers"; umask 077

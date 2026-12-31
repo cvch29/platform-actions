@@ -33,6 +33,7 @@ runs:
         REF: ${{ github.ref }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Resolve cache · TOOL=${TOOL:-—} · MODE=${MODE:-—} · REF=${REF:-—}"' EXIT
         [[ "$TOOL" =~ ^(npm|go|pip)$ ]] || { echo "::error::tool debe ser npm | go | pip"; exit 1; }
         [[ "$MODE" =~ ^(read|write|none)$ ]] || { echo "::error::mode debe ser read | write | none"; exit 1; }
         if [[ "$REF" == refs/tags/* ]]; then MODE="none"; fi

@@ -71,6 +71,7 @@ runs:
         WS_DIR: ${{ github.workspace }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Build XCFramework · V=${V:-—} · NAME=${NAME:-—} · TARGET=${TARGET:-—} · STAGE_IN=${STAGE_IN:-—} · WS_DIR=${WS_DIR:-—}"' EXIT
         STAGE="${STAGE_IN:-$RUNNER_TEMP/platform-stage}"; [[ "$STAGE" == /* ]] || STAGE="$WS_DIR/$STAGE"
         rm -rf "$STAGE"; mkdir -p "$STAGE"
         WS=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)

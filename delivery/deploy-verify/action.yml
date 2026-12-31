@@ -62,6 +62,7 @@ runs:
         TS: ${{ inputs.trigger-sync }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Argo CD sync · APP=${APP:-—} · REV=${REV:-—} · TS=${TS:-—}"' EXIT
         if ! kubectl -n "$ANS" get application "$APP" >/dev/null 2>&1; then
           echo "La Application $APP aún no existe (primer despliegue): se fuerza la regeneración de los ApplicationSets"
           kubectl -n "$ANS" annotate applicationsets --all argocd.argoproj.io/application-set-refresh=true --overwrite >/dev/null || true
@@ -113,7 +114,8 @@ runs:
             echo "::error::Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready; se volvió a la versión estable"; exit 1
           fi
           if [[ "$SREV" == "$REV" && "$SYNC" == "Synced" && "$HEALTH" == "Healthy" && "$PHASE" == "Healthy" && "$IMG" == *":$TAG"* ]]; then
-            echo "### Despliegue OK: $RO $TAG" >> "$GITHUB_STEP_SUMMARY"; exit 0
+            echo "### Despliegue OK: $RO $TAG" >> "$GITHUB_STEP_SUMMARY"
+            printf '\033[32m[OK]\033[0m   %s\n' "Despliegue OK: $RO $TAG (Argo CD $SYNC/$HEALTH)"; exit 0
           fi
           (( $(date +%s) < deadline )) || { echo "::error::Timeout esperando el despliegue"; kubectl -n "$NS" describe "${KIND:-rollout}" "$RO" | tail -40; exit 1; }
           sleep 15

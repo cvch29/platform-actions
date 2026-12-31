@@ -153,6 +153,7 @@ runs:
         REG: ${{ inputs.registry }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Kyverno policies · PC=${PC:-—} · OUT=${OUT:-—} · KYVERNO_BIN=${KYVERNO_BIN:-—} · REG=${REG:-—}"' EXIT
         POL="$RUNNER_TEMP/policies"; AUDIT="$RUNNER_TEMP/policies-audit"
         mkdir -p "$POL" "$AUDIT"
         shopt -s nullglob

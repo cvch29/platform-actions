@@ -61,6 +61,7 @@ runs:
         TARGET: ${{ inputs.target-url }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Fortify on Demand DAST · F_URL=${F_URL:-—} · FOD_ID=${FOD_ID:-—} · FOD_REL=${FOD_REL:-—} · TARGET=${TARGET:-—}"' EXIT
         fcli fod session login --url "$F_URL" --client-id "$FOD_ID" --client-secret "$FOD_SECRET" >/dev/null
         fcli fod dast-scan start --rel "$FOD_REL" --in-progress Queue
         {

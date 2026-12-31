@@ -82,6 +82,7 @@ runs:
         FASTLANE_SKIP_UPDATE_CHECK: "1"
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "App Store Connect · OP=${OP:-—} · BID=${BID:-—} · IPA=${IPA:-—} · VN=${VN:-—} · BN=${BN:-—}"' EXIT
         gem install fastlane -v "$FV" --no-document --silent
         umask 077
         KEY_JSON="$RUNNER_TEMP/asc-key.json"

@@ -152,6 +152,7 @@ runs:
         METADATA: ${{ steps.build.outputs.metadata }}
       run: |
         set -uo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Build details"' EXIT
         REF=$(jq -r '."buildx.build.ref" // empty' <<<"$METADATA")
         [[ -n "$REF" ]] || exit 0
         ID="${REF##*/}"
@@ -182,6 +183,7 @@ runs:
         TAG: ${{ inputs.tag }}
         PUSH: ${{ inputs.push }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Result · IMAGE=${IMAGE:-—} · DIGEST=${DIGEST:-—} · TAG=${TAG:-—} · PUSH=${PUSH:-—}"' EXIT
         if [[ "$PUSH" == "true" ]]; then REF="$IMAGE@$DIGEST"; else REF="$IMAGE:$TAG"; fi
         echo "image-ref=$REF" >> "$GITHUB_OUTPUT"
         echo "Imagen: $REF"

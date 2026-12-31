@@ -48,6 +48,7 @@ runs:
         JAR: ${{ inputs.jar-name }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Extract runtime · JAR=${JAR:-—}"' EXIT
         OUT=target/extracted
         rm -rf "$OUT"
         if [[ -z "$JAR" && -f target/quarkus-app/quarkus-run.jar ]]; then

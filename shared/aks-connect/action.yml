@@ -34,6 +34,7 @@ runs:
         CL: ${{ inputs.cluster-name }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "AKS credentials · RG=${RG:-—} · CL=${CL:-—}"' EXIT
         if ! command -v kubelogin >/dev/null; then
           BIN="$RUNNER_TEMP/kubelogin-bin"
           mkdir -p "$BIN"

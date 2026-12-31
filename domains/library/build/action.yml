@@ -291,6 +291,7 @@ runs:
         WS: ${{ github.workspace }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Stage package · STACK=${STACK:-—} · V=${V:-—} · STAGE_IN=${STAGE_IN:-—} · WS=${WS:-—}"' EXIT
         MVN=(mvn)
         if [[ "$STACK" == "maven" ]]; then
           if [[ -f mvnw && -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN=(bash ./mvnw)

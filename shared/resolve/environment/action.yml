@@ -31,6 +31,7 @@ runs:
         CURRENT_GITHUB_REF: ${{ github.ref }}
         CURRENT_GITHUB_REF_NAME: ${{ github.ref_name }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Resolve Environment Workflow · INPUT_ENVIRONMENT=${INPUT_ENVIRONMENT:-—} · INPUT_GITHUB_REF=${INPUT_GITHUB_REF:-—} · INPUT_GITHUB_REF_NAME=${INPUT_GITHUB_REF_NAME:-—} · CURRENT_GITHUB_REF=${CURRENT_GITHUB_REF:-—} · CURRENT_GITHUB_REF_NAME=${CURRENT_GITHUB_REF_NAME:-—}"' EXIT
         if [[ -n "$INPUT_ENVIRONMENT" ]]; then
           ENVIRONMENT="$INPUT_ENVIRONMENT"
           RESOLUTION_REASON="environment input provided explicitly"

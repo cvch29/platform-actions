@@ -135,6 +135,7 @@ runs:
         SCANNER: ${{ inputs.scanner }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Show JaCoCo reports · SCANNER=${SCANNER:-—}"' EXIT
         found() {
           find . \( -name node_modules -o -name .git -o -name .gradle \) -prune -o -type f \( "$@" \) -print 2>/dev/null \
             | sed 's#^\./##' | sort | while IFS= read -r f; do
@@ -210,6 +211,7 @@ runs:
         RETENTION: ${{ inputs.report-retention-days }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Sonar context · HOST=${HOST:-—} · ALLOW_HTTP=${ALLOW_HTTP:-—} · NAME=${NAME:-—} · APP_VERSION=${APP_VERSION:-—} · SCANNER=${SCANNER:-—}"' EXIT
         [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
         if [[ "$HOST" == http://* ]]; then
           [[ "$ALLOW_HTTP" == "true" ]] || { echo "::error::sonar-host-url es http y allow-http llegó en false: crea la variable SONAR_ALLOW_HTTP=true (org o repo, visible para este repositorio) o usa https"; exit 1; }
@@ -336,6 +338,7 @@ runs:
         VARIANT: ${{ inputs.android-variant }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Inject Sonar plugin (Gradle) · PLUGIN=${PLUGIN:-—} · VARIANT=${VARIANT:-—}"' EXIT
         [[ -z "$VARIANT" || "$VARIANT" =~ ^[a-z][A-Za-z0-9]{0,60}$ ]] || { echo "::error::android-variant inválida"; exit 1; }
         INIT="$RUNNER_TEMP/sonar-init.gradle"; : > "$INIT"
         if [[ -n "$VARIANT" ]]; then
@@ -464,6 +467,7 @@ runs:
         URL: ${{ steps.result.outputs.dashboard-url }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Quality Gate · STATUS=${STATUS:-—} · URL=${URL:-—}"' EXIT
         case "$STATUS" in
           OK)   echo "Quality Gate OK" ;;
           WARN) echo "::warning::Quality Gate con advertencias: $URL" ;;

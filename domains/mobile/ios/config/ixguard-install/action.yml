@@ -56,7 +56,7 @@ runs:
 
         CURRENT=$(installed_version)
         if [[ "$SKIP" == "true" && "$CURRENT" == "$VERSION" ]] && command -v ixguard >/dev/null; then
-          echo "iXGuard $VERSION ya instalado"
+          printf '\033[90m[SKIP]\033[0m %s\n' "iXGuard $VERSION ya instalado"
           echo "installed=false" >> "$GITHUB_OUTPUT"
         else
           PKG="$RUNNER_TEMP/ixguard-$VERSION.pkg"
@@ -78,3 +78,4 @@ runs:
         [[ -n "$BIN" ]] || { echo "::error::ixguard no quedó en el PATH tras la instalación"; exit 1; }
         echo "path=$BIN" >> "$GITHUB_OUTPUT"
         "$BIN" --version || true
+        printf '\033[32m[OK]\033[0m   %s\n' "iXGuard $VERSION en $BIN"

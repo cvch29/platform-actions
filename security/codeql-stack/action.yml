@@ -38,6 +38,7 @@ runs:
         SCHEME: ${{ inputs.ios-scheme }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Detect language · STACK=${STACK:-—} · SCHEME=${SCHEME:-—}"' EXIT
         if [[ "$STACK" == "ios" ]]; then
           [[ "$SCHEME" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::ios-scheme inválido o vacío (obligatorio con stack ios)"; exit 1; }
         fi

@@ -154,6 +154,7 @@ runs:
           -z "-config scanner.maxScanDurationInMins=${MAX} -config scanner.maxRuleDurationInMins=${RULE} -config connection.timeoutInSecs=15 -config scanner.threadPerHost=${THREADS}" || RC=$?
         [[ "$RC" -ne 124 ]] || { echo "::error::ZAP no terminó en $(( MAX + 15 )) min: se detuvo el contenedor"; exit 1; }
         [[ "$RC" -eq 0 ]] || { echo "::error::ZAP API scan encontró hallazgos bloqueantes o falló (rc=$RC)"; exit 1; }
+        printf '\033[32m[OK]\033[0m   %s\n' "ZAP API scan sin hallazgos bloqueantes · $TARGET"
 
     - name: Summary
       if: always()
@@ -166,6 +167,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -uo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Summary · SCAN_TYPE=${SCAN_TYPE:-—} · TARGET_URL=${TARGET_URL:-—} · SOURCE=${SOURCE:-—} · OAS_TARGET=${OAS_TARGET:-—} · ACTION_PATH=${ACTION_PATH:-—}"' EXIT
         REPORT=$([[ "$SCAN_TYPE" == "api" ]] && echo zap-out/report.json || echo report_json.json)
         [[ -f "$REPORT" ]] || { echo "::warning::ZAP no generó $REPORT: sin resumen de alertas"; exit 0; }
         node "$ACTION_PATH/summary.mjs" "$REPORT" .platform-zap-rules.tsv >> "$GITHUB_STEP_SUMMARY" \

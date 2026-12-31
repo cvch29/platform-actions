@@ -71,4 +71,5 @@ runs:
           echo "::endgroup::"
           echo "- $R \`${d%/}\`" >> "$GITHUB_STEP_SUMMARY"
         done
+        (( FAIL != 0 )) || printf '\033[32m[OK]\033[0m   %s\n' "Terraform fmt, validate y test · $ROOT"
         exit "$FAIL"

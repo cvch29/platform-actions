@@ -74,6 +74,7 @@ runs:
         SHA_ARM64: 69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install yq · YQ_VERSION=${YQ_VERSION:-—} · SHA_AMD64=${SHA_AMD64:-—} · SHA_ARM64=${SHA_ARM64:-—}"' EXIT
         if command -v yq >/dev/null && yq --version 2>&1 | grep -q mikefarah; then
           echo "yq del runner: $(yq --version)"; exit 0
         fi
@@ -134,6 +135,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -uo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Wait for result · NAME=${NAME:-—} · RESULT=${RESULT:-—} · CNS=${CNS:-—} · TO=${TO:-—}"' EXIT
         started=$(date +%s)
         deadline=$(( started + TO ))
         while :; do

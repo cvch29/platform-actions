@@ -54,6 +54,7 @@ runs:
         KIND: ${{ inputs.kind }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Restart · NS=${NS:-—} · NAME=${NAME:-—} · KIND=${KIND:-—}"' EXIT
         if [[ "$KIND" == "auto" ]]; then
           if kubectl -n "$NS" get rollout "$NAME" >/dev/null 2>&1; then KIND=rollout; else KIND=deployment; fi
         fi
@@ -81,6 +82,7 @@ runs:
         AT: ${{ steps.restart.outputs.at }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Wait for healthy · NS=${NS:-—} · NAME=${NAME:-—} · KIND=${KIND:-—} · TIMEOUT=${TIMEOUT:-—} · AT=${AT:-—}"' EXIT
         if [[ "$KIND" == "deployment" ]]; then
           kubectl -n "$NS" rollout status "deployment/$NAME" --timeout="${TIMEOUT}s"
         else

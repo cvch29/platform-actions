@@ -17,6 +17,7 @@ runs:
         ROOT: ${{ inputs.root }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Check · ROOT=${ROOT:-—}"' EXIT
         [[ "$ROOT" =~ ^[A-Za-z0-9_./-]+$ && "$ROOT" != /* && "$ROOT" != *..* && -d "$ROOT" ]] || { echo "::error::root inválido"; exit 1; }
         V=0.25.1; SUM=246f1a3211c9dbbed4c4af82b856dbd40acda78816ac8cdb5203c2869b659c76
         D="$RUNNER_TEMP/terraform-docs"; mkdir -p "$D"

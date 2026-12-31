@@ -66,6 +66,7 @@ runs:
         NAME: ${{ inputs.project-name || inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Estimate · WD=${WD:-—} · MAX=${MAX:-—} · CUR=${CUR:-—} · NAME=${NAME:-—}"' EXIT
         P="$RUNNER_TEMP/tfplan.json"
         terraform -chdir="$WD" show -json tfplan > "$P"
         infracost breakdown --path "$P" --project-name "$NAME" --format json --out-file "$RUNNER_TEMP/infracost.json" --log-level warn

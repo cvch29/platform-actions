@@ -64,3 +64,4 @@ runs:
         { echo "app=kobiton-store:v$VID"; echo "version-id=$VID"; echo "app-id=$AID"; } >> "$GITHUB_OUTPUT"
         { echo "### Kobiton"; echo "| App | Versión | Capability |"; echo "|---|---|---|"
           echo "| ${AID:-—} | $VID | \`kobiton-store:v$VID\` |"; } >> "$GITHUB_STEP_SUMMARY"
+        printf '\033[32m[OK]\033[0m   %s\n' "Subido a Kobiton · kobiton-store:v$VID"

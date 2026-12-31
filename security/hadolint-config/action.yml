@@ -21,6 +21,7 @@ runs:
         DIR: ${{ github.action_path }}/exceptions
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Hadolint config · REPO=${REPO:-—} · BASE=${BASE:-—} · DIR=${DIR:-—}"' EXIT
         [[ "$REPO" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Nombre de repo no soportado: $REPO"; exit 1; }
         OUT="$GITHUB_WORKSPACE/.platform-hadolint.yaml"
         grep -v '^ignored:' "$BASE" > "$OUT"

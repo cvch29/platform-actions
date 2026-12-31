@@ -36,7 +36,7 @@ runs:
         DENIED: ${{ inputs.denied }}
         MODE: ${{ inputs.mode }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · REF=${REF:-—} · DENIED=${DENIED:-—} · MODE=${MODE:-—}"' EXIT
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · REF=${REF:-—} · MODE=${MODE:-—}"' EXIT
         [[ -e "$REF" ]] || { echo "::error::scan-ref no existe"; exit 1; }
         [[ "$MODE" =~ ^(report|block)$ ]] || { echo "::error::mode debe ser report|block"; exit 1; }
         rc=0; grep -E "$DENIED" <<< "" 2>/dev/null || rc=$?
@@ -61,6 +61,7 @@ runs:
         EXCEPTIONS: ${{ inputs.exceptions-file }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Check · MODE=${MODE:-—}"' EXIT
         EXC='[]'
         [[ ! -f "$EXCEPTIONS" ]] || EXC=$(jq -Rnc '[inputs | sub("#.*"; "") | gsub("^\\s+|\\s+$"; "") | select(. != "")]' "$EXCEPTIONS")
         FOUND=$(jq -c --arg rx "$DENIED" --argjson exc "$EXC" '
