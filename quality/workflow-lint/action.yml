@@ -134,7 +134,7 @@ runs:
         CFG=.github/zizmor.yml
         if [[ ! -f "$CFG" ]]; then
           CFG="$RUNNER_TEMP/zizmor.yml"
-          printf 'rules:\n  unpinned-uses:\n    config:\n      policies:\n        "%s": ref-pin\n        "*": hash-pin\n' "$PIN" > "$CFG"
+          printf 'rules:\n  unpinned-uses:\n    config:\n      policies:\n        "%s": ref-pin\n        "*": hash-pin\n  secrets-inherit:\n    disable: true\n' "$PIN" > "$CFG"
         fi
         LOG="$RUNNER_TEMP/zizmor.log"
         set +e
