@@ -1,5 +1,5 @@
 name: backend-ms-java-setup
-description: Configura JDK (Temurin) y Maven con caché de dependencias. El registro corporativo lo configura shared/setup-artifact-registry.
+description: Configura JDK (Temurin) y Maven con caché de dependencias y de la distribución del Maven Wrapper. El registro corporativo lo configura shared/setup-artifact-registry.
 author: DevSecOps
 
 inputs:
@@ -34,3 +34,17 @@ runs:
         cache: ${{ inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && 'maven' || '' }}
         cache-jdk: "false"
         cache-read-only: ${{ inputs.cache != 'write' || github.ref != 'refs/heads/main' }}
+
+    - name: Maven Wrapper cache
+      if: inputs.cache == 'write' && github.ref == 'refs/heads/main' && hashFiles('**/.mvn/wrapper/maven-wrapper.properties') != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper
+        key: maven-wrapper-${{ runner.os }}-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+
+    - name: Maven Wrapper cache · restore
+      if: inputs.cache != 'none' && !startsWith(github.ref, 'refs/tags/') && !(inputs.cache == 'write' && github.ref == 'refs/heads/main') && hashFiles('**/.mvn/wrapper/maven-wrapper.properties') != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper
+        key: maven-wrapper-${{ runner.os }}-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}

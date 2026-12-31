@@ -68,6 +68,29 @@ runs:
           [[ ! "$TAG" =~ ^(pr|nightly|manual)- ]] || { echo "::error::No se publican imágenes de verificación (pr-N, nightly-N, manual-N)"; exit 1; }
         fi
 
+    - name: Docker context
+      shell: bash
+      env:
+        CTX: ${{ inputs.context }}
+        DIST: ${{ inputs.dist-path }}
+        DF: ${{ inputs.dockerfile }}
+      run: |
+        set -euo pipefail
+        IGN="${CTX%/}/.dockerignore"
+        [[ -f "$DF.dockerignore" ]] && IGN="$DF.dockerignore"
+        [[ -f "$IGN" ]] || exit 0
+        REL="${DIST#./}"; REL="${REL%/}"; C="${CTX#./}"; C="${C%/}"
+        if [[ -n "$C" && "$C" != "." ]]; then
+          [[ "$REL" == "$C/"* ]] || exit 0
+          REL="${REL#"$C"/}"
+        fi
+        grep -qxF "!$REL/" "$IGN" && grep -qxF "!$REL/**" "$IGN" && exit 0
+        TOP="${REL%%/*}"
+        if grep -qxE "[[:space:]]*(\*|\*\*|/?$TOP/?|/?$TOP/\*\*?)[[:space:]]*" "$IGN"; then
+          echo "::warning file=$IGN::$IGN excluye $REL/, que es lo que copia el Dockerfile: el build lo incluye igual en este job. Agrega al final del archivo las líneas !$REL/ y !$REL/**"
+        fi
+        printf '\n!%s/\n!%s/**\n' "$REL" "$REL" >> "$IGN"
+
     - name: Reference
       id: ref
       shell: bash

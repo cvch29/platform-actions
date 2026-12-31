@@ -15,7 +15,7 @@ inputs:
   build-command:
     description: "Comando de compilación cuando build-mode es manual."
     required: false
-    default: "mvn -B -ntp -DskipTests package"
+    default: "if [ -f mvnw ] && [ -f .mvn/wrapper/maven-wrapper.properties ]; then bash ./mvnw -B -ntp -DskipTests package; else mvn -B -ntp -DskipTests package; fi"
   queries:
     description: "Suite de queries sin config. Valores permitidos: security-extended | security-and-quality. Con config la define el archivo."
     required: false

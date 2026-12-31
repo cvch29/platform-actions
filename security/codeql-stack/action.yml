@@ -44,7 +44,7 @@ runs:
         SPM=""
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM="-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources "; fi
         case "$STACK" in
-          java)                echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=mvn -B -ntp -DskipTests package" ;;
+          java)                echo "language=java-kotlin";          echo "mode=manual";    echo 'cmd=if [ -f mvnw ] && [ -f .mvn/wrapper/maven-wrapper.properties ]; then bash ./mvnw -B -ntp -DskipTests package; else mvn -B -ntp -DskipTests package; fi' ;;
           gradle)              echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=./gradlew --no-daemon clean assemble -x test --no-build-cache --no-configuration-cache -Pkotlin.incremental=false -Pkotlin.compiler.execution.strategy=in-process" ;;
           android)             echo "language=java-kotlin";          echo "mode=manual";    echo "cmd=" ;;
           nodejs|react-native) echo "language=javascript-typescript"; echo "mode=none";     echo "cmd=" ;;
