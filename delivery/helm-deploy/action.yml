@@ -144,8 +144,19 @@ runs:
         TO: ${{ inputs.timeout-seconds }}
         REV: ${{ steps.deploy.outputs.revision }}
       run: |
-        set -uo pipefail
-        TAG=$(helm get values "$SVC" -n "$NS" --all -o json | jq -r '.image.tag')
+        set -Euo pipefail
+        trap 'echo "::error::Wait for workload falló en la línea $LINENO: $BASH_COMMAND"' ERR
+        VALS=$(helm get values "$SVC" -n "$NS" --all -o json)
+        TAG=$(jq -r '.image.tag' <<<"$VALS")
+        WL=$(jq -r '.service.name // empty' <<<"$VALS")
+        WL="${WL:-$SVC}"
+        [[ "$WL" == "$SVC" ]] || echo "::warning::El release es $SVC pero el chart crea los recursos como $WL (service.name en helm/values-<env>.yml). Usa el mismo nombre para que GitOps, el release y los recursos coincidan"
+        if ! kubectl -n "$NS" get rollout "$WL" >/dev/null 2>&1 && ! kubectl -n "$NS" get deployment "$WL" >/dev/null 2>&1; then
+          echo "::error::kubectl no encuentra un Rollout ni un Deployment $WL en $NS. Respuesta de kubectl y recursos del release:"
+          kubectl -n "$NS" get rollout "$WL" 2>&1 | tail -3 || true
+          helm get manifest "$SVC" -n "$NS" | grep -E '^(kind|  name):' | paste - - || true
+          exit 1
+        fi
         rollback() {
           local r t
           for (( r = REV - 1; r >= 1; r-- )); do
@@ -159,36 +170,41 @@ runs:
           echo "::error::$1 (no hay una revisión anterior con otra imagen)"
           exit 1
         }
-        if kubectl -n "$NS" get rollout "$SVC" >/dev/null 2>&1 && \
-           [[ "$(kubectl -n "$NS" get rollout "$SVC" -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}')" == "$SVC" ]]; then
+        OWNER=$(kubectl -n "$NS" get rollout "$WL" -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}' 2>/dev/null) || OWNER=""
+        if [[ -n "$OWNER" && "$OWNER" != "$SVC" ]]; then
+          echo "::error::El Rollout $WL pertenece al release $OWNER, no a $SVC"
+          exit 1
+        fi
+        if [[ "$OWNER" == "$SVC" ]]; then
           echo "kind=Rollout" >> "$GITHUB_OUTPUT"
           source "$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/rollout-status.sh"
           trap 'rs_summary "Progreso del rollout · $SVC $TAG"' EXIT
           deadline=$(( $(date +%s) + TO ))
           while :; do
-            if rs_rollout "$NS" "$SVC" "$TAG"; then
+            if rs_rollout "$NS" "$WL" "$TAG"; then
               echo "$(date +%T) rollout=$PHASE image=${IMG##*/}$DETAIL"
             else
               PHASE="-"; IMG=""
               echo "$(date +%T) rollout no disponible"
             fi
-            if [[ "$PHASE" == "Degraded" ]] && (( $(date +%s) >= RS_GRACE )) && ! rs_retry_aborted "$NS" "$SVC" "$TAG"; then
-              rs_degraded "$NS" "$SVC"
+            if [[ "$PHASE" == "Degraded" ]] && (( $(date +%s) >= RS_GRACE )) && ! rs_retry_aborted "$NS" "$WL" "$TAG"; then
+              rs_degraded "$NS" "$WL"
               rollback "Rollout Degraded con $TAG: análisis canary fallido o pods sin llegar a Ready"
             fi
             [[ "$PHASE" == "Healthy" && "$IMG" == *":$TAG" ]] && break
-            (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe rollout "$SVC" | tail -40; rollback "Timeout esperando el Rollout"; }
+            (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe rollout "$WL" | tail -40; rollback "Timeout esperando el Rollout"; }
             sleep 15
           done
         else
           echo "kind=Deployment" >> "$GITHUB_OUTPUT"
+          kubectl -n "$NS" get deployment "$WL" >/dev/null 2>&1 || { echo "::error::$WL no es un Rollout de este release ni un Deployment. kubectl -n $NS get rollout $WL:"; kubectl -n "$NS" get rollout "$WL" 2>&1 | tail -5; exit 1; }
           deadline=$(( $(date +%s) + TO ))
           while :; do
-            read -r GEN OBS WANT UPD AVAIL <<<"$(kubectl -n "$NS" get deployment "$SVC" -o jsonpath='{.metadata.generation} {.status.observedGeneration} {.spec.replicas} {.status.updatedReplicas} {.status.availableReplicas}' 2>/dev/null)"
-            IMG=$(kubectl -n "$NS" get deployment "$SVC" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
+            read -r GEN OBS WANT UPD AVAIL <<<"$(kubectl -n "$NS" get deployment "$WL" -o jsonpath='{.metadata.generation} {.status.observedGeneration} {.spec.replicas} {.status.updatedReplicas} {.status.availableReplicas}' 2>/dev/null)"
+            IMG=$(kubectl -n "$NS" get deployment "$WL" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null) || IMG=""
             echo "$(date +%T) deployment image=${IMG##*/} | réplicas nuevas ${UPD:-0}/${WANT:-?} disponibles ${AVAIL:-0}"
             [[ -n "${GEN:-}" && "${OBS:-}" == "$GEN" && "${UPD:-0}" == "${WANT:-x}" && "${AVAIL:-0}" == "${WANT:-x}" && "$IMG" == *":$TAG" ]] && break
-            (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe deployment "$SVC" | tail -40; rollback "El Deployment no quedó disponible"; }
+            (( $(date +%s) < deadline )) || { kubectl -n "$NS" describe deployment "$WL" | tail -40; rollback "El Deployment no quedó disponible"; }
             sleep 10
           done
         fi
