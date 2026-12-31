@@ -93,6 +93,7 @@ runs:
         LIVE: ${{ inputs.liveness-path }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · SUITE=${SUITE:-—} · SVC=${SVC:-—} · ENVIRONMENT=${ENVIRONMENT:-—} · MODE=${MODE:-—} · URL=${URL:-—}"' EXIT
         [[ "$COMMON" =~ ^(auto|none)$ ]] || { echo "::error::common-suite debe ser auto|none"; exit 1; }
         [[ -z "$FRAMEWORK" || "$FRAMEWORK" =~ ^[a-z][a-z0-9-]{1,20}$ ]] || { echo "::error::framework inválido"; exit 1; }
         for p in "$READY" "$LIVE"; do
@@ -194,6 +195,7 @@ runs:
         PORT: ${{ inputs.service-port }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Port-forward · NS=${NS:-—} · SVC=${SVC:-—} · PORT=${PORT:-—}"' EXIT
         nohup kubectl -n "$NS" port-forward "svc/$SVC" 18080:"$PORT" > "$RUNNER_TEMP/pf.log" 2>&1 &
         echo "pid=$!" >> "$GITHUB_OUTPUT"
         CODE=000
@@ -247,6 +249,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Summary · SUITE=${SUITE:-—} · ENVIRONMENT=${ENVIRONMENT:-—} · TEST_SUITE=${TEST_SUITE:-—} · REPORT=${REPORT:-—} · ACTION_PATH=${ACTION_PATH:-—}"' EXIT
         [[ -f "$REPORT" ]] || { echo "::warning::Karate no generó $REPORT"; exit 0; }
         node "$ACTION_PATH/summary.mjs" "$(dirname "$REPORT")" >> "$GITHUB_STEP_SUMMARY" \
           || echo "::warning::No se pudo generar el resumen de Karate: revisa el reporte HTML del artifact"
@@ -259,6 +262,7 @@ runs:
         ARTIFACT_NAME: karate-${{ inputs.suite }}-${{ inputs.environment }}-${{ github.run_id }}-${{ github.run_attempt }}
         ARTIFACT_PATH: .testing/target/karate-reports/
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · reports · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
     - name: Stop port-forward

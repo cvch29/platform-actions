@@ -38,6 +38,7 @@ runs:
       env:
         SEV: ${{ inputs.zizmor-min-severity }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · SEV=${SEV:-—}"' EXIT
         [[ "$SEV" =~ ^(low|medium|high)$ ]] || { echo "::error::zizmor-min-severity inválido"; exit 1; }
         [[ -d .github ]] || { echo "::error::No existe .github (checkout previo requerido)"; exit 1; }
 
@@ -94,6 +95,7 @@ runs:
       id: tools
       shell: bash
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install linters"' EXIT
         python3 -m venv "$RUNNER_TEMP/lint-venv"
         "$RUNNER_TEMP/lint-venv/bin/pip" install --quiet --disable-pip-version-check \
           "actionlint-py==1.7.12.25" "zizmor==1.33.1" "yamllint==1.38.0"

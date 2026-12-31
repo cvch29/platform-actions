@@ -29,6 +29,7 @@ runs:
         DEFAULT_RULESET: ${{ github.action_path }}/spectral.yaml
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Spectral · SPEC=${SPEC:-—} · RULESET=${RULESET:-—} · SEV=${SEV:-—} · DEFAULT_RULESET=${DEFAULT_RULESET:-—}"' EXIT
         [[ -f "$SPEC" && "$SPEC" =~ \.(yml|json)$ ]] || { echo "::error::spec-path debe ser un archivo OpenAPI existente (.yml o .json)"; exit 1; }
         [[ "$SEV" =~ ^(error|warn)$ ]] || { echo "::error::fail-severity debe ser error|warn"; exit 1; }
         RS="${RULESET:-$DEFAULT_RULESET}"

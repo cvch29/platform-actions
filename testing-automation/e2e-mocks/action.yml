@@ -43,6 +43,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · STACK=${STACK:-—} · CONFIG=${CONFIG:-—} · WD=${WD:-—}"' EXIT
         [[ "$STACK" =~ ^(java|nodejs|golang|android|ios|react-native)$ ]] || { echo "::error::stack inválido"; exit 1; }
         [[ -z "$CONFIG" || ( "$CONFIG" =~ ^[A-Za-z0-9._/-]+\.yml$ && "$CONFIG" != *..* ) ]] || { echo "::error::config debe ser una ruta relativa a un .yml"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9._/-]+$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
@@ -78,5 +79,6 @@ runs:
           ${{ inputs.working-directory }}/.e2e/logs/
           ${{ inputs.working-directory }}/.e2e/reports/
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · logs · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

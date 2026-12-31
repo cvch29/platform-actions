@@ -85,6 +85,7 @@ runs:
         HASH: ${{ inputs.expected-plan-hash }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · WD=${WD:-—} · RG=${RG:-—} · SA=${SA:-—} · CT=${CT:-—}"' EXIT
         [[ -f "$WD/versions.tf" || -f "$WD/main.tf" ]] || { echo "::error::$WD no es un root module de Terraform"; exit 1; }
         [[ "$KEY" =~ ^[a-z0-9][a-z0-9/_.-]{1,200}\.tfstate$ ]] || { echo "::error::backend-key inválido"; exit 1; }
         [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::state-resource-group inválido"; exit 1; }
@@ -115,6 +116,7 @@ runs:
         MODULES_TOKEN: ${{ inputs.modules-token }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Init · WD=${WD:-—} · RG=${RG:-—} · SA=${SA:-—} · CT=${CT:-—} · TF_IN_AUTOMATION=${TF_IN_AUTOMATION:-—}"' EXIT
         source "$GITHUB_ACTION_PATH/scripts/modules-auth.sh"
         terraform -chdir="$WD" init -input=false -lockfile=readonly \
           -backend-config="resource_group_name=$RG" -backend-config="storage_account_name=$SA" \
@@ -143,6 +145,7 @@ runs:
         TF_IN_AUTOMATION: "true"
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Plan · WD=${WD:-—} · CMD=${CMD:-—} · LOCK=${LOCK:-—} · HASH=${HASH:-—}"' EXIT
         [[ -n "$GITHUB_TOKEN" ]] || unset GITHUB_TOKEN
         ARGS=(-input=false -no-color "-lock=$LOCK" -lock-timeout=5m -out=tfplan -detailed-exitcode)
         while read -r f; do [[ -z "$f" ]] || ARGS+=("-var-file=$(realpath "$f")"); done <<< "$VARS"
@@ -162,6 +165,7 @@ runs:
         TF_IN_AUTOMATION: "true"
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Apply · WD=${WD:-—} · TF_IN_AUTOMATION=${TF_IN_AUTOMATION:-—}"' EXIT
         [[ -n "$GITHUB_TOKEN" ]] || unset GITHUB_TOKEN
         terraform -chdir="$WD" apply -input=false -no-color -lock-timeout=5m tfplan
 
@@ -173,6 +177,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Outputs · WD=${WD:-—}"' EXIT
         JSON=$(terraform -chdir="$WD" output -json 2>/dev/null | jq -c 'with_entries(select(.value.sensitive | not)) | with_entries(.value = .value.value)') || JSON=""
         [[ -n "$JSON" && "$JSON" != "{}" ]] && HAS=true || { JSON='{}'; HAS=false; }
         echo "json=$JSON" >> "$GITHUB_OUTPUT"

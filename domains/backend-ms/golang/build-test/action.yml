@@ -37,6 +37,7 @@ runs:
         RUN_TESTS: ${{ inputs.run-tests }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · MIN=${MIN:-—} · GV=${GV:-—} · RUN_TESTS=${RUN_TESTS:-—}"' EXIT
         [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
         [[ "$MIN" =~ ^[0-9]{1,3}$ ]] && (( MIN <= 100 )) || { echo "::error::coverage-min fuera de rango"; exit 1; }
         [[ "$GV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::govulncheck-version inválida"; exit 1; }
@@ -46,6 +47,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Verify modules"' EXIT
         go mod verify
         test -z "$(gofmt -l .)" || { echo "::error::Archivos sin gofmt:"; gofmt -l .; exit 1; }
         go vet ./...
@@ -59,6 +61,7 @@ runs:
         TASK: ${{ inputs.build-task }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Test and coverage · MIN=${MIN:-—} · TASK=${TASK:-—}"' EXIT
         [[ "$TASK" =~ ^test(\ [a-zA-Z0-9:._=,/-]+)+$ ]] || { echo "::error::build-task debe ser: test <paquetes y flags>"; exit 1; }
         read -ra ARGS <<< "${TASK#test }"
         go test -race -covermode=atomic -coverprofile=coverage.out "${ARGS[@]}"
@@ -75,4 +78,5 @@ runs:
         GV: ${{ inputs.govulncheck-version }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "govulncheck · GV=${GV:-—}"' EXIT
         go run "golang.org/x/vuln/cmd/govulncheck@$GV" ./...

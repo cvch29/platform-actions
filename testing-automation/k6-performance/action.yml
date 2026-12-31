@@ -65,6 +65,7 @@ runs:
         TO: ${{ inputs.timeout-seconds }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · SVC=${SVC:-—} · NS=${NS:-—} · PORT=${PORT:-—} · PAR=${PAR:-—} · TO=${TO:-—}"' EXIT
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
         [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "::error::namespace inválido"; exit 1; }
         [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || { echo "::error::service-port fuera de rango"; exit 1; }
@@ -99,6 +100,7 @@ runs:
         ATTEMPT: ${{ github.run_attempt }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Create TestRun · SVC=${SVC:-—} · NS=${NS:-—} · PORT=${PORT:-—} · PAR=${PAR:-—} · K6NS=${K6NS:-—}"' EXIT
         NAME="${SVC}-${PROFILE}-${RUN_ID}-${ATTEMPT}"
         NAME="${NAME:0:52}"
         [[ -z "$TARGET" || "$TARGET" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || { echo "::error::target-url inválida"; exit 1; }
@@ -188,5 +190,6 @@ runs:
         NAME: ${{ steps.run.outputs.name }}
         K6NS: ${{ inputs.k6-namespace }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Delete TestRun · NAME=${NAME:-—} · K6NS=${K6NS:-—}"' EXIT
         kubectl -n "$K6NS" delete testrun "$NAME" --ignore-not-found --wait=false
         kubectl -n "$K6NS" delete configmap "$NAME" --ignore-not-found

@@ -37,6 +37,7 @@ runs:
         JAR: ${{ inputs.jar-name }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · JAR=${JAR:-—}"' EXIT
         [[ -z "$JAR" || "$JAR" =~ ^[A-Za-z0-9._-]+\.jar$ ]] || { echo "::error::jar-name inválido"; exit 1; }
 
     - name: Extract runtime
@@ -92,6 +93,7 @@ runs:
         SRC: ${{ steps.extract.outputs.jar }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · dist · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · WORKDIR=${WORKDIR:-—} · LAYOUT=${LAYOUT:-—} · SRC=${SRC:-—}"' EXIT
         ARTIFACT_PATH="$WORKDIR/$SRC"
         [[ "$LAYOUT" == "quarkus" ]] && ARTIFACT_PATH="$WORKDIR/target/quarkus-app/"
         { echo "name=$ARTIFACT_NAME"; echo "path=$ARTIFACT_PATH"; } >> "$GITHUB_OUTPUT"

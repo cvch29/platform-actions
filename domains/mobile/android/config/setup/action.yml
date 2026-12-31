@@ -40,6 +40,7 @@ runs:
         CACHE: ${{ inputs.cache }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · JV=${JV:-—} · GV=${GV:-—} · WD=${WD:-—} · CACHE=${CACHE:-—}"' EXIT
         [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$JV" =~ ^(17|21)$ ]] || { echo "::error::java-version debe ser 17 o 21"; exit 1; }
         [[ "$GV" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::gradle-version inválida"; exit 1; }
@@ -62,6 +63,7 @@ runs:
       env:
         GV: ${{ inputs.gradle-version }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Gradle command · GV=${GV:-—}"' EXIT
         if [[ -x ./gradlew ]]; then { echo "cmd=./gradlew"; echo "wrapper=true"; echo "version="; } >> "$GITHUB_OUTPUT"
         else echo "::warning::Sin Gradle wrapper: se usa la versión fijada por la plataforma. Recomendado: commitear el wrapper."; { echo "cmd=gradle"; echo "wrapper=false"; echo "version=$GV"; } >> "$GITHUB_OUTPUT"; fi
 

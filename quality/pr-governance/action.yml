@@ -39,6 +39,7 @@ runs:
         EVENT: ${{ github.event_name }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · MAX=${MAX:-—} · RC=${RC:-—} · EVENT=${EVENT:-—}"' EXIT
         [[ "$EVENT" == "pull_request" ]] || { echo "::error::pr-governance solo aplica a eventos pull_request"; exit 1; }
         [[ "$MAX" =~ ^[0-9]+$ ]] && (( MAX >= 50 && MAX <= 5000 )) || { echo "::error::max-changed-lines fuera de rango"; exit 1; }
         [[ "$RC" =~ ^(true|false)$ ]] || { echo "::error::require-changelog debe ser true|false"; exit 1; }

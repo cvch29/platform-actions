@@ -37,6 +37,7 @@ runs:
         TIMEOUT: ${{ inputs.timeout-seconds }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · NS=${NS:-—} · NAME=${NAME:-—} · KIND=${KIND:-—} · TIMEOUT=${TIMEOUT:-—}"' EXIT
         DNS='^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
         [[ "$NS" =~ $DNS && ${#NS} -le 63 ]] || { echo "::error::namespace inválido"; exit 1; }
         [[ "$NS" =~ ^(kube-.*|default|argocd|argo-rollouts|istio-system|kyverno|litmus|monitoring)$ ]] && { echo "::error::El namespace $NS es de plataforma"; exit 1; }

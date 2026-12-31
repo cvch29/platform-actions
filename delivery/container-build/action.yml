@@ -56,6 +56,7 @@ runs:
         DIST: ${{ inputs.dist-path }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · NAME=${NAME:-—} · REG=${REG:-—} · TAG=${TAG:-—} · PUSH=${PUSH:-—} · DIST=${DIST:-—}"' EXIT
         [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::image-name inválido"; exit 1; }
         [[ "$PUSH" =~ ^(true|false)$ ]] || { echo "::error::push debe ser true|false"; exit 1; }
         [[ -n "$TAG" ]] || { echo "::error::tag vacío: el output de versión del job validation no llegó. Busca en su log 'Skip output ... since it may contain secret': algún secret (repo, environment u organización) tiene un valor corto contenido en la versión (ej. '1', 'dev', 'pr', 'test'); cámbialo."; exit 1; }
@@ -76,6 +77,7 @@ runs:
         DF: ${{ inputs.dockerfile }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Docker context · CTX=${CTX:-—} · DIST=${DIST:-—} · DF=${DF:-—}"' EXIT
         IGN="${CTX%/}/.dockerignore"
         [[ -f "$DF.dockerignore" ]] && IGN="$DF.dockerignore"
         [[ -f "$IGN" ]] || exit 0
@@ -99,6 +101,7 @@ runs:
         REG: ${{ inputs.registry }}
         PUSH: ${{ inputs.push }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Reference · NAME=${NAME:-—} · REG=${REG:-—} · PUSH=${PUSH:-—}"' EXIT
         [[ -z "$REG" || "$REG" == *.* ]] || REG="$REG.azurecr.io"
         if [[ "$PUSH" == "true" ]]; then echo "image=$REG/$NAME" >> "$GITHUB_OUTPUT"; else echo "image=local/$NAME" >> "$GITHUB_OUTPUT"; fi
 

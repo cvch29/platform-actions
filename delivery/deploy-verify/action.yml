@@ -47,6 +47,7 @@ runs:
         RO: ${{ inputs.rollout }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · REV=${REV:-—} · TS=${TS:-—} · TO=${TO:-—} · APP=${APP:-—} · NS=${NS:-—}"' EXIT
         [[ "$REV" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::gitops-revision debe ser un SHA de 40 caracteres"; exit 1; }
         [[ "$TS" =~ ^(true|false)$ ]] || { echo "::error::trigger-sync debe ser true|false"; exit 1; }
         [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 120 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }

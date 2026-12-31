@@ -51,6 +51,7 @@ runs:
         FAIL: ${{ inputs.fail-on-error }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · BASE_URL=${BASE_URL:-—} · BLUEPRINT=${BLUEPRINT:-—} · IDENTIFIER=${IDENTIFIER:-—}"' EXIT
         [[ "$BASE_URL" =~ ^https://api(\.us)?\.getport\.io$ ]] || { echo "::error::base-url inválida"; exit 1; }
         [[ "$BLUEPRINT" =~ ^(service|release|deployment)$ ]] || { echo "::error::blueprint inválido"; exit 1; }
         [[ "$IDENTIFIER" =~ ^[a-z0-9][a-z0-9._-]{1,99}$ ]] || { echo "::error::identifier inválido"; exit 1; }

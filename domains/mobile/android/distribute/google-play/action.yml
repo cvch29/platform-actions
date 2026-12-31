@@ -54,6 +54,7 @@ runs:
         FV: ${{ inputs.fastlane-version }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · OP=${OP:-—} · PKG=${PKG:-—} · TRACK=${TRACK:-—} · FROM=${FROM:-—} · AAB=${AAB:-—}"' EXIT
         [[ "$OP" =~ ^(upload|promote|halt)$ ]] || { echo "::error::operation inválida"; exit 1; }
         [[ "$PKG" =~ ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$ ]] || { echo "::error::package-name inválido"; exit 1; }
         [[ "$TRACK" =~ ^(internal|alpha|beta|production)$ ]] || { echo "::error::track inválido"; exit 1; }

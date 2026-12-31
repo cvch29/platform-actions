@@ -88,6 +88,7 @@ runs:
         VERSION_CODE: ${{ inputs.version-code }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Signed build · GRADLE=${GRADLE:-—} · TASKS=${TASKS:-—} · VERSION_NAME=${VERSION_NAME:-—} · VERSION_CODE=${VERSION_CODE:-—}"' EXIT
         read -ra T <<< "$TASKS"
         "$GRADLE" --no-daemon "${T[@]}"
 

@@ -32,6 +32,7 @@ runs:
         BUILD_DIR: ${{ inputs.build-dir }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Runtime package · BUILD_DIR=${BUILD_DIR:-—}"' EXIT
         [[ "$BUILD_DIR" =~ ^[A-Za-z0-9._-]+$ && -d "$BUILD_DIR" ]] || { echo "::error::No existe el build '$BUILD_DIR' (ejecutar build-test antes)"; exit 1; }
         rm -rf .dist && mkdir -p .dist
         cp -r "$BUILD_DIR" package.json package-lock.json .dist/
@@ -46,4 +47,5 @@ runs:
         ARTIFACT_NAME: app-build
         ARTIFACT_PATH: ${{ inputs.working-directory }}/.dist/
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · dist · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path=$ARTIFACT_PATH"; } >> "$GITHUB_OUTPUT"

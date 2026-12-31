@@ -56,6 +56,7 @@ runs:
         DIR: ${{ inputs.experiments-dir }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · EXP=${EXP:-—} · NS=${NS:-—} · CNS=${CNS:-—} · TO=${TO:-—} · SVC=${SVC:-—}"' EXIT
         [[ "$DIR" =~ ^[A-Za-z0-9._/-]+$ && "$DIR" != /* && "$DIR" != *..* ]] || { echo "::error::experiments-dir debe ser una ruta relativa al workspace"; exit 1; }
         [[ -f "$DIR/$EXP" ]] || { echo "::error::No existe $DIR/$EXP: falta el checkout de platform-chaos-engineering antes de esta action"; exit 1; }
         [[ "$PROBE_PATH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::probe-path inválido"; exit 1; }
@@ -105,6 +106,7 @@ runs:
         ATTEMPT: ${{ github.run_attempt }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Start ChaosEngine · EXP=${EXP:-—} · NS=${NS:-—} · CNS=${CNS:-—} · SVC=${SVC:-—} · PORT=${PORT:-—}"' EXIT
         RENDERED="$RUNNER_TEMP/engine.yaml"
         sed -e "s#__PROBE_PATH__#$PROBE_PATH#g" -e "s/__SERVICE__/$SVC/g" -e "s/__NAMESPACE__/$NS/g" -e "s/__PORT__/$PORT/g" "$EXP" > "$RENDERED"
         ! grep -qE '__[A-Z_]+__' "$RENDERED" || { echo "::error::Quedaron placeholders sin sustituir en $EXP"; exit 1; }

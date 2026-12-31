@@ -61,6 +61,7 @@ runs:
         HV_LOADED: ${{ env.PLATFORM_SECRETS_HV_LOADED }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Check · service principal · HAS_ID=${HAS_ID:-—} · HAS_TENANT=${HAS_TENANT:-—} · HAS_SUB=${HAS_SUB:-—} · HV_LOADED=${HV_LOADED:-—}"' EXIT
         MISSING=()
         [[ "$HAS_ID" == "true" ]] || MISSING+=(AZURE_CLIENT_ID)
         [[ "$HAS_SECRET" == "true" ]] || MISSING+=(AZURE_CLIENT_SECRET)

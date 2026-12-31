@@ -46,6 +46,7 @@ runs:
         OUT: ${{ inputs.output-dir }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · NS=${NS:-—} · NAME=${NAME:-—} · ENVIRONMENT=${ENVIRONMENT:-—} · LOGS=${LOGS:-—} · TAIL=${TAIL:-—}"' EXIT
         DNS='^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
         [[ "$NS" =~ $DNS && "$NAME" =~ $DNS ]] || { echo "::error::namespace/name inválidos"; exit 1; }
         [[ "$NS" =~ ^(kube-.*|default|argocd|argo-rollouts|istio-system|kyverno|litmus|monitoring)$ ]] && { echo "::error::El namespace $NS es de plataforma"; exit 1; }

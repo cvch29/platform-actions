@@ -110,6 +110,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · STACK=${STACK:-—} · MODE=${MODE:-—} · CACHE=${CACHE:-—} · V=${V:-—} · WD=${WD:-—}"' EXIT
         [[ "$STACK" =~ ^(maven|gradle|npm)$ ]] || { echo "::error::stack debe ser maven|gradle|npm"; exit 1; }
         [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$MODE" =~ ^(verify|package)$ ]] || { echo "::error::mode debe ser verify|package"; exit 1; }
@@ -165,6 +166,7 @@ runs:
         TASK: ${{ inputs.build-task || 'build' }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Build and test · TASK=${TASK:-—}"' EXIT
         [[ "$TASK" =~ ^[a-zA-Z0-9:._=,/-]+(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle"; exit 1; }
         read -ra ARGS <<< "$TASK"
         ./gradlew --no-daemon "${ARGS[@]}"
@@ -201,6 +203,7 @@ runs:
         ARTIFACT_NAME: test-results-${{ github.run_attempt }}
         ARTIFACT_PATH: ${{ steps.tests.outputs.results-path }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · test results · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
     - name: Sonar
@@ -243,6 +246,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Set version · STACK=${STACK:-—} · V=${V:-—} · WD=${WD:-—}"' EXIT
         MVN=(mvn)
         if [[ "$STACK" == "maven" ]]; then
           F=mvnw; [[ "$WD" == "." ]] || F="${WD%/}/mvnw"

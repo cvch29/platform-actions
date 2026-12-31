@@ -28,6 +28,7 @@ runs:
         REF: ${{ inputs.scan-ref }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · SEVERITY=${SEVERITY:-—} · UNFIXED=${UNFIXED:-—} · REF=${REF:-—}"' EXIT
         [[ "$SEVERITY" =~ ^(CRITICAL|CRITICAL,HIGH|CRITICAL,HIGH,MEDIUM)$ ]] || { echo "::error::severity inválido"; exit 1; }
         [[ "$UNFIXED" =~ ^(true|false)$ ]] || { echo "::error::ignore-unfixed debe ser true|false"; exit 1; }
         [[ -e "$REF" ]] || { echo "::error::scan-ref no existe"; exit 1; }

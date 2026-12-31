@@ -26,6 +26,7 @@ runs:
         POLICY: ${{ inputs.policy-path }}
         NS: ${{ inputs.namespace }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · WD=${WD:-—} · POLICY=${POLICY:-—} · NS=${NS:-—}"' EXIT
         for p in "$WD" "$POLICY"; do
           [[ "$p" =~ ^[A-Za-z0-9_./-]+$ && "$p" != /* && "$p" != *..* ]] || { echo "::error::ruta inválida: $p"; exit 1; }
         done
@@ -51,6 +52,7 @@ runs:
         NS: ${{ inputs.namespace }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Evaluate · WD=${WD:-—} · POLICY=${POLICY:-—} · NS=${NS:-—}"' EXIT
         if compgen -G "$POLICY/*_test.rego" > /dev/null; then "$RUNNER_TEMP/conftest/conftest" verify --no-color --policy "$POLICY"; fi
         terraform -chdir="$WD" show -json tfplan > "$RUNNER_TEMP/tfplan.json"
         set +e

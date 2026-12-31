@@ -115,6 +115,7 @@ runs:
         S: ${{ inputs.subscription-id }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Service principal credentials · C=${C:-—} · T=${T:-—} · S=${S:-—}"' EXIT
         CREDS=$(jq -cn --arg c "$C" --arg s "$SECRET" --arg t "$T" --arg sub "$S" \
           '{clientId: $c, clientSecret: $s, tenantId: $t, subscriptionId: $sub}')
         echo "::add-mask::$CREDS"

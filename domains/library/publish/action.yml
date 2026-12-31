@@ -91,6 +91,7 @@ runs:
         WS: ${{ github.workspace }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · STACK=${STACK:-—} · STAGE_IN=${STAGE_IN:-—} · V=${V:-—} · TARGET=${TARGET:-—} · BASE=${BASE:-—}"' EXIT
         [[ "$STACK" =~ ^(maven|gradle|npm|android|ios)$ ]] || { echo "::error::stack debe ser maven|gradle|npm|android|ios"; exit 1; }
         [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::version debe ser X.Y.Z o X.Y.Z-rc.N"; exit 1; }
         [[ "$TARGET" =~ ^(github|nexus)$ ]] || { echo "::error::target debe ser github|nexus"; exit 1; }

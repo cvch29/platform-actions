@@ -26,6 +26,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · NODE_VERSION=${NODE_VERSION:-—} · WD=${WD:-—}"' EXIT
         [[ "$NODE_VERSION" =~ ^(22|24)$ ]] || { echo "::error::node-version debe ser 22 o 24"; exit 1; }
         [[ -f "$WD/package-lock.json" ]] || { echo "::error::$WD/package-lock.json es obligatorio (builds reproducibles con npm ci)"; exit 1; }
 

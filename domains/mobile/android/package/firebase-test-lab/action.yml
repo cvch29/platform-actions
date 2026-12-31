@@ -59,6 +59,7 @@ runs:
         BUCKET: ${{ inputs.results-bucket }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · TYPE=${TYPE:-—} · APP=${APP:-—} · TEST=${TEST:-—} · DEVICES=${DEVICES:-—} · TIMEOUT=${TIMEOUT:-—}"' EXIT
         case "$TYPE" in
           robo) [[ -f "$APP" && "$APP" == *.apk ]] || { echo "::error::app-path debe ser un .apk existente"; exit 1; } ;;
           instrumentation)

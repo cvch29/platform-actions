@@ -40,6 +40,7 @@ runs:
         GOARCH: amd64
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Static binary · TASK=${TASK:-—} · VERSION=${VERSION:-—} · CGO_ENABLED=${CGO_ENABLED:-—} · GOOS=${GOOS:-—} · GOARCH=${GOARCH:-—}"' EXIT
         [[ "$TASK" =~ ^build(\ -[a-zA-Z0-9._=,-]+)*\ \./[A-Za-z0-9/_-]+$ ]] || { echo "::error::build-task debe ser: build <flags> ./<paquete main>"; exit 1; }
         read -ra ARGS <<< "${TASK#build }"
         [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::version inválida"; exit 1; }
@@ -54,4 +55,5 @@ runs:
         ARTIFACT_NAME: app-build
         ARTIFACT_PATH: ${{ inputs.working-directory }}/.dist/
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · dist · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path=$ARTIFACT_PATH"; } >> "$GITHUB_OUTPUT"

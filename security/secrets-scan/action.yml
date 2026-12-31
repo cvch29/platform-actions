@@ -18,6 +18,7 @@ runs:
         MODE: ${{ inputs.scan-mode }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · MODE=${MODE:-—}"' EXIT
         [[ "$MODE" =~ ^(auto|diff|full)$ ]] || { echo "::error::scan-mode debe ser auto|diff|full"; exit 1; }
         git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "::error::Requiere checkout previo (fetch-depth: 0)"; exit 1; }
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0"; exit 1; }
@@ -30,6 +31,7 @@ runs:
         SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install gitleaks · VERSION=${VERSION:-—} · SHA256=${SHA256:-—}"' EXIT
         [[ "$RUNNER_OS" == "Linux" && "$RUNNER_ARCH" == "X64" ]] || { echo "::error::secrets-scan requiere runner Linux x64"; exit 1; }
         DIR="$RUNNER_TEMP/gitleaks"; mkdir -p "$DIR"
         PKG="gitleaks_${VERSION}_linux_x64.tar.gz"

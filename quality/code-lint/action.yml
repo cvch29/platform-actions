@@ -28,6 +28,7 @@ runs:
         DF: ${{ inputs.dockerfile }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · STACK=${STACK:-—} · WD=${WD:-—} · DF=${DF:-—}"' EXIT
         [[ "$STACK" =~ ^(java|golang|ios|npm|none)$ ]] || { echo "::error::stack debe ser java|golang|ios|npm|none"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* && -d "$WD" ]] || { echo "::error::working-directory inválido"; exit 1; }
         [[ -z "$DF" || ( "$DF" =~ ^[A-Za-z0-9_./-]+$ && "$DF" != /* && "$DF" != *..* ) ]] || { echo "::error::dockerfile inválido"; exit 1; }
@@ -137,5 +138,6 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "npm lint"' EXIT
         if jq -e '.scripts.lint' package.json >/dev/null; then npm run lint
         else echo "::warning::package.json sin script lint: agrega uno (ESLint) para que el PR lo ejecute"; fi

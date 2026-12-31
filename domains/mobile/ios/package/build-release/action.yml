@@ -72,6 +72,7 @@ runs:
         PROFILE: ${{ inputs.provisioning-profile-base64 }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Setup keychain"' EXIT
         KC="$RUNNER_TEMP/build.keychain-db"; KC_PASS=$(openssl rand -hex 24)
         echo "::add-mask::$KC_PASS"
         security create-keychain -p "$KC_PASS" "$KC"
@@ -105,6 +106,7 @@ runs:
         WD: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Archive + export IPA · SCHEME=${SCHEME:-—} · BUNDLE_ID=${BUNDLE_ID:-—} · TEAM_ID=${TEAM_ID:-—} · METHOD=${METHOD:-—} · CONF=${CONF:-—}"' EXIT
         [[ "$SCHEME" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::scheme inválido"; exit 1; }
         [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::bundle-id inválido"; exit 1; }
         [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::team-id inválido"; exit 1; }
@@ -148,6 +150,7 @@ runs:
       env:
         KC: ${{ steps.sign.outputs.keychain }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Delete keychain · KC=${KC:-—}"' EXIT
         [[ -n "$KC" ]] && security delete-keychain "$KC" || true
         rm -f "$RUNNER_TEMP/app.mobileprovision"
 
@@ -158,5 +161,6 @@ runs:
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
         ARTIFACT_PATH: ${{ steps.build.outputs.ipa }}
       run: |
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · IPA · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

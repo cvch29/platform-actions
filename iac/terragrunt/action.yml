@@ -55,6 +55,7 @@ runs:
         HASH: ${{ inputs.expected-plan-hash }}
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · WD=${WD:-—} · CMD=${CMD:-—} · LOCK=${LOCK:-—} · HASH=${HASH:-—}"' EXIT
         [[ "$WD" =~ ^[A-Za-z0-9_./-]+$ && "$WD" != /* && "$WD" != *..* && -f "$WD/terragrunt.hcl" ]] || { echo "::error::$WD no es una unidad de Terragrunt"; exit 1; }
         [[ "$CMD" =~ ^(plan|apply)$ ]] || { echo "::error::command debe ser plan|apply"; exit 1; }
         [[ "$LOCK" =~ ^(true|false)$ ]] || { echo "::error::lock debe ser true|false"; exit 1; }
@@ -84,6 +85,7 @@ runs:
         TG_NO_DEPENDENCY_FETCH_OUTPUT_FROM_STATE: "true"
       run: |
         set -euo pipefail
+        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Plan · WD=${WD:-—} · CMD=${CMD:-—} · LOCK=${LOCK:-—} · HASH=${HASH:-—} · TF_IN_AUTOMATION=${TF_IN_AUTOMATION:-—}"' EXIT
         source "$GITHUB_ACTION_PATH/../terraform/scripts/modules-auth.sh"
         export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"; mkdir -p "$TF_PLUGIN_CACHE_DIR"
         find "$WD" -name .terragrunt-cache -prune -exec rm -rf {} +
