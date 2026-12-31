@@ -71,4 +71,6 @@ runs:
     - name: Fortify cleanup
       if: always()
       shell: bash
-      run: rm -rf "$HOME/.fortify"
+      run: |
+        rm -rf "$HOME/.fortify"
+        printf '\033[32m[OK]\033[0m   %s\n' "Limpieza: $HOME/.fortify"

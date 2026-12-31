@@ -182,4 +182,6 @@ runs:
     - name: Cleanup
       if: always()
       shell: bash
-      run: rm -rf .gitops
+      run: |
+        rm -rf .gitops
+        printf '\033[32m[OK]\033[0m   %s\n' "Limpieza: .gitops"

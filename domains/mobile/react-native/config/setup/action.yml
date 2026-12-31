@@ -66,4 +66,6 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         P: ${{ inputs.prebuild-platform }}
-      run: npx expo prebuild --platform "$P" --clean --no-install && { [[ "$P" != "ios" ]] || (cd ios && pod install); }
+      run: |
+        npx expo prebuild --platform "$P" --clean --no-install && { [[ "$P" != "ios" ]] || (cd ios && pod install); }
+        printf '\033[32m[OK]\033[0m   %s\n' "Expo prebuild $P"

@@ -128,7 +128,9 @@ runs:
       shell: bash
       env:
         WD: ${{ inputs.working-directory }}
-      run: terraform -chdir="$WD" validate -no-color
+      run: |
+        terraform -chdir="$WD" validate -no-color
+        printf '\033[32m[OK]\033[0m   %s\n' "terraform validate · $WD"
 
     - name: Plan
       id: plan

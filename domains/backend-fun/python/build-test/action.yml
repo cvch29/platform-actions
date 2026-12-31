@@ -58,7 +58,9 @@ runs:
     - name: Lint
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: .venv/bin/ruff check .
+      run: |
+        .venv/bin/ruff check .
+        printf '\033[32m[OK]\033[0m   %s\n' "ruff sin hallazgos"
 
     - name: Test and coverage
       shell: bash
@@ -77,7 +79,9 @@ runs:
     - name: pip-audit
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: .venv/bin/pip-audit -r requirements.txt --progress-spinner off
+      run: |
+        .venv/bin/pip-audit -r requirements.txt --progress-spinner off
+        printf '\033[32m[OK]\033[0m   %s\n' "pip-audit sin vulnerabilidades"
 
     - name: Artifact · reports
       id: artifact-reports

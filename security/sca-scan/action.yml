@@ -89,4 +89,6 @@ runs:
     - name: Clean exceptions
       if: always()
       shell: bash
-      run: rm -f .platform-trivyignore
+      run: |
+        rm -f .platform-trivyignore
+        printf '\033[32m[OK]\033[0m   %s\n' "Limpieza: .platform-trivyignore"

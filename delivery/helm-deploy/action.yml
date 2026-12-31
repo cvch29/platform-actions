@@ -241,4 +241,6 @@ runs:
     - name: Cleanup
       if: always()
       shell: bash
-      run: rm -rf .helm-deploy
+      run: |
+        rm -rf .helm-deploy
+        printf '\033[32m[OK]\033[0m   %s\n' "Limpieza: .helm-deploy"

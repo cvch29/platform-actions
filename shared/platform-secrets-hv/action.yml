@@ -114,4 +114,6 @@ runs:
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
-      run: echo "PLATFORM_SECRETS_HV_LOADED=$ENVIRONMENT" >> "$GITHUB_ENV"
+      run: |
+        echo "PLATFORM_SECRETS_HV_LOADED=$ENVIRONMENT" >> "$GITHUB_ENV"
+        printf '\033[32m[OK]\033[0m   %s\n' "Secretos HV marcados como cargados ($ENVIRONMENT)"

@@ -107,4 +107,6 @@ runs:
       env:
         DIR: ${{ steps.plan.outputs.module-dir }}
         TF_IN_AUTOMATION: "true"
-      run: terraform -chdir="$DIR" apply -input=false -no-color -lock-timeout=5m tfplan
+      run: |
+        terraform -chdir="$DIR" apply -input=false -no-color -lock-timeout=5m tfplan
+        printf '\033[32m[OK]\033[0m   %s\n' "Apply aplicado · $DIR"

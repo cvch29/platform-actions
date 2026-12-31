@@ -160,4 +160,6 @@ runs:
       env:
         NAME: ${{ steps.engine.outputs.name }}
         CNS: ${{ inputs.chaos-namespace }}
-      run: kubectl -n "$CNS" delete chaosengine "$NAME" --ignore-not-found --wait=false
+      run: |
+        kubectl -n "$CNS" delete chaosengine "$NAME" --ignore-not-found --wait=false
+        printf '\033[32m[OK]\033[0m   %s\n' "ChaosEngine $NAME eliminado"

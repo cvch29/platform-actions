@@ -64,7 +64,9 @@ runs:
     - name: Install
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: pnpm install --frozen-lockfile
+      run: |
+        pnpm install --frozen-lockfile
+        printf '\033[32m[OK]\033[0m   %s\n' "Dependencias instaladas"
 
     - name: Check
       if: inputs.check == 'true'
@@ -80,7 +82,9 @@ runs:
     - name: Build
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: pnpm build
+      run: |
+        pnpm build
+        printf '\033[32m[OK]\033[0m   %s\n' "Build completado"
 
     - name: Changed dist
       id: diff
