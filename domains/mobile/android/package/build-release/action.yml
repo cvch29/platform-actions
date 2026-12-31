@@ -126,7 +126,7 @@ runs:
         APP_ID=$("$AAPT2" dump packagename "$APK")
         [[ "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || { echo "::error::No se pudo leer el applicationId del APK"; exit 1; }
         MAPPING="$MODULE/build/outputs/mapping/$VARIANT/mapping.txt"
-        if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; echo "::notice::Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
+        if [[ -f "$MAPPING" ]]; then MAPPING="$WD/$MAPPING"; else MAPPING=""; printf '\033[36m[INFO]\033[0m %s\n' "Sin mapping.txt (minifyEnabled false): no hay símbolos Android que subir"; fi
         RES=$(grep -rl --include='*.xml' 'com.google.firebase.crashlytics.mapping_file_id' "$MODULE/build/generated" "$MODULE/build/intermediates" 2>/dev/null | grep -i "$VARIANT" | head -1 || true)
         NATIVE=$(find "$MODULE/build/intermediates/merged_native_libs/$VARIANT" -type d -name lib 2>/dev/null | head -1 || true)
         [[ -n "$NATIVE" ]] && find "$NATIVE" -name '*.so' | grep -q . || NATIVE=""

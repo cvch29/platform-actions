@@ -3,13 +3,14 @@ import * as core from '@actions/core';
 import { fail, run, runUrl } from '@platform-actions/lib/action';
 import { request } from '@platform-actions/lib/http';
 import { choice, list, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { buildCard, parsePairs, type Status } from './card.js';
 
 async function main(): Promise<void> {
   const webhook = core.getInput('webhook-url');
   if (!webhook) {
-    core.notice('Sin webhook de Teams (secret TEAMS_WEBHOOK_URL): no se notifica');
+    log.skip('Sin webhook de Teams (secret TEAMS_WEBHOOK_URL): no se notifica');
     return;
   }
   if (

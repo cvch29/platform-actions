@@ -53,7 +53,7 @@ runs:
           f=".github/workflows/${pair%%:*}"
           [[ ! -f "$f" ]] || { echo "::error file=$f::Nombre anterior: renómbralo a ${pair#*:}"; FAIL=1; }
         done
-        (( FAIL == 0 )) && echo "Nombres de workflows OK"
+        (( FAIL == 0 )) && printf '\033[32m[OK]\033[0m   %s\n' "Nombres de workflows OK"
         exit "$FAIL"
 
     - name: Platform config
@@ -87,7 +87,7 @@ runs:
           echo "::error file=renovate.json::renovate.json solo debe tener \"extends\": $EXPECTED (y \$schema); las reglas van en el preset de la organización (excepciones por repo con matchRepositories, vía PR a renovate-config)"
           FAIL=1
         fi
-        (( FAIL == 0 )) && echo "Configuración de plataforma OK"
+        (( FAIL == 0 )) && printf '\033[32m[OK]\033[0m   %s\n' "Configuración de plataforma OK"
         exit "$FAIL"
 
     - name: Install linters
@@ -105,6 +105,7 @@ runs:
         BIN: ${{ steps.tools.outputs.bin }}
       run: |
         "$BIN/yamllint" -d '{extends: relaxed, rules: {line-length: disable, truthy: disable}}' .github/
+        printf '\033[32m[OK]\033[0m   %s\n' "yamllint: sin errores en .github/"
 
     - name: actionlint
       shell: bash
@@ -114,6 +115,7 @@ runs:
         shopt -s nullglob
         files=(.github/workflows/*.yml .github/workflows/*.yaml)
         (( ${#files[@]} == 0 )) || "$BIN/actionlint" -color "${files[@]}"
+        printf '\033[32m[OK]\033[0m   %s\n' "actionlint: ${#files[@]} workflow(s) sin errores"
 
     - name: zizmor
       shell: bash
@@ -137,10 +139,11 @@ runs:
         "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github .github/ 2>&1 | tee "$LOG"
         rc=${PIPESTATUS[0]}
         set -e
-        (( rc != 0 )) || exit 0
+        (( rc != 0 )) || { printf '\033[32m[OK]\033[0m   %s\n' "zizmor: sin hallazgos de severidad $SEV o mayor"; exit 0; }
         if grep -q "no audit was performed" "$LOG" && grep -qiE "no access|couldn't list|not found" "$LOG"; then
-          echo "::warning::zizmor: github.token no puede leer repos internos privados; se auditan sin las reglas online (ref-confusion, impostor-commit, known-vulnerable-actions)"
+          printf '\033[33m[WARN]\033[0m %s\n' "zizmor: github.token no puede leer repos internos privados; se auditan sin las reglas online (ref-confusion, impostor-commit, known-vulnerable-actions)"
           "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github --no-online-audits .github/
+          printf '\033[32m[OK]\033[0m   %s\n' "zizmor: sin hallazgos de severidad $SEV o mayor (sin reglas online)"
         else
           exit "$rc"
         fi
@@ -156,7 +159,7 @@ runs:
         BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
           | grep -vE '^\./' | grep -vE "$INTERNAL" | grep -vE '@[0-9a-f]{40}$' | sort -u || true)
         [[ -z "$BAD" ]] || { echo "::error::Actions de terceros sin SHA de 40 caracteres:"; echo "$BAD"; exit 1; }
-        echo "Pinning OK"
+        printf '\033[32m[OK]\033[0m   %s\n' "Pinning OK"
 
     - name: Official actions
       shell: bash
@@ -170,4 +173,4 @@ runs:
         BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
           | grep -E '^[^./][^/]*/' | grep -vE "$INTERNAL" | grep -vE "$OFFICIAL" | sed 's/@.*//' | sort -u || true)
         [[ -z "$BAD" ]] || { echo "::error::Actions no oficiales (crear una action propia en platform-actions):"; echo "$BAD"; exit 1; }
-        echo "Actions oficiales OK"
+        printf '\033[32m[OK]\033[0m   %s\n' "Actions oficiales OK"

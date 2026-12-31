@@ -157,7 +157,7 @@ runs:
             PATHS+=("common/$COMMON")
             echo "Suite común: services/common/$COMMON"
           else
-            echo "::notice::No hay suite común para $DOMINIO-$TECH${FRAMEWORK:+ ($FRAMEWORK)}: solo se corren las pruebas del servicio"
+            printf '\033[36m[INFO]\033[0m %s\n' "No hay suite común para $DOMINIO-$TECH${FRAMEWORK:+ ($FRAMEWORK)}: solo se corren las pruebas del servicio"
           fi
         fi
         MISSING=()

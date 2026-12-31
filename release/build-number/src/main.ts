@@ -4,6 +4,7 @@ import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { destinations, lastReserved, MAX_BUILD, nextBuild, olderThan } from '@platform-actions/lib/build-number';
 import { client, message, splitRepo, status, type GitHub } from '@platform-actions/lib/github';
 import { bool, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 const ATTEMPTS = 10;
 
@@ -63,6 +64,7 @@ async function main(): Promise<void> {
   if (!reserve && build > MAX_BUILD) fail(`build-number ${build} supera el máximo de versionCode (${MAX_BUILD})`);
 
   core.setOutput('build-number', String(build));
+  log.ok(`build-number ${build}${reserve ? ` reservado (tag build/${build})` : ' (sin reservar)'}`);
   const tag = reserve
     ? [
         `<code>build/${build}</code>`,

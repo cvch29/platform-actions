@@ -22,4 +22,5 @@ runs:
         [[ "$LIB" =~ ^[A-Za-z0-9._/:\ -]+$ ]] || { echo "::error::Ruta no soportada: $LIB"; exit 1; }
         command -v jq >/dev/null && command -v curl >/dev/null || { echo "::error::github-api requiere curl y jq en el runner"; exit 1; }
         echo "GITHUB_API_SH=$LIB" >> "$GITHUB_ENV"
+        printf '\033[32m[OK]\033[0m   %s\n' "Cliente de la API de GitHub listo (curl + jq)"
         echo "path=$LIB" >> "$GITHUB_OUTPUT"

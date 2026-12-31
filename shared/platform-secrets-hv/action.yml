@@ -79,16 +79,15 @@ runs:
         LAYERS+=("apps/$APP.yml")
         FILES=""
         for l in "${LAYERS[@]}"; do
-          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'
-          else
-            echo "::warning::No existe secrets-hv/$l en platform-workflows: se omite esa capa y se continúa con la siguiente."
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; printf '\033[32m[OK]\033[0m   secrets-hv/%s\n' "$l"
+          else printf '\033[90m[SKIP]\033[0m secrets-hv/%s no existe en platform-workflows: se omite esa capa\n' "$l"
           fi
         done
         FILES="${FILES%$'\n'}"
-        [[ -n "$FILES" ]] || echo "::notice::Sin secretos de plataforma: no hay ninguno de ${LAYERS[*]/#/secrets-hv/}"
+        [[ -n "$FILES" ]] || printf '\033[36m[INFO]\033[0m Sin secretos de plataforma: no hay ninguno de %s\n' "${LAYERS[*]/#/secrets-hv/}"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        echo "secrets-hv · $APP · $ENVIRONMENT (de general a específico; gana el último): ${FILES//$'\n'/, }"
+        [[ -z "$FILES" ]] || printf '\033[36m[INFO]\033[0m secrets-hv · %s · %s: %s capa(s) de %s (de general a específico; gana el último)\n' "$APP" "$ENVIRONMENT" "$(grep -c . <<<"$FILES" || true)" "${#LAYERS[@]}"
 
     - name: HashiCorp Vault login
       id: vault-login

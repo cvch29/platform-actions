@@ -12,8 +12,12 @@ inputs:
     description: "Ambiente. Valores permitidos: dev | qa | prod."
     required: true
   service-name:
-    description: "Nombre del servicio (kebab-case)."
+    description: "Nombre del servicio (kebab-case). Es el único origen del nombre: release, recursos (service.name del chart) e imagen."
     required: true
+  namespace:
+    description: "Namespace del servicio (input namespace del caller). Vacío = el de app.yml."
+    required: false
+    default: ""
   token:
     description: "Token con contents read sobre platform-charts y el repo del servicio."
     required: true
@@ -28,7 +32,7 @@ inputs:
   timeout-seconds:
     description: "Tiempo máximo de espera del despliegue (120-3600)."
     required: false
-    default: "900"
+    default: "120"
 
 outputs:
   revision:
@@ -51,6 +55,7 @@ runs:
         GP: ${{ inputs.gitops-path }}
         ENVIRONMENT: ${{ inputs.environment }}
         SVC: ${{ inputs.service-name }}
+        NS_IN: ${{ inputs.namespace }}
         TO: ${{ inputs.timeout-seconds }}
         CHARTS: ${{ inputs.charts-repository || format('{0}/platform-charts', github.repository_owner) }}
         HV: ${{ inputs.helm-version }}
@@ -66,6 +71,11 @@ runs:
         get() { sed -n "s/^$1:[[:space:]]*//p" "$DIR/app.yml" | tr -d "\"'" | head -1; }
         DEPLOYER=$(get deployer); NS=$(get namespace); CHART_REV=$(get chartRevision); SRC_REV=$(get sourceRevision); SRC_REPO=$(get sourceRepo)
         [[ "${DEPLOYER:-argocd}" == "helm" ]] || { echo "::error::$DIR/app.yml tiene deployer ${DEPLOYER:-argocd}: lo despliega Argo CD, no helm-deploy"; exit 1; }
+        if [[ -n "$NS_IN" ]]; then
+          [[ "$NS_IN" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]] || { echo "::error::namespace inválido: $NS_IN"; exit 1; }
+          [[ "$NS" == "$NS_IN" ]] || echo "::warning file=$DIR/app.yml::app.yml tiene namespace '$NS' pero el caller indica '$NS_IN': se usa el del caller (gitops-promote lo sincroniza en app.yml)"
+          NS="$NS_IN"
+        fi
         [[ "$NS" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]] || { echo "::error::namespace inválido en app.yml"; exit 1; }
         [[ "$CHART_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::chartRevision inválido en app.yml"; exit 1; }
         [[ "$SRC_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::sourceRevision inválido en app.yml"; exit 1; }
@@ -76,6 +86,8 @@ runs:
           echo "source-repository=$SRC"; echo "charts-repository=$CHARTS"
           echo "platform-values=$GP/envs/$ENVIRONMENT/_platform.yml"; echo "values=$DIR/values.yml"
         } >> "$GITHUB_OUTPUT"
+        printf '\033[36m[INFO]\033[0m %s\n' "Servicio $SVC · namespace $NS · ambiente $ENVIRONMENT"
+        printf '\033[36m[INFO]\033[0m %s\n' "Chart $CHARTS@$CHART_REV · values del servicio en $SRC@$SRC_REV"
 
     - name: Checkout chart
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,10 +121,12 @@ runs:
       run: |
         set -euo pipefail
         kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
-        kubectl label namespace "$NS" --overwrite pod-security.kubernetes.io/enforce=restricted
+        kubectl label namespace "$NS" --overwrite pod-security.kubernetes.io/enforce=restricted >/dev/null
         if kubectl get crd virtualservices.networking.istio.io >/dev/null 2>&1; then
-          kubectl label namespace "$NS" --overwrite istio-injection=enabled
+          kubectl label namespace "$NS" --overwrite istio-injection=enabled >/dev/null
+          printf '\033[36m[INFO]\033[0m %s\n' "Namespace $NS con inyección de Istio"
         fi
+        printf '\033[32m[OK]\033[0m   %s\n' "Namespace $NS listo (pod-security restricted)"
 
     - name: Helm upgrade
       id: deploy
@@ -128,12 +142,25 @@ runs:
         set -euo pipefail
         CHART=.helm-deploy/charts/charts/microservice-base
         ARGS=()
+        svc_name() { awk '/^service:[[:space:]]*\{/{if(match($0,/name:[[:space:]]*[^,} ]+/)){v=substr($0,RSTART,RLENGTH);sub(/name:[[:space:]]*/,"",v);gsub(/["\047]/,"",v);print v};exit} /^service:/{f=1;next} f&&/^[^[:space:]#]/{exit} f&&/^  name:/{sub(/^  name:[[:space:]]*/,"");sub(/[[:space:]]+#.*/,"");gsub(/["\047[:space:]]/,"");print;exit}' "$1"; }
+        BAD=0
         for f in ".helm-deploy/service/helm/values-$ENVIRONMENT.yml" "$PLATFORM_VALUES" "$GITOPS_VALUES"; do
-          if [[ -f "$f" ]]; then ARGS+=(-f "$f"); else echo "::notice::Sin $f"; fi
+          if [[ -f "$f" ]]; then ARGS+=(-f "$f"); else printf '\033[36m[INFO]\033[0m %s\n' "Sin $f"; continue; fi
+          N=$(svc_name "$f")
+          if [[ -n "$N" && "$N" != "$SVC" ]]; then
+            echo "::error file=$f::service.name '$N' no coincide con el servicio '$SVC' (service-name del caller o nombre del repo). Quita service.name de $f: el pipeline lo pone"
+            BAD=1
+          elif [[ -n "$N" ]]; then
+            printf '\033[36m[INFO]\033[0m %s\n' "service.name ya no es necesario en $f: el pipeline usa service-name ($SVC)"
+          fi
         done
-        helm upgrade "$SVC" "$CHART" --install --namespace "$NS" "${ARGS[@]}" \
+        (( BAD == 0 )) || exit 1
+        printf '\033[36m[INFO]\033[0m %s\n' "helm upgrade $SVC en $NS (timeout ${TO}s) con ${ARGS[*]} --set service.name=$SVC"
+        helm upgrade "$SVC" "$CHART" --install --namespace "$NS" "${ARGS[@]}" --set "service.name=$SVC" \
           --take-ownership --server-side=false --rollback-on-failure --wait=legacy --timeout "${TO}s" --history-max 10
-        echo "revision=$(helm status "$SVC" -n "$NS" -o json | jq -r '.version')" >> "$GITHUB_OUTPUT"
+        REV=$(helm status "$SVC" -n "$NS" -o json | jq -r '.version')
+        echo "revision=$REV" >> "$GITHUB_OUTPUT"
+        printf '\033[32m[OK]\033[0m   %s\n' "Release $SVC instalado (revisión $REV): se espera que el workload quede listo"
 
     - name: Wait for workload
       id: verify
@@ -208,6 +235,7 @@ runs:
             sleep 10
           done
         fi
+        printf '\033[32m[OK]\033[0m   %s\n' "$WL listo con $TAG en $NS (revisión $REV)"
         echo "### Helm · $SVC $TAG → \`$NS\` (revisión $REV)" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Cleanup

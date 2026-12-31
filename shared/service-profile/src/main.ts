@@ -5,6 +5,7 @@ import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { serviceProfile, type FileReader } from '@platform-actions/lib/framework';
+import { log } from '@platform-actions/lib/log';
 
 import { summaryRows } from './summary.js';
 
@@ -29,7 +30,7 @@ async function main(): Promise<void> {
   const p = serviceProfile(stack, repoReader(resolve(wd)));
   for (const w of p.warnings) core.warning(`${p.config || 'configuración'}: ${w}`);
   if (['java', 'nodejs', 'golang'].includes(stack) && !p.framework) {
-    core.notice(`No se reconoció el framework del servicio (${stack}): las rutas de health y OpenAPI quedan vacías`);
+    log.warn(`No se reconoció el framework del servicio (${stack}): las rutas de health y OpenAPI quedan vacías`);
   }
 
   core.setOutput('framework', p.framework);
@@ -39,6 +40,9 @@ async function main(): Promise<void> {
   core.setOutput('port-env', p.portEnv);
   core.setOutput('openapi-file', p.openapiFile);
   core.setOutput('config', p.config);
+  log.ok(
+    `Perfil ${stack}: framework ${p.framework || '—'} · readiness ${p.readinessPath || '—'} · liveness ${p.livenessPath || '—'} · OpenAPI ${p.openapiPath || p.openapiFile || '—'}`,
+  );
   if (core.getInput('summary') === 'false' || !p.framework) return;
 
   await core.summary

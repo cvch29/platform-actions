@@ -133,7 +133,7 @@ runs:
         NAME="$(jq -r '.id + "-" + .name' "$R")"
         MODE="$(jq -r '.mode' "$R")"
         skip() {
-          echo "::notice::$NAME: $1"
+          printf '\033[36m[INFO]\033[0m %s\n' "$NAME: $1"
           echo "### Chaos $NAME ($PLATFORM): Skipped · $1" >> "$GITHUB_STEP_SUMMARY"
           { echo "verdict=Skipped"; echo "applies=false"; echo "name=$NAME"; } >> "$GITHUB_OUTPUT"
           exit 0

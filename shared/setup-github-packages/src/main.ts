@@ -7,6 +7,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { GITHUB_MAVEN_IDS_ENV, MAVEN_REPO_ID, pomGithubRepoIds } from '@platform-actions/lib/dependency-config';
 import { list } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import {
   detect,
@@ -55,7 +56,7 @@ async function main(): Promise<void> {
   core.setOutput('maven-url', '');
   const token = core.getInput('token');
   if (!token) {
-    core.notice('Sin token (GH_PACKAGES_TOKEN): GitHub Packages no se configura');
+    log.skip('Sin token (GH_PACKAGES_TOKEN): GitHub Packages no se configura');
     return;
   }
   core.setSecret(token);

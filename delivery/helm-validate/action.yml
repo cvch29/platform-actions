@@ -6,7 +6,7 @@ author: DevSecOps
 
 inputs:
   service-name:
-    description: "Nombre del servicio (kebab-case, ej. ms-products)."
+    description: "Nombre del servicio (kebab-case, ej. ms-products). Se inyecta como service.name: los values no lo necesitan y, si lo traen distinto, falla."
     required: true
   values-dir:
     description: "Directorio con los values del servicio por ambiente. Solo admite values-dev.yml, values-qa.yml y values-prod.yml (completos, extensión .yml)."
@@ -95,6 +95,21 @@ runs:
         CHART="$PC/charts/microservice-base"
         [[ -z "$REG" || "$REG" == *.* ]] || REG="$REG.azurecr.io"
         mkdir -p "$OUT"
+        svc_name() { awk '/^service:[[:space:]]*\{/{if(match($0,/name:[[:space:]]*[^,} ]+/)){v=substr($0,RSTART,RLENGTH);sub(/name:[[:space:]]*/,"",v);gsub(/["\047]/,"",v);print v};exit} /^service:/{f=1;next} f&&/^[^[:space:]#]/{exit} f&&/^  name:/{sub(/^  name:[[:space:]]*/,"");sub(/[[:space:]]+#.*/,"");gsub(/["\047[:space:]]/,"");print;exit}' "$1"; }
+        BAD=0
+        for env in $ENVS; do
+          for f in "$VD/values-$env.yml" ${GP:+"$GP/envs/$env/$SVC/values.yml"}; do
+            [[ -f "$f" ]] || continue
+            N=$(svc_name "$f")
+            if [[ -n "$N" && "$N" != "$SVC" ]]; then
+              echo "::error file=$f::service.name '$N' no coincide con el servicio '$SVC' (service-name del caller o nombre del repo). Quita service.name de $f: el pipeline lo pone"
+              BAD=1
+            elif [[ -n "$N" ]]; then
+              printf '\033[36m[INFO]\033[0m %s\n' "service.name ya no es necesario en $f: el pipeline usa service-name ($SVC)"
+            fi
+          done
+        done
+        (( BAD == 0 )) || exit 1
         for env in $ENVS; do
           case "$env" in dev) TAG=v0.0.0-dev.0 ;; qa) TAG=v0.0.0-rc.0 ;; *) TAG=v0.0.0 ;; esac
           printf 'image:\n  tag: %s\n' "$TAG" > "$RUNNER_TEMP/lint-tag-$env.yml"
@@ -102,7 +117,8 @@ runs:
           ARGS=(-f "$RUNNER_TEMP/lint-tag-$env.yml" -f "$VD/values-$env.yml")
           if [[ -n "$GP" && -f "$GP/envs/$env/_platform.yml" ]]; then ARGS+=(-f "$GP/envs/$env/_platform.yml"); fi
           if [[ -n "$GP" && -f "$GP/envs/$env/$SVC/values.yml" ]]; then ARGS+=(-f "$GP/envs/$env/$SVC/values.yml")
-          else echo "::notice::$SVC no tiene envs/$env/$SVC/values.yml en GitOps (aún no se despliega en $env): se valida con image.tag $TAG de ejemplo"; fi
+          else printf '\033[36m[INFO]\033[0m %s\n' "$SVC no tiene envs/$env/$SVC/values.yml en GitOps (aún no se despliega en $env): se valida con image.tag $TAG de ejemplo"; fi
+          ARGS+=(--set "service.name=$SVC")
           echo "::group::Render $env"
           helm lint --strict "$CHART" "${ARGS[@]}"
           helm template "$SVC" "$CHART" -n "$SVC" "${ARGS[@]}" > "$OUT/$env.yaml"

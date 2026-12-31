@@ -77,6 +77,7 @@ runs:
           core.setOutput('workflows', String(isWf));
           core.setOutput('docs-only', String(docsOnly));
           core.setOutput('ci-only', String(ciOnly));
+          core.info(`\u001b[32m[OK]\u001b[0m   Cambios: ${unknown ? `sin diff (${source || 'sin diff'}): se ejecutan todas las validaciones` : `${files.length} archivo(s)`} · app ${isApp || other.length > 0} · CI ${isWf} · solo docs ${docsOnly} · solo CI ${ciOnly}`);
           await core.summary.addHeading('Cambios detectados', 3).addTable([
             [{data: 'Categoría', header: true}, {data: 'Valor', header: true}],
             ['Archivos', unknown ? `— (${source || 'sin diff'}: se ejecutan todas las validaciones)` : String(files.length)],

@@ -63,12 +63,12 @@ runs:
             | [.repo_property_cp_vertical, (.repo_property_cp_squad // .repo_property_cp_team), .repo_property_cp_technology, .environment]
             | if any(. == null or . == "") then "" else join("/") end' <<< "$TOKEN")
           if [[ -z "$KEY" ]]; then
-            echo "::notice::El token no trae cp_vertical, cp_squad o cp_team, cp_technology y environment: se usa client-id"
+            printf '\033[36m[INFO]\033[0m %s\n' "El token no trae cp_vertical, cp_squad o cp_team, cp_technology y environment: se usa client-id"
           elif FOUND=$(jq -ce --arg k "$KEY" '.[$k] // empty' <<< "$IDENTITIES"); then
             CLIENT=$(jq -r '.client_id' <<< "$FOUND"); KV=$(jq -r '.key_vault // ""' <<< "$FOUND")
             echo "Azure login · identidad $KEY"
           elif [[ -n "$C" ]]; then
-            echo "::notice::No hay identidad para $KEY en identities: se usa client-id"; KEY=""
+            printf '\033[36m[INFO]\033[0m %s\n' "No hay identidad para $KEY en identities: se usa client-id"; KEY=""
           else
             echo "::error::No hay identidad para $KEY: pedir el alta con el workflow github-identity de platform-infrastructure"; exit 1
           fi
@@ -92,7 +92,7 @@ runs:
           echo "::error::auth-type service-principal requiere client-secret"; exit 1
         fi
         if [[ "$MODE" == "oidc" && "$HAS_SECRET" == "true" ]]; then
-          echo "::notice::auth-type oidc: client-secret se ignora"
+          printf '\033[36m[INFO]\033[0m %s\n' "auth-type oidc: client-secret se ignora"
         fi
         echo "Azure login · $MODE"
 

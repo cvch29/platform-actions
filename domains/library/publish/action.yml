@@ -183,7 +183,7 @@ runs:
             done
             PKG=$(IFS=,; echo "${COORDS[*]}")
             if (( FOUND == ${#POMS[@]} )); then
-              PUBLISHED=false; echo "::notice::$PKG ya está publicado (no se vuelve a subir)"
+              PUBLISHED=false; printf '\033[36m[INFO]\033[0m %s\n' "$PKG ya está publicado (no se vuelve a subir)"
             elif (( FOUND > 0 )); then
               echo "::error::$V está publicado solo en parte ($FOUND de ${#POMS[@]} artefactos): revisa el registro antes de reintentar"; exit 1
             else
@@ -211,7 +211,7 @@ runs:
             fi
             PKG="$NAME@$V"
             if [[ "$(npm view "$PKG" version --userconfig "$NPMRC" --registry "$REG" 2>/dev/null || true)" == "$V" ]]; then
-              PUBLISHED=false; echo "::notice::$PKG ya está publicado (no se vuelve a subir)"
+              PUBLISHED=false; printf '\033[36m[INFO]\033[0m %s\n' "$PKG ya está publicado (no se vuelve a subir)"
             else
               npm publish "${TGZ[0]}" --userconfig "$NPMRC" --registry "$REG" --tag "$DIST" --ignore-scripts
             fi ;;
@@ -226,7 +226,7 @@ runs:
               PUBLISHED=false
               curl -fsS -K "$CFG" -o "$RUNNER_TEMP/published.zip" "$URL"
               SUM=$(shasum -a 256 "$RUNNER_TEMP/published.zip" | cut -d' ' -f1)
-              echo "::notice::$NAME $V ya está en el registro (no se vuelve a subir; se usa su checksum)"
+              printf '\033[36m[INFO]\033[0m %s\n' "$NAME $V ya está en el registro (no se vuelve a subir; se usa su checksum)"
             else
               SUM=$(shasum -a 256 "$STAGE/$ZIP" | cut -d' ' -f1)
               curl -fsS -K "$CFG" --upload-file "$STAGE/$ZIP" "$URL" -o /dev/null

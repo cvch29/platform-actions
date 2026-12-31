@@ -57,7 +57,7 @@ runs:
               if grep -qE '^[a-z]+(\([^)]*\))?!: |^BREAKING[ -]CHANGE' <<<"$LOG"; then VERSION="$((MA + 1)).0.0"; BUMP="major"
               elif grep -qE '^feat(\([^)]*\))?: ' <<<"$LOG"; then VERSION="$MA.$((MI + 1)).0"; BUMP="minor"
               else VERSION="$MA.$MI.$((PA + 1))"; BUMP="patch"; fi
-              echo "::notice::v$MA.$MI.$PA ya certificada: próxima versión $VERSION ($BUMP según los commits desde el tag)"
+              printf '\033[36m[INFO]\033[0m %s\n' "v$MA.$MI.$PA ya certificada: próxima versión $VERSION ($BUMP según los commits desde el tag)"
             fi
             TAG="v$VERSION-$MODE.$RUN_NUMBER" ;;
           rc|final)
@@ -74,4 +74,5 @@ runs:
             fi ;;
         esac
         { echo "version=$VERSION"; echo "tag=$TAG"; echo "rc-tag=$RC_TAG"; } >> "$GITHUB_OUTPUT"
+        printf '\033[32m[OK]\033[0m   %s\n' "Versión $TAG (modo $MODE, CHANGELOG $VERSION)${RC_TAG:+ desde $RC_TAG}"
         echo "### Versión: \`$TAG\` ${RC_TAG:+(desde $RC_TAG)}" >> "$GITHUB_STEP_SUMMARY"

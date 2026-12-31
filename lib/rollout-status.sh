@@ -125,7 +125,7 @@ rs_retry_aborted() {
   [[ "$abort" == "true" ]] || return 1
   [[ "$img" == *":$tag" || "$img" == *":$tag@"* ]] || return 1
   [[ "$at" == "-" ]] || (( $(date -d "$at" +%s 2>/dev/null || echo 0) < RS_START )) || return 1
-  echo "::notice::El Rollout quedó abortado por un intento anterior con $tag: se reintenta"
+  printf '\033[36m[INFO]\033[0m %s\n' "El Rollout quedó abortado por un intento anterior con $tag: se reintenta"
   kubectl -n "$ns" patch rollout "$ro" --subresource=status --type merge -p '{"status":{"abort":false}}' || return 1
   RS_RETRIED=1
   RS_GRACE=$(( $(date +%s) + 45 ))

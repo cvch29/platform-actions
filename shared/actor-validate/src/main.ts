@@ -3,6 +3,7 @@ import * as core from '@actions/core';
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, splitRepo, tolerant } from '@platform-actions/lib/github';
 import { bool, list, RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 import { teamRole } from '@platform-actions/lib/ownership';
 import { verticalTeams } from '@platform-actions/lib/teams';
 
@@ -30,7 +31,7 @@ async function main(): Promise<void> {
   const ok = async (mode: string, requester: string) => {
     core.setOutput('mode', mode);
     core.setOutput('requester', requester);
-    core.info(`Ejecutor autorizado (${mode}): ${requester}`);
+    log.ok(`Ejecutor autorizado (${mode}): ${requester}`);
     await core.summary.addRaw(`Ejecutor autorizado (${mode}): ${requester}`, true).write();
   };
 

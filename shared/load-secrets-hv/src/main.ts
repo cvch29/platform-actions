@@ -5,6 +5,7 @@ import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { bool } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 import { masks, render, safePath } from '@platform-actions/lib/secrets';
 import { skipTlsVerify, vaultUrl } from '@platform-actions/lib/vault';
 
@@ -39,7 +40,7 @@ async function main(): Promise<void> {
     .map((l) => l.trim())
     .filter(Boolean);
   if (!files.length) fail('config-files no tiene archivos');
-  skipTlsVerify(bool('tls-skip-verify'), (msg) => core.info(msg));
+  skipTlsVerify(bool('tls-skip-verify'), log.warn);
   const token = core.getInput('vault-token');
   if (token) core.setSecret(token);
   const u = vaultUrl(core.getInput('vault-url'));
@@ -60,7 +61,7 @@ async function main(): Promise<void> {
     fail(e instanceof Error ? e.message : String(e));
   }
   if (!groups.length) {
-    core.info('Sin secretos de HashiCorp Vault declarados');
+    log.skip('Sin secretos de HashiCorp Vault declarados');
     await revokeToken(url, token);
     return;
   }
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
       core.warning(`No se cargaron ${envs} de ${where}: ${authError}`);
       continue;
     }
+    log.info(`Leyendo ${where} (${envs})`);
     const r = await readPath(url, prefix, g.path, token);
     if ('error' in r) {
       failed++;
@@ -113,10 +115,10 @@ async function main(): Promise<void> {
   }
 
   if (loaded.length) {
-    core.info(`Secretos de HashiCorp Vault cargados (${prefix}):`);
+    log.ok(`Secretos de HashiCorp Vault cargados (${prefix}):`);
     for (const line of table(loaded)) core.info(line);
-  } else core.info(`No se cargó ningún secreto de HashiCorp Vault (${prefix})`);
-  if (failed) core.notice(`${failed} path(s) de Vault sin cargar completos: el job continúa sin esas variables`);
+  } else log.warn(`No se cargó ningún secreto de HashiCorp Vault (${prefix})`);
+  if (failed) log.warn(`${failed} path(s) de Vault sin cargar completos: el job continúa sin esas variables`);
   await revokeToken(url, token);
   core.setOutput('names', loaded.flatMap(([, v]) => v.split(', ')).join(','));
 }

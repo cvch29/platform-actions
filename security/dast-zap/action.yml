@@ -111,7 +111,7 @@ runs:
         grep -Eq '(^|[{,[:space:]])"?(openapi|swagger)"?[[:space:]]*:' "$FILE" || { echo "::error::$FILE no parece un OpenAPI (falta openapi: o swagger:)"; exit 1; }
         EXT="${FILE##*.}"
         cp "$FILE" "zap-out/openapi.$EXT"
-        if [[ -n "$OAS" ]]; then echo "::notice::El servicio no publica el OpenAPI en ${OAS} (HTTP ${CODE}): ZAP usa $FILE del repo contra ${URL}"; else echo "ZAP usa $FILE del repo contra ${URL}"; fi
+        if [[ -n "$OAS" ]]; then printf '\033[36m[INFO]\033[0m %s\n' "El servicio no publica el OpenAPI en ${OAS} (HTTP ${CODE}): ZAP usa $FILE del repo contra ${URL}"; else echo "ZAP usa $FILE del repo contra ${URL}"; fi
         { echo "source=file"; echo "target=openapi.$EXT"; } >> "$GITHUB_OUTPUT"
 
     - name: ZAP API scan

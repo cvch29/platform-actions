@@ -3,6 +3,7 @@ import * as core from '@actions/core';
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, message, splitRepo } from '@platform-actions/lib/github';
 import { list, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { DEFAULT_EXPECTED, domainOf, normalize, ownerGroup, rows } from './properties.js';
 
@@ -31,6 +32,9 @@ async function main(): Promise<void> {
   core.setOutput('technology', props.cp_technology ?? '');
   core.setOutput('stack', props.cp_technology ?? '');
   core.setOutput('dominio', dominio);
+  log.ok(
+    `Custom properties de ${full}: dominio ${dominio || '—'} · cp_technology ${props.cp_technology ?? '—'} · cp_vertical ${props.cp_vertical ?? '—'} · ${group.kind || 'grupo'} ${group.value || '—'}`,
+  );
   if (core.getInput('summary') === 'false') return;
   const expected = list(core.getInput('expected'));
 

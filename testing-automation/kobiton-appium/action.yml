@@ -126,7 +126,7 @@ runs:
         QA_PASSWORD: ${{ inputs.qa-password }}
       run: |
         set -euo pipefail
-        [[ -n "$QA_EMAIL" && -n "$QA_PASSWORD" ]] || echo "::notice::Sin cuenta de prueba (E2E_QA_EMAIL / E2E_QA_PASSWORD): las pruebas que necesitan sesión se omiten"
+        [[ -n "$QA_EMAIL" && -n "$QA_PASSWORD" ]] || printf '\033[36m[INFO]\033[0m %s\n' "Sin cuenta de prueba (E2E_QA_EMAIL / E2E_QA_PASSWORD): las pruebas que necesitan sesión se omiten"
         npm ci --no-audit --no-fund
         RC=0
         npx wdio run "wdio.$PLATFORM.conf.ts" --suite "$SUITE" || RC=$?

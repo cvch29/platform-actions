@@ -4,6 +4,7 @@ import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { git, isAncestor, out, requireFullHistory, revParse } from '@platform-actions/lib/git';
 import { client, splitRepo } from '@platform-actions/lib/github';
 import { RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 import { findRelease } from '@platform-actions/lib/releases';
 
 async function main(): Promise<void> {
@@ -59,6 +60,9 @@ async function main(): Promise<void> {
   core.setOutput('final-tag', tag);
   core.setOutput('rc-tag', rc);
   core.setOutput('sha', sha);
+  log.ok(
+    `${tag} lista para prod: certificada desde ${rc} · commit ${sha.slice(0, 7)}${branch ? ` · en ${branch}` : ''}`,
+  );
   await core.summary
     .addHeading('Release readiness ✔', 3)
     .addList([

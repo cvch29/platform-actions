@@ -71,7 +71,16 @@ async function render(rev: string, app: App, work: string, reader: GitHub, chart
 
   const r = await getExecOutput(
     'helm',
-    ['template', spec.service, join(dir, CHART), '-n', spec.namespace, ...files.flatMap((f) => ['-f', f])],
+    [
+      'template',
+      spec.service,
+      join(dir, CHART),
+      '-n',
+      spec.namespace,
+      ...files.flatMap((f) => ['-f', f]),
+      '--set',
+      `service.name=${spec.service}`,
+    ],
     { silent: true, ignoreReturnCode: true },
   );
   if (r.exitCode !== 0)

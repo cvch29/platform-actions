@@ -49,7 +49,7 @@ runs:
           for d in target/pacts pacts build/pacts; do [[ -d "$d" ]] && { PACTS="$d"; break; }; done
         fi
         if [[ -z "$PACTS" ]] || ! compgen -G "$PACTS/*.json" > /dev/null; then
-          echo "::notice::No hay pactos que publicar (el servicio puede ser solo proveedor)"; exit 0
+          printf '\033[36m[INFO]\033[0m %s\n' "No hay pactos que publicar (el servicio puede ser solo proveedor)"; exit 0
         fi
         docker run --rm -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN -v "$(realpath "$PACTS"):/pacts:ro" "$IMAGE" \
           publish /pacts --consumer-app-version="$COMMIT" --branch="$BRANCH"

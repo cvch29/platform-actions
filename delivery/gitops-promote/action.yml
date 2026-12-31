@@ -1,6 +1,7 @@
 name: gitops-promote
 description: >-
-  Actualiza image.tag, platform.registry y sourceRevision del servicio en platform-gitops-aks y hace push; con
+  Actualiza image.tag, platform.registry, sourceRevision y service/namespace (desde el caller) del servicio en
+  platform-gitops-aks y hace push; con
   deploy-mode fija quién despliega (helm o Argo CD).
 author: DevSecOps
 
@@ -15,8 +16,12 @@ inputs:
     description: "Ambiente. Valores permitidos: dev | qa | prod."
     required: true
   service-name:
-    description: "Nombre del servicio (kebab-case)."
+    description: "Nombre del servicio (kebab-case). Se escribe en service de app.yml."
     required: true
+  namespace:
+    description: "Namespace del servicio (input namespace del caller). Se escribe en namespace de app.yml. Vacío = no se toca."
+    required: false
+    default: ""
   image-tag:
     description: "Tag a desplegar. dev: vX.Y.Z-dev.N o vX.Y.Z-rc.N. qa: vX.Y.Z-rc.N. prod: vX.Y.Z."
     required: true
@@ -51,6 +56,7 @@ runs:
         REPO: ${{ inputs.gitops-repository }}
         ENVIRONMENT: ${{ inputs.environment }}
         SVC: ${{ inputs.service-name }}
+        NS: ${{ inputs.namespace }}
         TAG: ${{ inputs.image-tag }}
         REG: ${{ inputs.registry }}
         SRC_REV: ${{ inputs.source-revision }}
@@ -65,6 +71,7 @@ runs:
         [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::gitops-repository inválido"; exit 1; }
         [[ "$ENVIRONMENT" =~ ^(dev|qa|prod)$ ]] || { echo "::error::environment debe ser dev|qa|prod"; exit 1; }
         [[ "$SVC" =~ ^[a-z][a-z0-9-]{1,40}[a-z0-9]$ ]] || { echo "::error::service-name inválido"; exit 1; }
+        [[ -z "$NS" || "$NS" =~ ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$ ]] || { echo "::error::namespace inválido: $NS"; exit 1; }
         case "$ENVIRONMENT" in
           prod) RE='^v[0-9]+\.[0-9]+\.[0-9]+$' ;;
           qa)   RE='^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' ;;
@@ -112,6 +119,7 @@ runs:
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         SVC: ${{ inputs.service-name }}
+        NS: ${{ inputs.namespace }}
         TAG: ${{ inputs.image-tag }}
         REG: ${{ inputs.registry }}
         SOURCE: ${{ github.repository }}@${{ github.sha }}
@@ -132,27 +140,38 @@ runs:
           CURRENT=$(yq -r '.image.tag' "$FILE")
           CUR_REG=$(yq -r '.platform.registry // ""' "$FILE")
           DEPLOYER=$(yq -r '.deployer // ""' "$APP")
+          CUR_SVC=$(yq -r '.service // ""' "$APP")
+          CUR_NS=$(yq -r '.namespace // ""' "$APP")
           case "$MODE" in
             helm)   WANT=helm ;;
             gitops) WANT="" ;;
             *)      WANT="$DEPLOYER"; [[ "$WANT" != "pending" ]] || WANT="" ;;
           esac
-          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" == "$WANT" && ( -z "$REG" || "$CUR_REG" == "$REG" ) ]]; then echo "Ya estaba en $TAG"; break; fi
+          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" == "$WANT" && ( -z "$REG" || "$CUR_REG" == "$REG" ) && "$CUR_SVC" == "$SVC" && ( -z "$NS" || "$CUR_NS" == "$NS" ) ]]; then printf '\033[90m[SKIP]\033[0m %s\n' "$FILE ya estaba en $TAG: sin cambios"; break; fi
+          if [[ "$CUR_SVC" != "$SVC" ]]; then
+            yq -i ".service = \"$SVC\"" "$APP"
+            printf '\033[36m[INFO]\033[0m %s\n' "service en $ENVIRONMENT: '${CUR_SVC:-(vacío)}' → '$SVC' (service-name del caller)"
+          fi
+          if [[ -n "$NS" && "$CUR_NS" != "$NS" ]]; then
+            yq -i ".namespace = \"$NS\"" "$APP"
+            printf '\033[36m[INFO]\033[0m %s\n' "namespace en $ENVIRONMENT: '${CUR_NS:-(vacío)}' → '$NS' (namespace del caller)"
+          fi
           yq -i ".image.tag = \"$TAG\"" "$FILE"
           if [[ -n "$REG" && "$CUR_REG" != "$REG" ]]; then
             yq -i ".platform.registry = \"$REG\"" "$FILE"
-            echo "platform.registry en $ENVIRONMENT: '${CUR_REG:-(vacío)}' → '$REG'"
+            printf '\033[36m[INFO]\033[0m %s\n' "platform.registry en $ENVIRONMENT: '${CUR_REG:-(vacío)}' → '$REG'"
           fi
           if [[ "$DEPLOYER" != "$WANT" ]]; then
             if [[ -z "$WANT" ]]; then yq -i 'del(.deployer)' "$APP"; else yq -i ".deployer = \"$WANT\"" "$APP"; fi
-            echo "deployer en $ENVIRONMENT: '${DEPLOYER:-argocd}' → '${WANT:-argocd}'"
+            printf '\033[36m[INFO]\033[0m %s\n' "deployer en $ENVIRONMENT: '${DEPLOYER:-argocd}' → '${WANT:-argocd}'"
           fi
           if [[ -n "$SRC_REV" ]]; then REV="$SRC_REV"
           elif [[ "$TAG" == *-dev.* ]]; then REV="$COMMIT"; else REV="$TAG"; fi
           yq -i ".sourceRevision = \"$REV\"" "$APP"
+          printf '\033[36m[INFO]\033[0m %s\n' "image.tag en $ENVIRONMENT: '$CURRENT' → '$TAG' · sourceRevision $REV"
           git add "$FILE" "$APP"
           git commit -q -m "$CHANGE($ENVIRONMENT): $SVC $TAG" -m "Origen: $SOURCE"
-          if git push -q; then break; fi
+          if git push -q; then printf '\033[32m[OK]\033[0m   %s\n' "GitOps actualizado: $FILE ($CHANGE)"; break; fi
           echo "Push rechazado (intento $attempt), reintentando..."; git reset -q --hard HEAD~1; sleep $(( attempt * 3 ))
           [[ $attempt -lt 5 ]] || { echo "::error::No se pudo hacer push al repo GitOps"; exit 1; }
         done
