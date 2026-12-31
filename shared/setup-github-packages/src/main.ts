@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
+import { GITHUB_MAVEN_IDS_ENV, MAVEN_REPO_ID, pomGithubRepoIds } from '@platform-actions/lib/dependency-config';
 import { list } from '@platform-actions/lib/inputs';
 
 import {
@@ -30,6 +31,23 @@ function write(path: string, content: string): void {
 }
 
 const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'target', 'build', '.platform-config', '.gradle']);
+
+function poms(dir: string, depth = 4): string[] {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const found: string[] = [];
+  for (const e of entries) {
+    if (e.isFile() && e.name === 'pom.xml') found.push(join(dir, e.name));
+    else if (e.isDirectory() && depth > 0 && !SKIP_DIRS.has(e.name)) found.push(...poms(join(dir, e.name), depth - 1));
+  }
+  return found;
+}
 
 async function main(): Promise<void> {
   core.setOutput('configured', 'false');
@@ -66,13 +84,19 @@ async function main(): Promise<void> {
   for (const eco of active) {
     if (eco === 'maven') {
       const path = join(home, '.m2', 'settings.xml');
-      const r = mergeMavenSettings(read(path), gh);
+      const fromClean = (process.env[GITHUB_MAVEN_IDS_ENV] ?? '').split(',').map((x) => x.trim());
+      const ids = [...new Set([...fromClean, ...poms(wd).flatMap((p) => pomGithubRepoIds(read(p)))])].filter(
+        (id) => MAVEN_REPO_ID.test(id) && id !== 'github',
+      );
+      const r = mergeMavenSettings(read(path), { ...gh, mirrorIds: ids });
       write(path, r.text);
       rows.push([
         'maven',
         githubMavenUrl(owner),
         r.merged ? '~/.m2/settings.xml · perfil platform, mirror *,!github' : '~/.m2/settings.xml · Central + GitHub',
       ]);
+      if (ids.length)
+        rows.push(['maven', githubMavenUrl(owner), `mirror github para ${ids.join(', ')} (declarados en el pom)`]);
     } else if (eco === 'gradle') {
       write(join(home, GRADLE_INIT), githubGradleInit(owner));
       const props = join(home, '.gradle', 'gradle.properties');

@@ -50,6 +50,20 @@ export const DETECT: Record<EcosystemId, (p: Probe) => boolean> = {
 
 export const detectEcosystems = (p: Probe): EcosystemId[] => ECOSYSTEM_IDS.filter((id) => DETECT[id](p));
 
+export const GITHUB_MAVEN_IDS_ENV = 'PLATFORM_GITHUB_MAVEN_REPO_IDS';
+export const MAVEN_REPO_ID = /^[A-Za-z0-9_.-]{1,100}$/;
+
+export function pomGithubRepoIds(pom: string): string[] {
+  const ids = new Set<string>();
+  for (const m of pom.matchAll(/<(repository|pluginRepository|snapshotRepository)>([\s\S]*?)<\/\1>/g)) {
+    const body = m[2] ?? '';
+    const id = /<id>\s*([^<]*?)\s*<\/id>/.exec(body)?.[1] ?? '';
+    const url = /<url>\s*([^<]*?)\s*<\/url>/.exec(body)?.[1] ?? '';
+    if (MAVEN_REPO_ID.test(id) && id !== 'github' && /^https:\/\/maven\.pkg\.github\.com\//i.test(url)) ids.add(id);
+  }
+  return [...ids];
+}
+
 const POM_BLOCKS =
   /[ \t]*<(repositories|pluginRepositories|distributionManagement)\b[^>]*?(\/>|>[\s\S]*?<\/\1\s*>)[ \t]*\r?\n?/g;
 const POM_PROPS =

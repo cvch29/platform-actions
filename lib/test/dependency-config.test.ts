@@ -9,6 +9,7 @@ import {
   cleanYarnrcYml,
   detectEcosystems,
   ECOSYSTEM_IDS,
+  pomGithubRepoIds,
   repoRule,
   stripPlatformProperties,
   type Probe,
@@ -90,5 +91,17 @@ describe('limpieza del home', () => {
       'org.gradle.jvmargs=-Xmx2g\nplatformArtifactsUsername=u\nplatformArtifactsPassword=p\nplatformGithubPackagesUsername=b\nplatformGithubPackagesToken=t\n';
     expect(stripPlatformProperties(old)).toBe('org.gradle.jvmargs=-Xmx2g\n');
     expect(stripPlatformProperties('platformArtifactsUsername=u\n')).toBe('');
+  });
+});
+
+describe('pomGithubRepoIds', () => {
+  it('solo toma los ids con URL de GitHub Packages', () => {
+    const pom = `<project><repositories>
+      <repository><id>gh-mibanco-repo-interno</id><url>https://maven.pkg.github.com/mbo-sdlc/mibanco-repo-interno-packages</url></repository>
+      <repository><id>otro</id><url>https://repo.example.com/m2</url></repository>
+      <repository><id>github</id><url>https://maven.pkg.github.com/o/*</url></repository>
+    </repositories></project>`;
+    expect(pomGithubRepoIds(pom)).toEqual(['gh-mibanco-repo-interno']);
+    expect(pomGithubRepoIds('<project/>')).toEqual([]);
   });
 });

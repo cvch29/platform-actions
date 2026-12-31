@@ -94,9 +94,12 @@ runs:
         CHART="$PC/charts/microservice-base"
         mkdir -p "$OUT"
         for env in $ENVS; do
-          ARGS=(-f "$VD/values-$env.yml")
+          case "$env" in dev) TAG=v0.0.0-dev.0 ;; qa) TAG=v0.0.0-rc.0 ;; *) TAG=v0.0.0 ;; esac
+          printf 'image:\n  tag: %s\n' "$TAG" > "$RUNNER_TEMP/lint-tag-$env.yml"
+          ARGS=(-f "$RUNNER_TEMP/lint-tag-$env.yml" -f "$VD/values-$env.yml")
           if [[ -n "$GP" && -f "$GP/envs/$env/_platform.yml" ]]; then ARGS+=(-f "$GP/envs/$env/_platform.yml"); fi
-          if [[ -n "$GP" && -f "$GP/envs/$env/$SVC/values.yml" ]]; then ARGS+=(-f "$GP/envs/$env/$SVC/values.yml"); fi
+          if [[ -n "$GP" && -f "$GP/envs/$env/$SVC/values.yml" ]]; then ARGS+=(-f "$GP/envs/$env/$SVC/values.yml")
+          else echo "::notice::$SVC no tiene envs/$env/$SVC/values.yml en GitOps (aún no se despliega en $env): se valida con image.tag $TAG de ejemplo"; fi
           echo "::group::Render $env"
           helm lint --strict "$CHART" "${ARGS[@]}"
           helm template "$SVC" "$CHART" -n "$SVC" "${ARGS[@]}" > "$OUT/$env.yaml"

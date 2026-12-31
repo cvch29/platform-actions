@@ -2,6 +2,7 @@ export interface GithubPackages {
   owner: string;
   username: string;
   token: string;
+  mirrorIds?: string[];
 }
 
 export const ECOSYSTEM_IDS = ['maven', 'gradle', 'npm'] as const;
@@ -17,8 +18,13 @@ const xml = (s: string) =>
 
 const server = (gh: GithubPackages) =>
   `    <server>\n      <id>github</id>\n      <username>${xml(gh.username)}</username>\n      <password>${xml(gh.token)}</password>\n    </server>`;
-const repository = (gh: GithubPackages) =>
-  `        <repository>\n          <id>github</id>\n          <url>${xml(githubMavenUrl(gh.owner))}</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>false</enabled></snapshots>\n        </repository>`;
+const mirrorIds = (gh: GithubPackages) => [...new Set(gh.mirrorIds ?? [])].filter((id) => id !== 'github');
+const mirror = (gh: GithubPackages) =>
+  `    <mirror>\n      <id>github</id>\n      <mirrorOf>${xml(mirrorIds(gh).join(','))}</mirrorOf>\n      <url>${xml(githubMavenUrl(gh.owner))}</url>\n    </mirror>`;
+const repository = (gh: GithubPackages, tag = 'repository') =>
+  `        <${tag}>\n          <id>github</id>\n          <url>${xml(githubMavenUrl(gh.owner))}</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>true</enabled></snapshots>\n        </${tag}>`;
+const central = (tag: string) =>
+  `        <${tag}>\n          <id>central</id>\n          <url>https://repo.maven.apache.org/maven2</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>false</enabled></snapshots>\n        </${tag}>`;
 
 export function githubMavenSettings(gh: GithubPackages): string {
   return [
@@ -27,13 +33,18 @@ export function githubMavenSettings(gh: GithubPackages): string {
     '  <servers>',
     server(gh),
     '  </servers>',
+    ...(mirrorIds(gh).length ? ['  <mirrors>', mirror(gh), '  </mirrors>'] : []),
     '  <profiles>',
     '    <profile>',
     '      <id>platform-github</id>',
     '      <repositories>',
-    `        <repository>\n          <id>central</id>\n          <url>https://repo.maven.apache.org/maven2</url>\n          <releases><enabled>true</enabled></releases>\n          <snapshots><enabled>false</enabled></snapshots>\n        </repository>`,
+    central('repository'),
     repository(gh),
     '      </repositories>',
+    '      <pluginRepositories>',
+    central('pluginRepository'),
+    repository(gh, 'pluginRepository'),
+    '      </pluginRepositories>',
     '    </profile>',
     '  </profiles>',
     '  <activeProfiles>',
@@ -49,19 +60,32 @@ export const isRegistrySettings = (text: string) =>
 
 export function mergeMavenSettings(current: string, gh: GithubPackages): { text: string; merged: boolean } {
   if (!isRegistrySettings(current)) return { text: githubMavenSettings(gh), merged: false };
+  const ids = mirrorIds(gh);
   let text = current
     .replace(/\n[ \t]*<server>\s*<id>github<\/id>[\s\S]*?<\/server>/g, '')
-    .replace(/\n[ \t]*<repository>\s*<id>github<\/id>[\s\S]*?<\/repository>/g, '');
+    .replace(/\n[ \t]*<mirror>\s*<id>github<\/id>[\s\S]*?<\/mirror>/g, '')
+    .replace(/\n[ \t]*<repository>\s*<id>github<\/id>[\s\S]*?<\/repository>/g, '')
+    .replace(/\n[ \t]*<pluginRepository>\s*<id>github<\/id>[\s\S]*?<\/pluginRepository>/g, '');
   text = text.replace(/\n([ \t]*)<\/servers>/, (_m, ind: string) => `\n${server(gh)}\n${ind}</servers>`);
   text = text.replace(/\n([ \t]*)<\/repositories>/, (_m, ind: string) => `\n${repository(gh)}\n${ind}</repositories>`);
-  text = text.replace(/<mirrorOf>([^<]*)<\/mirrorOf>/g, (m, of: string) =>
-    of
-      .split(',')
-      .map((x) => x.trim())
-      .includes('!github')
-      ? m
-      : `<mirrorOf>${of},!github</mirrorOf>`,
-  );
+  text = /<\/pluginRepositories>/.test(text)
+    ? text.replace(
+        /\n([ \t]*)<\/pluginRepositories>/,
+        (_m, ind: string) => `\n${repository(gh, 'pluginRepository')}\n${ind}</pluginRepositories>`,
+      )
+    : text.replace(
+        /<\/repositories>/,
+        `</repositories>\n      <pluginRepositories>\n${repository(gh, 'pluginRepository')}\n      </pluginRepositories>`,
+      );
+  text = text.replace(/<mirrorOf>([^<]*)<\/mirrorOf>/g, (_m, of: string) => {
+    const parts = of.split(',').map((x) => x.trim());
+    const add = ['github', ...ids].map((id) => `!${id}`).filter((x) => !parts.includes(x));
+    return `<mirrorOf>${[...parts, ...add].join(',')}</mirrorOf>`;
+  });
+  if (ids.length)
+    text = /<\/mirrors>/.test(text)
+      ? text.replace(/\n([ \t]*)<\/mirrors>/, (_m, ind: string) => `\n${mirror(gh)}\n${ind}</mirrors>`)
+      : text.replace(/<\/servers>/, `</servers>\n  <mirrors>\n${mirror(gh)}\n  </mirrors>`);
   return { text, merged: true };
 }
 

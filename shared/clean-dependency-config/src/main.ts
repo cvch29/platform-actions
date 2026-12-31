@@ -1,11 +1,18 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
 import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
-import { detectEcosystems, ECOSYSTEM_IDS, type EcosystemId } from '@platform-actions/lib/dependency-config';
+import {
+  detectEcosystems,
+  ECOSYSTEM_IDS,
+  GITHUB_MAVEN_IDS_ENV,
+  pomGithubRepoIds,
+  walkRepo,
+  type EcosystemId,
+} from '@platform-actions/lib/dependency-config';
 import { bool, list } from '@platform-actions/lib/inputs';
 
 import { cleanHome, cleanRepo } from './clean.js';
@@ -44,6 +51,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (ecosystems.includes('maven')) {
+    const ids = [
+      ...new Set(
+        walkRepo(wd)
+          .filter((f) => f === 'pom.xml' || f.endsWith('/pom.xml'))
+          .flatMap((f) => pomGithubRepoIds(readFileSync(join(wd, f), 'utf8'))),
+      ),
+    ];
+    if (ids.length) {
+      core.exportVariable(GITHUB_MAVEN_IDS_ENV, ids.join(','));
+      core.info(
+        `Repositorios de GitHub Packages del pom (setup-github-packages los redirige al comodín): ${ids.join(', ')}`,
+      );
+    }
+  }
   const rows = cleanRepo(wd, ecosystems);
   const workspace = process.env.GITHUB_WORKSPACE ?? wd;
   for (const { file, what } of rows)
