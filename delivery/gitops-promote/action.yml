@@ -1,7 +1,7 @@
 name: gitops-promote
 description: >-
-  Actualiza image.tag y sourceRevision del servicio en platform-gitops-aks y hace push; con deploy-mode fija quién
-  despliega (helm o Argo CD).
+  Actualiza image.tag, platform.registry y sourceRevision del servicio en platform-gitops-aks y hace push; con
+  deploy-mode fija quién despliega (helm o Argo CD).
 author: DevSecOps
 
 inputs:
@@ -20,6 +20,10 @@ inputs:
   image-tag:
     description: "Tag a desplegar. dev: vX.Y.Z-dev.N o vX.Y.Z-rc.N. qa: vX.Y.Z-rc.N. prod: vX.Y.Z."
     required: true
+  registry:
+    description: "Login server de ACR donde está la imagen (ej. acrcvch29.azurecr.io o solo el nombre). Se escribe en platform.registry del values.yml del servicio. Vacío = no se toca."
+    required: false
+    default: ""
   source-revision:
     description: "sourceRevision explícito para app.yml (rollback). Vacío = tag, o commit actual en tags -dev."
     required: false
@@ -48,11 +52,13 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         SVC: ${{ inputs.service-name }}
         TAG: ${{ inputs.image-tag }}
+        REG: ${{ inputs.registry }}
         SRC_REV: ${{ inputs.source-revision }}
         CHANGE: ${{ inputs.change-type }}
         MODE: ${{ inputs.deploy-mode }}
       run: |
         set -euo pipefail
+        [[ -z "$REG" || "$REG" =~ ^[a-z0-9]{5,50}(\.azurecr\.io)?$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io) o el nombre del ACR"; exit 1; }
         [[ "$CHANGE" =~ ^(deploy|rollback)$ ]] || { echo "::error::change-type debe ser deploy|rollback"; exit 1; }
         [[ -z "$MODE" || "$MODE" =~ ^(helm|gitops)$ ]] || { echo "::error::deploy-mode debe ser helm|gitops o vacío"; exit 1; }
         [[ -z "$SRC_REV" || "$SRC_REV" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::source-revision inválido"; exit 1; }
@@ -107,6 +113,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         SVC: ${{ inputs.service-name }}
         TAG: ${{ inputs.image-tag }}
+        REG: ${{ inputs.registry }}
         SOURCE: ${{ github.repository }}@${{ github.sha }}
         COMMIT: ${{ github.sha }}
         SRC_REV: ${{ inputs.source-revision }}
@@ -119,17 +126,23 @@ runs:
         [[ -f "$FILE" && -f "$APP" ]] || { echo "::error::No existen $FILE / $APP en el repo GitOps"; exit 1; }
         git config user.name "platform-gitops-bot"
         git config user.email "platform-gitops-bot@users.noreply.github.com"
+        [[ -z "$REG" || "$REG" == *.* ]] || REG="$REG.azurecr.io"
         for attempt in 1 2 3 4 5; do
           git pull --rebase --quiet
           CURRENT=$(yq -r '.image.tag' "$FILE")
+          CUR_REG=$(yq -r '.platform.registry // ""' "$FILE")
           DEPLOYER=$(yq -r '.deployer // ""' "$APP")
           case "$MODE" in
             helm)   WANT=helm ;;
             gitops) WANT="" ;;
             *)      WANT="$DEPLOYER"; [[ "$WANT" != "pending" ]] || WANT="" ;;
           esac
-          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" == "$WANT" ]]; then echo "Ya estaba en $TAG"; break; fi
+          if [[ "$CURRENT" == "$TAG" && "$DEPLOYER" == "$WANT" && ( -z "$REG" || "$CUR_REG" == "$REG" ) ]]; then echo "Ya estaba en $TAG"; break; fi
           yq -i ".image.tag = \"$TAG\"" "$FILE"
+          if [[ -n "$REG" && "$CUR_REG" != "$REG" ]]; then
+            yq -i ".platform.registry = \"$REG\"" "$FILE"
+            echo "platform.registry en $ENVIRONMENT: '${CUR_REG:-(vacío)}' → '$REG'"
+          fi
           if [[ "$DEPLOYER" != "$WANT" ]]; then
             if [[ -z "$WANT" ]]; then yq -i 'del(.deployer)' "$APP"; else yq -i ".deployer = \"$WANT\"" "$APP"; fi
             echo "deployer en $ENVIRONMENT: '${DEPLOYER:-argocd}' → '${WANT:-argocd}'"

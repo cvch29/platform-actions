@@ -9,7 +9,6 @@ async function envDefaults(r: GitopsRepo, env: string): Promise<{ chart: string 
   const platform = await read(r, `envs/${env}/_platform.yml`);
   if (platform === null)
     fail(`Falta envs/${env}/_platform.yml (valores de plataforma del ambiente) en ${r.owner}/${r.repo}`);
-  if (!f.ingressDomain(platform)) fail(`envs/${env}/_platform.yml sin platform.ingress.domain`);
   for (const d of await dirs(r, `envs/${env}`)) {
     const chart = /^chartRevision:\s*(\S+)/m.exec((await read(r, `envs/${env}/${d}/app.yml`)) ?? '')?.[1];
     if (chart) return { chart };

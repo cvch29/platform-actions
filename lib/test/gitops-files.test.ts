@@ -10,6 +10,7 @@ import {
   previewName,
   previewOf,
   previewValues,
+  registryOf,
   setQuota,
 } from '../src/gitops-files.js';
 
@@ -53,10 +54,10 @@ describe('gitops-files', () => {
     expect(previewName('ms-a', 12)).toBe('ms-a-pr-12');
     expect(previewOf('ms-a-pr-12')).toEqual({ service: 'ms-a', pr: 12 });
     expect(() => previewName('ms-'.padEnd(42, 'x'), 1)).toThrow('42');
-    const v = parse(previewValues('ms-a-pr-1', 'ms-a', 'v1.0.0-dev.1', 'dev.x'));
+    const v = parse(previewValues('ms-a-pr-1', 'ms-a', 'v1.0.0-dev.1', 'dev.x', 'acr.azurecr.io'));
     expect(v.image).toEqual({ name: 'ms-a', tag: 'v1.0.0-dev.1' });
     expect(v.ingress.host).toBe('ms-a-pr-1.dev.x');
-    expect(ingressDomain(previewValues('n', 's', 't', 'dev.x'))).toBe('dev.x');
+    expect(ingressDomain(previewValues('n', 's', 't', 'dev.x', 'acr.azurecr.io'))).toBe('dev.x');
   });
 
   it('cuotas', () => {
@@ -70,5 +71,13 @@ describe('gitops-files', () => {
     const max = { cpu: 64, memoryGi: 256, pods: 200 };
     expect(() => checkQuota({ cpu: '500m', memory: '4Gi', pods: 5 }, max)).toThrow('cpu');
     expect(() => checkQuota({ cpu: '2', memory: '999Gi', pods: 5 }, max)).toThrow('memory');
+  });
+});
+
+describe('registryOf', () => {
+  it('lee platform.registry del values del servicio', () => {
+    expect(registryOf('platform:\n  registry: acrx.azurecr.io\n')).toBe('acrx.azurecr.io');
+    expect(registryOf('image:\n  tag: v1.0.0\n')).toBeNull();
+    expect(registryOf(previewValues('n', 's', 't', 'dev.x', 'acr.azurecr.io'))).toBe('acr.azurecr.io');
   });
 });

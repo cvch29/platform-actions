@@ -34,7 +34,7 @@ export function appYaml(o: {
 }
 
 export function serviceValues(env: Env, service: string, team: string): string {
-  return `# ${env} · ${service}. image.tag lo actualiza el pipeline (gitops-promote). Lo común del ambiente está en envs/${env}/_platform.yml.\n${stringify(
+  return `# ${env} · ${service}. image.tag y platform.registry los actualiza el pipeline (gitops-promote). Lo común del ambiente está en envs/${env}/_platform.yml; el registry y el dominio son de cada servicio.\n${stringify(
     {
       image: { tag: initialTag[env] },
       platform: { team },
@@ -48,12 +48,12 @@ export function previewName(service: string, pr: number): string {
   return name;
 }
 
-export function previewValues(name: string, service: string, tag: string, domain: string): string {
+export function previewValues(name: string, service: string, tag: string, domain: string, registry: string): string {
   return `# preview · ${name}. Lo crea y elimina aks-preview-environment.\n${stringify({
     service: { name },
     image: { name: service, tag },
     ingress: { enabled: true, host: `${name}.${domain}` },
-    platform: { ingress: { domain }, replicas: 1, autoscaling: { enabled: false } },
+    platform: { registry, ingress: { domain }, replicas: 1, autoscaling: { enabled: false } },
   })}`;
 }
 
@@ -80,6 +80,11 @@ export function setQuota(text: string, ns: string, q: Quota): string {
   const doc = parseDocument(text || 'namespaces: {}\n');
   doc.setIn(['namespaces', ns], doc.createNode({ cpu: q.cpu, memory: q.memory, pods: q.pods }));
   return doc.toString();
+}
+
+export function registryOf(values: string): string | null {
+  const v = parse(values) as { platform?: { registry?: string } } | null;
+  return v?.platform?.registry || null;
 }
 
 export function ingressDomain(values: string): string | null {

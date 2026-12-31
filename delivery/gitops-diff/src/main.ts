@@ -44,7 +44,9 @@ async function render(rev: string, app: App, work: string, reader: GitHub, chart
     silent: true,
   });
 
-  const files: string[] = [];
+  const base = join(dir, 'registry-pendiente.yml');
+  await writeFile(base, 'platform:\n  registry: pendiente.azurecr.io\n');
+  const files: string[] = [base];
   const src = githubRepo(spec.sourceRepo);
   if (!src) core.warning(`${app.env}/${app.service}: sourceRepo no es de GitHub, se omiten sus values`);
   else {

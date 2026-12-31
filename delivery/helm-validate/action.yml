@@ -89,13 +89,16 @@ runs:
         GP: ${{ inputs.gitops-path }}
         OUT: ${{ inputs.output-dir }}
         ENVS: ${{ inputs.environments }}
+        REG: ${{ inputs.registry }}
       run: |
         set -euo pipefail
         CHART="$PC/charts/microservice-base"
+        [[ -z "$REG" || "$REG" == *.* ]] || REG="$REG.azurecr.io"
         mkdir -p "$OUT"
         for env in $ENVS; do
           case "$env" in dev) TAG=v0.0.0-dev.0 ;; qa) TAG=v0.0.0-rc.0 ;; *) TAG=v0.0.0 ;; esac
           printf 'image:\n  tag: %s\n' "$TAG" > "$RUNNER_TEMP/lint-tag-$env.yml"
+          [[ -z "$REG" ]] || printf 'platform:\n  registry: %s\n' "$REG" >> "$RUNNER_TEMP/lint-tag-$env.yml"
           ARGS=(-f "$RUNNER_TEMP/lint-tag-$env.yml" -f "$VD/values-$env.yml")
           if [[ -n "$GP" && -f "$GP/envs/$env/_platform.yml" ]]; then ARGS+=(-f "$GP/envs/$env/_platform.yml"); fi
           if [[ -n "$GP" && -f "$GP/envs/$env/$SVC/values.yml" ]]; then ARGS+=(-f "$GP/envs/$env/$SVC/values.yml")

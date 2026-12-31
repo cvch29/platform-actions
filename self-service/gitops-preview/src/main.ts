@@ -22,10 +22,13 @@ async function create(r: GitopsRepo, services: GitHub, service: string): Promise
   if (dev === null) fail(`${service} no está registrado en dev (usar gitops-service-register)`);
   const get = (k: string): string =>
     new RegExp(`^${k}:\\s*(\\S+)`, 'm').exec(dev)?.[1] ?? fail(`envs/dev/${service}/app.yml sin ${k}`);
+  const devValues = (await read(r, `envs/dev/${service}/values.yml`)) ?? '';
   const domain =
-    f.ingressDomain((await read(r, `envs/dev/${service}/values.yml`)) ?? '') ??
-    f.ingressDomain((await read(r, 'envs/dev/_platform.yml')) ?? '') ??
-    fail('dev sin platform.ingress.domain (envs/dev/_platform.yml)');
+    f.ingressDomain(devValues) ??
+    fail(`envs/dev/${service}/values.yml sin platform.ingress.domain: el preview necesita el dominio del servicio`);
+  const registry =
+    f.registryOf(devValues) ??
+    fail(`envs/dev/${service}/values.yml sin platform.registry: despliega el servicio en dev al menos una vez`);
   const dir = `envs/preview/${name}`;
   await signedCommit(r.gh, r.owner, r.repo, {
     branch: r.base,
@@ -43,7 +46,7 @@ async function create(r: GitopsRepo, services: GitHub, service: string): Promise
           sourceRevision: pr.head.sha,
           chartRevision: get('chartRevision'),
         }),
-        [`${dir}/values.yml`]: f.previewValues(name, service, tag, domain),
+        [`${dir}/values.yml`]: f.previewValues(name, service, tag, domain, registry),
       },
     },
   });

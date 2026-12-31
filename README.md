@@ -131,7 +131,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `terraform-validate` | fmt + validate + `terraform test` de cada módulo o stack de una carpeta, sin credenciales |
 | | `terraform-policy` · `terraform-cost` | Políticas OPA / Rego sobre el plan con Conftest · costo mensual del plan con Infracost y umbral opcional |
 | **delivery** | `container-build` | Imagen solo runtime con el binario ya construido en el runner |
-| | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback (con `deploy-mode` fija `deployer` en `app.yml`: `helm` o `gitops`) · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
+| | `gitops-promote` · `gitops-history` · `deploy-verify` | GitOps deploy/rollback: escribe `image.tag` y, con `registry`, `platform.registry` en el `values.yml` del servicio (con `deploy-mode` fija `deployer` en `app.yml`: `helm` o `gitops`) · versión destino de rollback · Argo CD + Rollout o Deployment Healthy |
 | | `deploy-checks` | Verificación post-deploy de solo lectura (pods, endpoints, ingress, secretos sin valores, workload identity, rutas de los probes contra el perfil del servicio con `readiness-path` y `liveness-path`, HPA, PDB, cuota, eventos) con resumen en el job; expandido en el primer despliegue. Requiere `aks-connect` |
 | | `helm-deploy` | Despliega el microservicio con Helm (`deployer: helm`) y vuelve a la revisión anterior si falla. Requiere `aks-connect` y `gitops-promote` |
 | | `helm-validate` | `values.schema.json` + render por ambiente (`environments`; `helm/` solo admite `values-dev.yml`, `values-qa.yml` y `values-prod.yml`, completos → GitOps) + Kyverno CLI (políticas CEL; Deny bloquea, Audit avisa) |
@@ -171,7 +171,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `functionapp-restart` | Reinicio de Function App / slot + estado Running + health |
 | | `credentials-expiry` | Vencimientos de certificados (PEM/DER/P12), perfiles `.mobileprovision`, tokens de SonarQube y Dynatrace y fechas declaradas (`nombre=YYYY-MM-DD`); output `report` para Teams |
 | | `platform-config-register` | Abre un PR en `platform-workflows` con los archivos de configuración vacíos (env-vars, secrets-hv, secrets-kv) de un repo nuevo |
-| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yml` en `deployer: pending` y `values.yml` mínimo por ambiente, que hereda de `_platform.yml`, y namespace en el AppProject) |
+| | `gitops-service-register` | Alta de un servicio en `platform-gitops-aks` (PR con `app.yml` en `deployer: pending` y `values.yml` mínimo por ambiente, que hereda lo común de `_platform.yml`; el registry lo escribe `gitops-promote` en el primer despliegue y el dominio es del servicio; y namespace en el AppProject) |
 | | `gitops-namespace-quota` | Cuota del namespace de un servicio en un ambiente (PR) |
 | | `gitops-preview` | Ambientes efímeros por PR (commit): `create`, `destroy` o `cleanup` (PR cerrados o vencidos) |
 | | `github-repo-integrations` | Variables de integración de un repo desde una lista permitida (sin URLs ni variables que relajen controles) |

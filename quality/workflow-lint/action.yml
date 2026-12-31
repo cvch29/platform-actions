@@ -6,13 +6,13 @@ author: DevSecOps
 
 inputs:
   internal-owners:
-    description: "Regex de owners cuyas actions/workflows se permiten por tag inmutable (ej. cvch29/platform-)."
+    description: "Regex de actions/workflows internos que se permiten por ref (tag o rama) en vez de SHA. Vacío = cualquier repo del owner del repo (github.repository_owner)."
     required: false
-    default: "^cvch29/platform-(actions|workflows)/"
+    default: ""
   internal-pin-pattern:
-    description: "Patrón zizmor de owners internos que pueden fijarse por tag inmutable (ej. cvch29/*)."
+    description: "Patrón zizmor (owner/*) de actions/workflows internos que pueden fijarse por ref. Vacío = <github.repository_owner>/*."
     required: false
-    default: "cvch29/*"
+    default: ""
   official-owners:
     description: "Regex de owners de terceros permitidos: GitHub y fabricantes oficiales de cada herramienta."
     required: false
@@ -22,9 +22,9 @@ inputs:
     required: false
     default: "medium"
   renovate-preset:
-    description: "Preset de Renovate de la organización que debe extender el renovate.json de cada repo."
+    description: "Preset de Renovate de la organización que debe extender el renovate.json de cada repo. Vacío = local><github.repository_owner>/renovate-config."
     required: false
-    default: "local>cvch29/renovate-config"
+    default: ""
   config-exempt-repos:
     description: "Regex de repos con plantilla de PR y reglas de Renovate propias (plataforma)."
     required: false
@@ -62,8 +62,10 @@ runs:
         REPO: ${{ github.event.repository.name }}
         PRESET: ${{ inputs.renovate-preset }}
         EXEMPT: ${{ inputs.config-exempt-repos }}
+        OWNER: ${{ github.repository_owner }}
       run: |
         set -euo pipefail
+        PRESET="${PRESET:-local>$OWNER/renovate-config}"
         shopt -s nullglob dotglob
         if [[ "$REPO" =~ $EXEMPT ]]; then echo "$REPO: plantilla de PR y Renovate propios (repo de plataforma)"; exit 0; fi
         FAIL=0
@@ -119,9 +121,11 @@ runs:
         BIN: ${{ steps.tools.outputs.bin }}
         SEV: ${{ inputs.zizmor-min-severity }}
         PIN: ${{ inputs.internal-pin-pattern }}
+        OWNER: ${{ github.repository_owner }}
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
+        PIN="${PIN:-$OWNER/*}"
         [[ "$PIN" =~ ^[A-Za-z0-9_.-]+/\*$ ]] || { echo "::error::internal-pin-pattern debe ser owner/*"; exit 1; }
         CFG=.github/zizmor.yml
         if [[ ! -f "$CFG" ]]; then
@@ -145,8 +149,10 @@ runs:
       shell: bash
       env:
         INTERNAL: ${{ inputs.internal-owners }}
+        OWNER: ${{ github.repository_owner }}
       run: |
         set -euo pipefail
+        INTERNAL="${INTERNAL:-^$OWNER/}"
         BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
           | grep -vE '^\./' | grep -vE "$INTERNAL" | grep -vE '@[0-9a-f]{40}$' | sort -u || true)
         [[ -z "$BAD" ]] || { echo "::error::Actions de terceros sin SHA de 40 caracteres:"; echo "$BAD"; exit 1; }
@@ -157,8 +163,10 @@ runs:
       env:
         INTERNAL: ${{ inputs.internal-owners }}
         OFFICIAL: ${{ inputs.official-owners }}
+        OWNER: ${{ github.repository_owner }}
       run: |
         set -euo pipefail
+        INTERNAL="${INTERNAL:-^$OWNER/}"
         BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
           | grep -E '^[^./][^/]*/' | grep -vE "$INTERNAL" | grep -vE "$OFFICIAL" | sed 's/@.*//' | sort -u || true)
         [[ -z "$BAD" ]] || { echo "::error::Actions no oficiales (crear una action propia en platform-actions):"; echo "$BAD"; exit 1; }
