@@ -2,12 +2,13 @@ import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { bool } from '@platform-actions/lib/inputs';
-import { vaultUrl } from '@platform-actions/lib/vault';
+import { skipTlsVerify, vaultUrl } from '@platform-actions/lib/vault';
 
 import { loginWithRetry, missingCredentials } from './login.js';
 
 async function main(): Promise<void> {
   const failOnError = bool('fail-on-error');
+  skipTlsVerify(bool('tls-skip-verify'), (msg) => core.warning(msg));
   const roleId = core.getInput('role-id');
   const secretId = core.getInput('secret-id');
   for (const v of [roleId, secretId]) if (v) core.setSecret(v);

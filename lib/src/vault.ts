@@ -8,6 +8,14 @@ export function vaultUrl(raw: string): { url: string } | { error: string } {
   return { url };
 }
 
+export function skipTlsVerify(on: boolean, warn: (msg: string) => void): void {
+  if (!on) return;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  warn(
+    'tls-skip-verify=true: no se verifica el certificado TLS de Vault. Úsalo solo en sandbox; en otros ambientes confía en la CA (NODE_EXTRA_CA_CERTS).',
+  );
+}
+
 export function netReason(e: unknown): string {
   const err = e as { name?: string; code?: string; cause?: { code?: string; name?: string } };
   const code = err?.cause?.code ?? err?.code ?? '';
@@ -16,7 +24,8 @@ export function netReason(e: unknown): string {
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'no resuelve el host';
   if (code === 'ECONNREFUSED') return 'conexión rechazada';
   if (code === 'ECONNRESET') return 'conexión cortada';
-  if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/.test(code)) return `error TLS / certificado (${code})`;
+  if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/.test(code))
+    return `error TLS / certificado (${code}); confía en la CA o usa tls-skip-verify en sandbox`;
   return code ? `error de red (${code})` : 'error de red';
 }
 

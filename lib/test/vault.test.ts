@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { netReason, vaultErrors, vaultUrl } from '../src/vault.js';
+import { netReason, skipTlsVerify, vaultErrors, vaultUrl } from '../src/vault.js';
 
 describe('vaultUrl', () => {
   it('normaliza y valida', () => {
@@ -22,5 +22,20 @@ describe('vaultErrors', () => {
   it('lee errors[] o el cuerpo crudo', () => {
     expect(vaultErrors('{"errors":["permission denied"]}')).toBe('permission denied');
     expect(vaultErrors('bad gateway')).toBe('bad gateway');
+  });
+});
+
+describe('skipTlsVerify', () => {
+  it('solo desactiva la verificación cuando se pide', () => {
+    const prev = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    const msgs: string[] = [];
+    skipTlsVerify(false, (m) => msgs.push(m));
+    expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBeUndefined();
+    skipTlsVerify(true, (m) => msgs.push(m));
+    expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBe('0');
+    expect(msgs).toHaveLength(1);
+    if (prev === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = prev;
   });
 });

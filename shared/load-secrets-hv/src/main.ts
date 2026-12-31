@@ -6,7 +6,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { bool } from '@platform-actions/lib/inputs';
 import { masks, render, safePath } from '@platform-actions/lib/secrets';
-import { vaultUrl } from '@platform-actions/lib/vault';
+import { skipTlsVerify, vaultUrl } from '@platform-actions/lib/vault';
 
 import { checkPath, parseHvFile, plan, table, type HvGroup } from './plan.js';
 import { readPath, revoke } from './vault.js';
@@ -39,6 +39,7 @@ async function main(): Promise<void> {
     .map((l) => l.trim())
     .filter(Boolean);
   if (!files.length) fail('config-files no tiene archivos');
+  skipTlsVerify(bool('tls-skip-verify'), (msg) => core.info(msg));
   const token = core.getInput('vault-token');
   if (token) core.setSecret(token);
   const u = vaultUrl(core.getInput('vault-url'));

@@ -21,6 +21,10 @@ inputs:
     description: "Fallar si no se puede autenticar (true | false). false = avisa y deja token vacío."
     required: false
     default: "true"
+  tls-skip-verify:
+    description: "No verificar el certificado TLS de Vault (true | false). Solo para sandbox con certificado autofirmado."
+    required: false
+    default: "false"
 
 outputs:
   token:

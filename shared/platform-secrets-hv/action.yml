@@ -32,6 +32,10 @@ inputs:
   vault-secret-id:
     description: "AppRole secret_id."
     required: true
+  vault-tls-skip-verify:
+    description: "No verificar el certificado TLS de Vault (true | false). Solo para sandbox con certificado autofirmado."
+    required: false
+    default: "false"
 
 outputs:
   loaded:
@@ -94,6 +98,7 @@ runs:
         vault-url: ${{ inputs.vault-url }}
         role-id: ${{ inputs.vault-role-id }}
         secret-id: ${{ inputs.vault-secret-id }}
+        tls-skip-verify: ${{ inputs.vault-tls-skip-verify }}
 
     - name: Load secrets · HashiCorp Vault
       if: steps.files.outputs.loaded == 'true'
@@ -103,6 +108,7 @@ runs:
         vault-url: ${{ steps.vault-login.outputs.url || inputs.vault-url }}
         vault-prefix: ${{ inputs.vault-prefix || inputs.environment }}
         vault-token: ${{ steps.vault-login.outputs.token }}
+        tls-skip-verify: ${{ inputs.vault-tls-skip-verify }}
 
     - name: Mark loaded
       if: steps.files.outputs.loaded == 'true'
