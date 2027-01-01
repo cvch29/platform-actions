@@ -18,6 +18,7 @@ async function main(): Promise<void> {
   const releaseTeam = str('release-reviewers-team', { required: true, pattern: RX.team });
   const prodTeam = str('prod-reviewers-team', { required: true, pattern: RX.team });
   const platformTeam = str('platform-reviewers-team', { pattern: RX.team });
+  const securityTeam = str('security-reviewers-team', { pattern: RX.team });
   const bypassIds = list(str('release-bypass-app-ids'));
   const bypassApps = bypassIds.length ? [] : list(str('release-bypass-apps'));
   const teamsAlways = [...new Set(list(str('bypass-teams-always')))];
@@ -190,6 +191,7 @@ async function main(): Promise<void> {
     releaseTeam,
     prodTeam,
     platformTeam,
+    securityTeam,
   });
 }
 

@@ -22,6 +22,10 @@ inputs:
   sonar-project-key:
     description: "Clave del proyecto en SonarQube."
     required: true
+  quality-gate-mode:
+    description: "enforce = un Quality Gate ERROR falla | report = solo se informa en sonar-quality-gate (release)."
+    required: false
+    default: "enforce"
 
 outputs:
   sonar-quality-gate:
@@ -79,6 +83,7 @@ runs:
         sonar-host-url: ${{ inputs.sonar-host-url }}
         allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
+        quality-gate-mode: ${{ inputs.quality-gate-mode }}
         project-key: ${{ inputs.sonar-project-key }}
         scanner: gradle
         gradle: ${{ steps.android.outputs.gradle }}

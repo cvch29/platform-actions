@@ -1,0 +1,64 @@
+name: backend-ms-appservice-deploy
+description: >-
+  Despliega una imagen de ACR en una Web App for Containers (o su slot staging) y espera a que responda la ruta de salud.
+  Requiere azure-login previo.
+author: DevSecOps
+
+inputs:
+  resource-group:
+    description: "Resource group de la Web App."
+    required: true
+  app-name:
+    description: "Nombre de la Web App."
+    required: true
+  slot:
+    description: "Slot destino (vacío = producción del app; prod usa 'staging')."
+    required: false
+    default: ""
+  image:
+    description: "Imagen completa a desplegar (<registry>/<servicio>:<tag>)."
+    required: true
+  version:
+    description: "Versión (tag) que se registra en APP_VERSION."
+    required: true
+  health-path:
+    description: "Ruta HTTP de salud del servicio."
+    required: false
+    default: "/actuator/health/readiness"
+
+outputs:
+  url:
+    description: "URL base del app/slot desplegado."
+    value: ${{ steps.deploy.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy image
+      id: deploy
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.app-name }}
+        SLOT: ${{ inputs.slot }}
+        IMAGE: ${{ inputs.image }}
+        VERSION: ${{ inputs.version }}
+        HEALTH: ${{ inputs.health-path }}
+      run: |
+        [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
+        [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{0,58}[a-z0-9]$ ]] || { echo "::error::app-name inválido"; exit 1; }
+        [[ -z "$SLOT" || "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }
+        [[ "$IMAGE" =~ ^[a-z0-9.-]+/[a-z0-9._/-]+:[A-Za-z0-9._-]+$ ]] || { echo "::error::image inválida: '$IMAGE'"; exit 1; }
+        [[ "$HEALTH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::health-path inválido"; exit 1; }
+        SLOT_ARGS=(); [[ -n "$SLOT" ]] && SLOT_ARGS=(--slot "$SLOT")
+        az webapp config appsettings set -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --settings "APP_VERSION=$VERSION" --only-show-errors >/dev/null
+        az webapp config container set -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --container-image-name "$IMAGE" --only-show-errors >/dev/null
+        URL="https://$(az webapp show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query defaultHostName -o tsv)"
+        for i in $(seq 1 30); do
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL$HEALTH" || true)
+          [[ "$CODE" == "200" ]] && break
+          sleep 10
+        done
+        [[ "$CODE" == "200" ]] || { echo "::error::$URL$HEALTH no respondió 200 (último: $CODE)"; exit 1; }
+        echo "url=$URL" >> "$GITHUB_OUTPUT"
+        echo "### $APP${SLOT:+/$SLOT} → $IMAGE ($URL)" >> "$GITHUB_STEP_SUMMARY"

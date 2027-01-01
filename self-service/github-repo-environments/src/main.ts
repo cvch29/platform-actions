@@ -11,6 +11,7 @@ async function main(): Promise<void> {
   const releaseTeam = str('release-reviewers-team', { required: true, pattern: RX.team });
   const prodTeam = str('prod-reviewers-team', { required: true, pattern: RX.team });
   const platformTeam = str('platform-reviewers-team', { pattern: RX.team });
+  const securityTeam = str('security-reviewers-team', { pattern: RX.team });
   const envs = list(core.getInput('environments'));
   if (!envs.length) fail('environments vacío');
   for (const e of envs)
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
     releaseTeam,
     prodTeam,
     platformTeam,
+    securityTeam,
   });
 }
 

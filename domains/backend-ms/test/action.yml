@@ -32,6 +32,10 @@ inputs:
     description: "Caché de dependencias: read (solo lee) | write (lee y escribe, solo en main; build de dev) | none (sin caché; prod). En un tag siempre es none."
     required: false
     default: "read"
+  quality-gate-mode:
+    description: "enforce = un Quality Gate ERROR falla | report = solo se informa en sonar-quality-gate (release)."
+    required: false
+    default: "enforce"
 
 outputs:
   sonar-quality-gate:
@@ -101,6 +105,7 @@ runs:
         sonar-host-url: ${{ inputs.sonar-host-url }}
         allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
+        quality-gate-mode: ${{ inputs.quality-gate-mode }}
         project-key: ${{ inputs.sonar-project-key }}
 
     - name: Setup Node.js
@@ -125,6 +130,7 @@ runs:
         sonar-host-url: ${{ inputs.sonar-host-url }}
         allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
+        quality-gate-mode: ${{ inputs.quality-gate-mode }}
         project-key: ${{ inputs.sonar-project-key }}
         extra-properties: |
           sonar.sources=src
@@ -152,6 +158,7 @@ runs:
         sonar-host-url: ${{ inputs.sonar-host-url }}
         allow-http: ${{ inputs.sonar-allow-http }}
         sonar-token: ${{ inputs.sonar-token }}
+        quality-gate-mode: ${{ inputs.quality-gate-mode }}
         project-key: ${{ inputs.sonar-project-key }}
         extra-properties: |
           sonar.sources=.

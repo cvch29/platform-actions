@@ -66,6 +66,10 @@ inputs:
     description: "Porcentaje que el reporte JaCoCo marca en verde (solo visual; el corte lo define el Quality Gate)."
     required: false
     default: "80"
+  quality-gate-mode:
+    description: "enforce = un Quality Gate ERROR falla el step | report = solo lo informa en el output quality-gate (release: lo aprueba seguridad)."
+    required: false
+    default: "enforce"
   quality-gate-timeout:
     description: "Segundos máximos de espera del procesamiento del análisis en SonarQube (60-1800)."
     required: false
@@ -185,8 +189,10 @@ runs:
         MVN_PLUGIN: ${{ inputs.maven-plugin-version }}
         GRADLE_PLUGIN: ${{ inputs.gradle-plugin-version }}
         MAIN_BRANCH: ${{ inputs.main-branch || github.event.repository.default_branch || 'main' }}
+        GATE_MODE: ${{ inputs.quality-gate-mode }}
       run: |
         [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
+        [[ "$GATE_MODE" =~ ^(enforce|report)$ ]] || { echo "::error::quality-gate-mode debe ser enforce|report"; exit 1; }
         if [[ "$HOST" == http://* ]]; then
           [[ "$ALLOW_HTTP" == "true" ]] || { echo "::error::sonar-host-url es http y allow-http llegó en false: crea la variable SONAR_ALLOW_HTTP=true (org o repo, visible para este repositorio) o usa https"; exit 1; }
           [[ "$HOST" =~ ^http://[A-Za-z0-9._-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::sonar-host-url http con formato no soportado: '$HOST' (solo host, puerto y ruta; sin espacios ni credenciales)"; exit 1; }
@@ -406,7 +412,9 @@ runs:
       env:
         STATUS: ${{ steps.result.outputs.quality-gate }}
         URL: ${{ steps.result.outputs.dashboard-url }}
+        GATE_MODE: ${{ inputs.quality-gate-mode }}
       run: |
+        if [[ "$GATE_MODE" == "report" && "$STATUS" == "ERROR" ]]; then printf '\033[33m[WARN]\033[0m %s\n' "Quality Gate no aprobado: queda para la aprobación de seguridad del release ($URL)"; exit 0; fi
         case "$STATUS" in
           OK)   echo "Quality Gate OK" ;;
           WARN) echo "::warning::Quality Gate con advertencias: $URL" ;;

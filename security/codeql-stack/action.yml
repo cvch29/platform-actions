@@ -27,6 +27,11 @@ inputs:
     required: false
     default: ""
 
+outputs:
+  high-alerts:
+    description: "Alertas abiertas de CodeQL high o critical en la ref (fuera de PR)."
+    value: ${{ steps.codeql.outputs.high-alerts }}
+
 runs:
   using: composite
   steps:
@@ -82,6 +87,7 @@ runs:
       uses: cvch29/platform-actions/domains/mobile/ios/config/setup@main
 
     - name: CodeQL
+      id: codeql
       uses: cvch29/platform-actions/security/codeql-scan@main
       with:
         language: ${{ steps.lang.outputs.language }}

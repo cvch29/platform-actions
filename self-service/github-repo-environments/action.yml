@@ -1,6 +1,6 @@
 name: github-repo-environments
 description: >-
-  Crea o actualiza los environments de plataforma (dev, qa, release-approval, prod, prod-approval) con reviewers y
+  Crea o actualiza los environments de plataforma (dev, qa, release-approval, security-approval, prod, prod-approval) con reviewers y
   deployment refs. Idempotente.
 author: DevSecOps
 
@@ -15,7 +15,7 @@ inputs:
     description: "Nombre del repositorio."
     required: true
   environments:
-    description: "Environments a crear, separados por coma. Valores permitidos: dev, qa, release-approval, prod (también crea prod-approval)."
+    description: "Environments a crear, separados por coma. Valores permitidos: dev, qa, release-approval (con security-reviewers-team también crea security-approval), prod (también crea prod-approval)."
     required: false
     default: "dev,qa,release-approval,prod"
   release-reviewers-team:
@@ -26,6 +26,10 @@ inputs:
     required: true
   platform-reviewers-team:
     description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el equipo."
+    required: false
+    default: ""
+  security-reviewers-team:
+    description: "Slug del equipo de seguridad que aprueba el environment security-approval (riesgos aceptados del release: Quality Gate no aprobado). Se crea junto con release-approval; vacío = no se crea."
     required: false
     default: ""
 

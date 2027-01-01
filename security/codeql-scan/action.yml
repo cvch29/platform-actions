@@ -31,6 +31,11 @@ inputs:
     required: false
     default: "auto"
 
+outputs:
+  high-alerts:
+    description: "Alertas abiertas de CodeQL de severidad de seguridad high o critical en la ref de este análisis (fuera de PR; las descartadas no cuentan)."
+    value: ${{ steps.findings.outputs.high-alerts }}
+
 runs:
   using: composite
   steps:
@@ -83,3 +88,19 @@ runs:
       uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: "/language:${{ inputs.language }}"
+
+    - name: Findings
+      id: findings
+      if: github.event_name != 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        API: ${{ github.api_url }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        CATEGORY: "/language:${{ inputs.language }}"
+      run: |
+        N=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API/repos/$REPO/code-scanning/alerts?ref=$REF&state=open&tool_name=CodeQL&per_page=100" \
+          | jq --arg c "$CATEGORY" '[.[] | select(.most_recent_instance.category == $c and (.rule.security_severity_level == "high" or .rule.security_severity_level == "critical"))] | length')
+        echo "high-alerts=$N" >> "$GITHUB_OUTPUT"
+        printf '\033[36m[INFO]\033[0m %s\n' "CodeQL $CATEGORY: $N alertas abiertas high/critical en $REF"

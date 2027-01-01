@@ -56,6 +56,10 @@ inputs:
     description: "Slug del equipo de plataforma que además puede aprobar release-approval y prod-approval (parches de flota). Vacío = solo el equipo."
     required: false
     default: ""
+  security-reviewers-team:
+    description: "Slug del equipo de seguridad que aprueba el environment security-approval (riesgos aceptados del release: Quality Gate no aprobado). Se crea junto con release-approval; vacío = no se crea."
+    required: false
+    default: ""
 
 runs:
   using: node24

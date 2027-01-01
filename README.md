@@ -26,6 +26,7 @@ platform-actions/
 ├── self-service/                   autoservicio (platform-selfservice): equipos por vertical, repos, acceso, AKS, Functions
 └── domains/
     ├── backend-ms/                 microservicios en AKS (contenedor) · build: setup · build sin pruebas · dist (dev/qa/prod) · test: setup · pruebas · Sonar · reporte (PR)
+    │   ├── appservice/             deploy · slot-swap (Azure App Service)
     │   ├── java/                   setup · build-test · dist
     │   ├── nodejs/                 setup · build-test · dist
     │   └── golang/                 setup · build-test · dist
@@ -94,14 +95,14 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `setup-github-packages` | Agrega GitHub Packages del owner (Maven, Gradle y npm) después de `setup-artifact-registry`. Input `token` (`GH_PACKAGES_TOKEN`; vacío = no hace nada) |
 | **quality** | `pr-governance` | Título `tipo(scope): asunto [TICKET]`, flujo de ramas TBD, CHANGELOG, plantilla (la de la organización, en el repo `.github`), tamaño |
 | | `commit-lint` | Valida los commits del PR: Conventional Commits, sin merge commits y firmados. Reglas de plataforma (`commitlint.yml` de la action) |
-| | `sonar-scan` | SonarQube para cualquier stack (maven, gradle o cli) esperando el Quality Gate: análisis de PR o de rama según el evento; publica métricas, issues y cobertura en el job |
+| | `sonar-scan` | SonarQube para cualquier stack (maven, gradle o cli) esperando el Quality Gate: análisis de PR o de rama según el evento; publica métricas, issues y cobertura en el job. `quality-gate-mode: report` (release) no falla por el Quality Gate: lo deja en el output `quality-gate` para el sign-off de QA |
 | | `code-lint` | Linters por tecnología con versión fija: Hadolint (config de plataforma), Checkstyle, golangci-lint, SwiftLint y `npm run lint` |
 | | `workflow-lint` | Linters de `.github/`: nombres de workflows, configuración de plataforma, yamllint, actionlint, zizmor y pinning por SHA de actions oficiales |
 | | `tflint` · `terraform-docs` | Terraform: TFLint con el ruleset de Azure · README de cada módulo al día |
 | | `test-report` | Resumen de pruebas (JUnit) y cobertura en el job, con anotaciones de las fallidas y umbrales opcionales |
 | | `flaky-tests` | Pruebas intermitentes a partir del historial (artifacts `test-results-*` que deja `test-report`): pasan y fallan sobre el mismo commit, o alternan en la rama |
 | | `pr-gate` | Gate final del PR: aprueba o bloquea según el resultado de cada job y publica el resumen (con el Quality Gate de Sonar) como comentario del PR |
-| **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL · Trivy fs con excepciones de plataforma por repo · gitleaks (commits del PR o historial completo) |
+| **security** | `codeql-scan` · `sca-scan` · `secrets-scan` | GHAS CodeQL (fuera de PR, output `high-alerts`: alertas abiertas high/critical de la ref) · Trivy fs con excepciones de plataforma por repo (output `findings`: MEDIUM o superiores que no bloquearon) · gitleaks (commits del PR o historial completo) |
 | | `codeql-config/<dominio>/<tecnología>/{pr,analysis}.yml` | Perfiles CodeQL por dominio y tecnología: `pr` (`security-extended`) y `analysis` (`security-and-quality`), con `paths-ignore` por tecnología |
 | | `iac-scan` · `container-scan` · `sbom-sign` | Hadolint (configuración de `security/hadolint-config`) + Trivy config · Trivy image · SBOM SPDX + Cosign keyless |
 | | `checkov-scan` | Checkov sobre código Terraform o sobre un plan (`plan-directory`); excepciones con motivo en `.checkov.yaml` |
@@ -121,8 +122,6 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `newman-tests` | Smoke con la colección de Postman del equipo (Newman 6.2.3) por port-forward o URL. Pone `baseUrl`, `environment`, `serviceName` y, en Functions, `functionKey`; en prod solo permite GET y HEAD; rechaza archivos de environment o globals de Postman y valores de auth escritos en la colección; `timeout-request` (10000 ms) y `max-minutes` (5); reportes JUnit y JSON, con las fallas en el summary |
 | | `k6-performance` | `TestRun` de k6-operator (Service interno o URL) |
 | | `kobiton-appium` | Pruebas E2E móviles con Appium en dispositivos reales de Kobiton, sobre una versión ya subida o el APK / IPA indicado |
-| | `contract-publish` | Pact: publica en el Pact Broker los pactos del PR (versión = commit probado) con la imagen oficial `pact-cli` |
-| | `contract-deploy` | Pact: `can-i-deploy` (antes de prod) o `record-deployment` (después); la versión vX.Y.Z se resuelve al commit del PR que la originó |
 | **chaos-engineering** | `litmus-experiment` | Renderiza la plantilla `ChaosEngine` y exige verdict `Pass`. El checkout de `platform-chaos-engineering` lo hace el workflow antes (input `experiments-dir`, por defecto `.chaos`) |
 | | `mobile-experiment` | Experimento de chaos móvil en dispositivos reales de Kobiton (blackbox o whitebox con el Chaos SDK); falla si el verdict no es Pass. El checkout de `platform-chaos-engineering` lo hace el workflow antes (input `experiments-dir`, por defecto `.chaos`) |
 | **iac** | `terraform` | Root module de Terraform con estado en Azure Storage: init, validate, plan y apply / destroy del mismo plan. Requiere `azure-login` |
@@ -179,6 +178,7 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `github-user-offboard` | Baja de una persona: inventario y retiro de sus equipos, accesos directos y, opcional, la organización |
 | **domains/backend-api** | `openapi-lint` · `breaking-changes` · `apim-api` · `apim-publish` | Spectral · oasdiff contra la base · APIs de APIM definidas en el repo (`validate`, `publish`, `smoke`) · import directo con política base |
 | **domains/backend-fun/azure-functions** | `deploy` · `slot-swap` · `function-key` | config-zip + `APP_VERSION` + health · swap staging→prod verificando versión · llave enmascarada para pruebas |
+| **domains/backend-ms/appservice** | `deploy` · `slot-swap` | Imagen de ACR en la Web App o su slot (`az webapp config container set`) + `APP_VERSION` + health · swap staging→prod verificando versión |
 | **domains/backend-ms/db-migration** | — | Flyway (`validate` / `info` / `migrate`) o Liquibase (`validate` / `status` / `update`) con las imágenes oficiales fijadas por digest; credenciales solo por variables de entorno del contenedor |
 | **domains/library/build** | — | `mode: verify` (build + pruebas + Sonar con el scanner del stack) · `mode: package` (fija la versión y empaqueta sin pruebas en `stage-dir`: repositorio Maven local o tarball npm; no publica) |
 | **domains/library/publish** | — | Publica tal cual el paquete de `stage-dir` en GitHub Packages, Nexus o el registro (ios). Idempotente |

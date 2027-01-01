@@ -4,7 +4,7 @@ import { fail } from './action.js';
 import { orNull, type GitHub } from './github.js';
 import { domainOf } from './ownership.js';
 
-export const ENVIRONMENTS = ['dev', 'qa', 'release-approval', 'prod', 'prod-approval'] as const;
+export const ENVIRONMENTS = ['dev', 'qa', 'release-approval', 'security-approval', 'prod', 'prod-approval'] as const;
 export type Env = (typeof ENVIRONMENTS)[number];
 
 export const FEATURE_REFS = ['branch:feat/*', 'branch:feature/*', 'branch:fix/*'];
@@ -17,6 +17,7 @@ export function deploymentRefs(env: Env, dominio = ''): string[] {
     case 'qa':
       return ['branch:main', 'branch:release/*', 'tag:v*', ...feature];
     case 'release-approval':
+    case 'security-approval':
       return ['branch:release/*', 'tag:v*'];
     case 'prod':
     case 'prod-approval':
@@ -84,17 +85,26 @@ export interface ApplyEnvironments {
   releaseTeam: string;
   prodTeam: string;
   platformTeam: string;
+  securityTeam?: string;
 }
 
 export async function applyEnvironments(gh: GitHub, o: ApplyEnvironments): Promise<void> {
   const extra = o.platformTeam ? [o.platformTeam] : [];
   const dominio = o.dominio ?? domainOf(o.repo);
   const rows: string[][] = [];
-  const wanted = o.environments.includes('prod') ? [...o.environments, 'prod-approval'] : o.environments;
+  const wanted: string[] = [...o.environments];
+  if (wanted.includes('prod')) wanted.push('prod-approval');
+  if (wanted.includes('release-approval') && o.securityTeam) wanted.push('security-approval');
   for (const env of ENVIRONMENTS) {
     if (!wanted.includes(env)) continue;
     const reviewers =
-      env === 'release-approval' ? [o.releaseTeam, ...extra] : env === 'prod-approval' ? [o.prodTeam, ...extra] : [];
+      env === 'release-approval'
+        ? [o.releaseTeam, ...extra]
+        : env === 'prod-approval'
+          ? [o.prodTeam, ...extra]
+          : env === 'security-approval' && o.securityTeam
+            ? [o.securityTeam]
+            : [];
     const refs = deploymentRefs(env, dominio);
     await putEnvironment(gh, o.org, o.repo, env, { reviewers, refs });
     rows.push([`<code>${env}</code>`, reviewers.join(', ') || '—', refs.join(' ')]);

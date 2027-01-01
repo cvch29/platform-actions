@@ -20,5 +20,6 @@ describe('deploymentRefs', () => {
     expect(deploymentRefs('release-approval')).toEqual(['branch:release/*', 'tag:v*']);
     expect(deploymentRefs('prod')).toEqual(['branch:main', 'tag:v*']);
     expect(deploymentRefs('prod-approval')).toEqual(['branch:main', 'tag:v*']);
+    expect(deploymentRefs('security-approval')).toEqual(['branch:release/*', 'tag:v*']);
   });
 });

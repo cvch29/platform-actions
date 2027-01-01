@@ -17,6 +17,11 @@ inputs:
     required: false
     default: "true"
 
+outputs:
+  findings:
+    description: "Vulnerabilidades MEDIUM o superiores que no bloquearon (sin fix o bajo el umbral), después de las excepciones de plataforma."
+    value: ${{ steps.findings.outputs.findings }}
+
 runs:
   using: composite
   steps:
@@ -63,6 +68,14 @@ runs:
         output: trivy-sca.sarif
         trivyignores: .platform-trivyignore
         exit-code: "0"
+
+    - name: Findings
+      id: findings
+      shell: bash
+      run: |
+        N=$(jq '[.runs[].results[] | select((.ruleId | test("^(CVE|GHSA)-")) and (.level == "error" or .level == "warning"))] | length' trivy-sca.sarif)
+        echo "findings=$N" >> "$GITHUB_OUTPUT"
+        printf '\033[36m[INFO]\033[0m %s\n' "SCA: $N vulnerabilidades MEDIUM o superiores reportadas"
 
     - name: Upload SARIF
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
