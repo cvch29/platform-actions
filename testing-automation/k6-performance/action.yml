@@ -119,7 +119,7 @@ runs:
               name: ${NAME}
               file: test.js
           runner:
-            image: grafana/k6:2.4.0 # fijar por digest vía Renovate
+            image: grafana/k6:2.4.0
             env:
               - {name: TARGET_URL, value: "${URL}"}
               - {name: K6_PROFILE, value: "${PROFILE}"}

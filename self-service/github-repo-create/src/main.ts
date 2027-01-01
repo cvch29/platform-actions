@@ -179,7 +179,6 @@ async function main(): Promise<void> {
     `# Generado por platform-selfservice (vertical ${vertical} · ${squad ? 'squad' : 'team'} ${grupo}). Cambios vía PR con aprobación de plataforma.`,
     `*                   ${sq}`,
     `/.github/           ${pl}`,
-    `/renovate.json      ${pl}`,
     `/.gitleaks.toml     ${pl}`,
     `/.gitleaksignore    ${pl}`,
     `/Dockerfile         ${pl} ${sq}`,

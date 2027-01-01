@@ -8,7 +8,7 @@ describe('RX.login / RX.user', () => {
       expect(RX.login.test(l)).toBe(true);
       expect(RX.user.test(l)).toBe(true);
     }
-    expect(RX.login.test('renovate[bot]')).toBe(true);
+    expect(RX.login.test('dependabot[bot]')).toBe(true);
   });
 
   it('rechaza formatos inválidos', () => {
@@ -17,6 +17,6 @@ describe('RX.login / RX.user', () => {
       expect(RX.user.test(l)).toBe(false);
     }
     expect(RX.user.test('ana--mb')).toBe(false);
-    expect(RX.user.test('renovate[bot]')).toBe(false);
+    expect(RX.user.test('dependabot[bot]')).toBe(false);
   });
 });

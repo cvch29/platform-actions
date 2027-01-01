@@ -71,7 +71,7 @@ inputs:
     required: false
     default: "300"
   maven-plugin-version:
-    description: "Versión de org.sonarsource.scanner.maven:sonar-maven-plugin (scanner maven). La mantiene plataforma (Renovate)."
+    description: "Versión de org.sonarsource.scanner.maven:sonar-maven-plugin (scanner maven). La mantiene plataforma."
     required: false
     default: "5.1.0.4751"
   gradle-plugin-version:

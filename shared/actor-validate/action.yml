@@ -30,7 +30,7 @@ inputs:
     required: false
     default: "true"
   trusted-bots:
-    description: "Bots de confianza separados por coma (ej. renovate[bot],dependabot[bot])."
+    description: "Bots de confianza separados por coma (ej. dependabot[bot])."
     required: false
     default: ""
   admin-team:

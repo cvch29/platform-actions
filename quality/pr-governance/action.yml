@@ -56,7 +56,7 @@ runs:
           const pr = context.payload.pull_request;
           const head = pr.head.ref, base = pr.base.ref, title = pr.title.trim();
           const errors = [];
-          const work = '(feature|fix|chore|docs|refactor|test|ci|perf|build|deps|renovate)/[a-z0-9._-]+';
+          const work = '(feature|fix|chore|docs|refactor|test|ci|perf|build|deps)/[a-z0-9._-]+';
 
           const flows = [
             { base: '^main$', head: `^${work}$` },
@@ -64,7 +64,7 @@ runs:
           ];
           const allowed = flows.some(f => new RegExp(f.base).test(base) && new RegExp(f.head).test(head));
           if (!allowed) errors.push(`Flujo no permitido en TBD: '${head}' -> '${base}'`);
-          const isBot = /^(renovate|deps)\//.test(head);
+          const isBot = /^deps\//.test(head);
           const isCut = /^chore\/release-[0-9]+\.[0-9]+\.[0-9]+$/.test(head) && /^chore\(release\): /.test(title);
 
           const ticketRe = process.env.TICKET_PATTERN ? new RegExp(process.env.TICKET_PATTERN) : null;

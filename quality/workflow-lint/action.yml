@@ -21,14 +21,10 @@ inputs:
     description: "Severidad mínima que bloquea en zizmor. Valores permitidos: low | medium | high."
     required: false
     default: "medium"
-  renovate-preset:
-    description: "Preset de Renovate de la organización que debe extender el renovate.json de cada repo. Vacío = local><github.repository_owner>/renovate-config."
-    required: false
-    default: ""
   config-exempt-repos:
-    description: "Regex de repos con plantilla de PR y reglas de Renovate propias (plataforma)."
+    description: "Regex de repos con plantilla de PR propia (plataforma)."
     required: false
-    default: "^(platform-.*|renovate-config|\\.github)$"
+    default: "^(platform-.*|\\.github)$"
 
 runs:
   using: composite
@@ -60,13 +56,10 @@ runs:
       shell: bash
       env:
         REPO: ${{ github.event.repository.name }}
-        PRESET: ${{ inputs.renovate-preset }}
         EXEMPT: ${{ inputs.config-exempt-repos }}
-        OWNER: ${{ github.repository_owner }}
       run: |
-        PRESET="${PRESET:-local>$OWNER/renovate-config}"
         shopt -s nullglob dotglob
-        if [[ "$REPO" =~ $EXEMPT ]]; then echo "$REPO: plantilla de PR y Renovate propios (repo de plataforma)"; exit 0; fi
+        if [[ "$REPO" =~ $EXEMPT ]]; then echo "$REPO: plantilla de PR propia (repo de plataforma)"; exit 0; fi
         FAIL=0
         for f in ./* .github/* docs/*; do
           n="${f##*/}"; n="${n,,}"
@@ -74,18 +67,6 @@ runs:
           echo "::error file=${f#./}::Plantilla de PR propia: bórrala; los PR usan la de la organización (repo .github), que trae las secciones que exige pr-governance"
           FAIL=1
         done
-        for f in renovate.json5 .renovaterc .renovaterc.json .renovaterc.json5 .github/renovate.json .github/renovate.json5 .gitlab/renovate.json .gitlab/renovate.json5; do
-          [[ -e "$f" ]] || continue
-          echo "::error file=$f::Configuración de Renovate en otra ubicación: usa solo renovate.json en la raíz"
-          FAIL=1
-        done
-        EXPECTED=$(jq -cn --arg p "$PRESET" '[$p]')
-        if [[ ! -f renovate.json ]]; then
-          echo "::warning::Sin renovate.json: Renovate no actualiza este repo. Crea renovate.json con {\"extends\": $EXPECTED}"
-        elif ! jq -e --argjson x "$EXPECTED" '(keys - ["$schema", "extends"]) == [] and .extends == $x' renovate.json >/dev/null 2>&1; then
-          echo "::error file=renovate.json::renovate.json solo debe tener \"extends\": $EXPECTED (y \$schema); las reglas van en el preset de la organización (excepciones por repo con matchRepositories, vía PR a renovate-config)"
-          FAIL=1
-        fi
         (( FAIL == 0 )) && printf '\033[32m[OK]\033[0m   %s\n' "Configuración de plataforma OK"
         exit "$FAIL"
 
