@@ -6,6 +6,7 @@ export type Properties = Record<string, string>;
 export const DOMAIN_PREFIXES: [string, string][] = [
   ['ms-', 'backend-ms'],
   ['mic-', 'backend-ms'],
+  ['ncd-mic-', 'backend-ms'],
   ['fun-', 'backend-fun'],
   ['fn-', 'backend-fun'],
   ['api-', 'backend-api'],

@@ -32,8 +32,6 @@ runs:
         P: ${{ inputs.prebuild-platform }}
         WD: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · NV=${NV:-—} · P=${P:-—} · WD=${WD:-—}"' EXIT
         [[ "$NV" =~ ^(22|24)$ ]] || { echo "::error::node-version debe ser 22 o 24"; exit 1; }
         [[ "$P" =~ ^(none|android|ios)$ ]] || { echo "::error::prebuild-platform inválido"; exit 1; }
         [[ -f "$WD/package-lock.json" ]] || { echo "::error::package-lock.json es obligatorio"; exit 1; }
@@ -55,8 +53,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install dependencies"' EXIT
         npm ci --no-audit --no-fund
         npm audit signatures
 

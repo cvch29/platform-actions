@@ -41,8 +41,6 @@ runs:
         CHECK: ${{ inputs.check }}
         CACHE: ${{ inputs.cache }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · WD=${WD:-—} · NODE=${NODE:-—} · CHECK=${CHECK:-—} · CACHE=${CACHE:-—}"' EXIT
         [[ "$WD" =~ ^[A-Za-z0-9._/-]+$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
         [[ -f "$WD/pnpm-workspace.yaml" && -f "$WD/pnpm-lock.yaml" ]] || { echo "::error::$WD no es un workspace pnpm con lockfile"; exit 1; }
         [[ "$NODE" =~ ^[0-9]{2}$ ]] || { echo "::error::node-version debe ser la versión mayor (p. ej. 24)"; exit 1; }
@@ -73,8 +71,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Check"' EXIT
         pnpm format:check
         pnpm typecheck
         pnpm test
@@ -91,8 +87,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Changed dist"' EXIT
         CHANGED=$(git status --porcelain --untracked-files=all --no-renames -- ':(glob)**/dist/**' | cut -c4- | sort -u)
         COUNT=$(grep -c . <<<"$CHANGED" || true)
         { echo "count=$COUNT"; echo "changed<<__DIST__"; echo "$CHANGED"; echo "__DIST__"; } >> "$GITHUB_OUTPUT"

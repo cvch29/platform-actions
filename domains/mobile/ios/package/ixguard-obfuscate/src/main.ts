@@ -7,6 +7,7 @@ import { exec } from '@actions/exec';
 import { fail, run } from '@platform-actions/lib/action';
 import { requireMacOS } from '@platform-actions/lib/apple';
 import { bool, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 function insideJobDirs(path: string): boolean {
   return [process.env.GITHUB_WORKSPACE, process.env.RUNNER_TEMP]
@@ -42,7 +43,7 @@ async function post(): Promise<void> {
   const paths: string[] = JSON.parse(core.getState('cleanup') || '[]');
   for (const p of paths) {
     if (!insideJobDirs(p)) {
-      core.warning(`No se borra ${p}: está fuera del workspace y de RUNNER_TEMP`);
+      log.warn(`No se borra ${p}: está fuera del workspace y de RUNNER_TEMP`);
       continue;
     }
     rmSync(p, { recursive: true, force: true });

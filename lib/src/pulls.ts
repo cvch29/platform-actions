@@ -1,6 +1,7 @@
 import * as core from '@actions/core';
 
 import { message, status, type GitHub } from './github.js';
+import { log } from './log.js';
 
 export async function findPr(
   gh: GitHub,
@@ -53,7 +54,7 @@ export async function comment(gh: GitHub, owner: string, repo: string, number: n
   try {
     await gh.rest.issues.createComment({ owner, repo, issue_number: number, body });
   } catch (e) {
-    core.warning(`No se pudo comentar en #${number}: ${message(e)}`);
+    log.warn(`No se pudo comentar en #${number}: ${message(e)}`);
   }
 }
 

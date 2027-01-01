@@ -28,8 +28,6 @@ runs:
         DIR: ${{ inputs.reports-dir }}
         PR: ${{ inputs.pull-request }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Find reports · DIR=${DIR:-—} · PR=${PR:-—}"' EXIT
         [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pull-request debe ser un número"; exit 1; }
         N=0; [[ ! -d "$DIR" ]] || N=$(find "$DIR" -name '*.json' | wc -l)
         echo "count=$((N))" >> "$GITHUB_OUTPUT"
@@ -48,8 +46,6 @@ runs:
         PR: ${{ inputs.pull-request }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Comment · DIR=${DIR:-—} · PR=${PR:-—}"' EXIT
         ARGS=(); while IFS= read -r f; do ARGS+=(--path "$f"); done < <(find "$DIR" -name '*.json' | sort)
         infracost comment github "${ARGS[@]}" --repo "$GITHUB_REPOSITORY" --pull-request "$PR" \
           --github-token "$GITHUB_TOKEN" --behavior update --show-skipped

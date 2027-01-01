@@ -30,8 +30,6 @@ runs:
         PROFILES: ${{ inputs.profiles }}
         SUFFIX: ${{ inputs.suffix }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install provisioning profiles · SUFFIX=${SUFFIX:-—}"' EXIT
         [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::profile-install requiere un runner macOS"; exit 1; }
         [[ -z "$SUFFIX" || "$SUFFIX" =~ ^[A-Za-z0-9_-]{1,30}$ ]] || { echo "::error::suffix inválido"; exit 1; }
         DIRS=("$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles")

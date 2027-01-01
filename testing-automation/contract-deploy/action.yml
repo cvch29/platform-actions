@@ -42,8 +42,6 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE: pactfoundation/pact-cli@sha256:77b98079e5be279353f61e116a0b9b3af19e55b215532b30d430ff5df66e5ac9
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Pact · OP=${OP:-—} · PACT_BROKER_BASE_URL=${PACT_BROKER_BASE_URL:-—} · APP=${APP:-—} · TAG=${TAG:-—} · ENVIRONMENT=${ENVIRONMENT:-—}"' EXIT
         [[ "$OP" =~ ^(can-i-deploy|record-deployment)$ ]] || { echo "::error::operation debe ser can-i-deploy | record-deployment"; exit 1; }
         [[ "$PACT_BROKER_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::broker-url debe ser https"; exit 1; }
         [[ -n "$PACT_BROKER_TOKEN" ]] || { echo "::error::Falta broker-token"; exit 1; }

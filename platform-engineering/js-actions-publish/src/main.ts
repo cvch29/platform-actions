@@ -6,6 +6,7 @@ import * as core from '@actions/core';
 import { fail, run, workflowRepo } from '@platform-actions/lib/action';
 import { client, message, status, type GitHub } from '@platform-actions/lib/github';
 import { choice, list, RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 import { createRelease } from '@platform-actions/lib/releases';
 
 import { actionsOf, nextVersion, releaseNotes, relevantSubjects } from './notes.js';
@@ -81,7 +82,7 @@ async function main(): Promise<void> {
       await gh.rest.git.updateRef({ ...r, ref: `heads/${branch}`, sha, force: false });
     } catch (e) {
       if (status(e) !== 422) throw e;
-      core.warning(
+      log.info(
         `${branch} avanzó desde ${base.slice(0, 7)}: no se commitea dist/ ni se publica (lo hace la ejecución siguiente). ${message(e)}`,
       );
       return;

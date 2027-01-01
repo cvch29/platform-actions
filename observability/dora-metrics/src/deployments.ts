@@ -1,6 +1,5 @@
-import * as core from '@actions/core';
-
 import { message, type GitHub } from '@platform-actions/lib/github';
+import { log } from '@platform-actions/lib/log';
 
 export const ENVS = ['dev', 'qa', 'prod'] as const;
 export type Env = (typeof ENVS)[number];
@@ -108,7 +107,7 @@ export async function deploymentsOf(gh: GitHub, owner: string, repo: string, sin
       cursor = d.pageInfo.endCursor;
     }
   } catch (e) {
-    core.warning(`${repo}: no se pudieron leer los deployments (${message(e)})`);
+    log.warn(`${repo}: no se pudieron leer los deployments (${message(e)})`);
     return out;
   }
 }

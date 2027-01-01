@@ -217,11 +217,17 @@ else
 fi
 
 SJ="$TMP/spc.json"
-k get secretproviderclass -o json > "$SJ" || echo '{"items":[]}' > "$SJ"
+SPC_READ=true
+k get secretproviderclass -o json > "$SJ" || { SPC_READ=false; echo '{"items":[]}' > "$SJ"; }
 k get secretproviderclasspodstatus -o json > "$TMP/spcps.json" || echo '{"items":[]}' > "$TMP/spcps.json"
 jq -r '.items[].metadata.name' "$PJ" > "$TMP/podnames"
 SPCS=$(jq -r --arg s "$SVC" '.items[] | select(.metadata.name == $s or .metadata.name == ($s + "-hv")) | .metadata.name' "$SJ")
-if [[ -z "$SPCS" ]]; then
+WLSPC=$(jq -r '[.spec.template.spec.volumes[]?.csi.volumeAttributes.secretProviderClass // empty] | join(", ")' "$WL" 2>/dev/null)
+if [[ "$SPC_READ" != true ]]; then
+  row warn "Secretos" "No se pudo leer SecretProviderClass en \`$NS\` (permiso del deployer sobre secrets-store.csi.x-k8s.io)${WLSPC:+; el pod usa: $WLSPC}. Revisa los eventos FailedMount"
+elif [[ -z "$SPCS" && -n "$WLSPC" ]]; then
+  row fail "Secretos" "El pod usa $WLSPC y no existe en \`$NS\`: el chart no lo creó o se borró"
+elif [[ -z "$SPCS" ]]; then
   row info "Secretos" "El servicio no monta secretos (sin SecretProviderClass)"
 fi
 for SPC in $SPCS; do
@@ -320,7 +326,7 @@ if k get events -o json > "$EJ"; then
     | select(.involvedObject.name == $s or (.involvedObject.name | startswith($s + "-")))
     | ((.lastTimestamp // .eventTime // .metadata.creationTimestamp) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) as $t
     | select($t >= (now - $w * 60))
-    | {reason, obj: (.involvedObject.kind + "/" + .involvedObject.name), msg: (.message | gsub("\\s+"; " ") | .[:180]), count: (.count // .series.count // 1)}]
+    | {reason, obj: (.involvedObject.kind + "/" + .involvedObject.name), msg: (.reason as $r | .message | gsub("\\s+"; " ") | if ($r | test("Mount")) then (if length > 400 then "…" + .[-400:] else . end) else .[:180] end), count: (.count // .series.count // 1)}]
     | group_by(.reason + .msg) | map({reason: .[0].reason, obj: .[0].obj, msg: .[0].msg, count: (map(.count) | add)})
     | sort_by(-.count) | .[] | [.reason, .count, .obj, .msg] | @tsv' "$EJ" > "$TMP/ev.tsv" 2>/dev/null || : > "$TMP/ev.tsv"
   NEV=0; NSTART=0; REASONS=""

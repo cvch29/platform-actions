@@ -72,8 +72,6 @@ runs:
         DEVICES: ${{ inputs.devices }}
         DIR: ${{ inputs.experiments-dir }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · EXP=${EXP:-—} · KAPP=${KAPP:-—} · KAPP_CHAOS=${KAPP_CHAOS:-—} · PLATFORM=${PLATFORM:-—} · DEVICES=${DEVICES:-—}"' EXIT
         [[ "$DIR" =~ ^[A-Za-z0-9._/-]+$ && "$DIR" != /* && "$DIR" != *..* ]] || { echo "::error::experiments-dir debe ser una ruta relativa al workspace"; exit 1; }
         [[ -f "$DIR/policy/policy-engine.mjs" ]] || { echo "::error::No existe $DIR/policy/policy-engine.mjs: falta el checkout de platform-chaos-engineering antes de esta action"; exit 1; }
         [[ "$EXP" =~ ^mobile-experiments/[a-z0-9-]+/[a-z0-9-]+\.yaml$ ]] || { echo "::error::experiment debe ser mobile-experiments/<app>/<nombre>.yaml"; exit 1; }
@@ -94,8 +92,6 @@ runs:
         SHA_AMD64: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
         SHA_ARM64: 69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install yq · YQ_VERSION=${YQ_VERSION:-—} · SHA_AMD64=${SHA_AMD64:-—} · SHA_ARM64=${SHA_ARM64:-—}"' EXIT
         if command -v yq >/dev/null && yq --version 2>&1 | grep -q mikefarah; then
           echo "yq del runner: $(yq --version)"; exit 0
         fi
@@ -124,7 +120,6 @@ runs:
         KAPP_CHAOS: ${{ inputs.kobiton-app-chaos }}
         SDK_KEY: ${{ inputs.sdk-key }}
       run: |
-        set -euo pipefail
         [[ -f "$EXP" ]] || { echo "::error::No existe $EXP en el repo de chaos"; exit 1; }
         T="$RUNNER_TEMP/policy"
         mkdir -p "$T/apps"
@@ -185,8 +180,6 @@ runs:
         CHAOS_SDK_KEY: ${{ steps.render.outputs.mode == 'whitebox' && inputs.sdk-key || '' }}
         NAME: ${{ steps.render.outputs.name }}
       run: |
-        set -uo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Run experiment · KOBITON_APP=${KOBITON_APP:-—} · PLATFORM=${PLATFORM:-—} · DEVICES=${DEVICES:-—} · MAX_DEVICES=${MAX_DEVICES:-—} · CHAOS_EXPERIMENT=${CHAOS_EXPERIMENT:-—}"' EXIT
         export SESSION_PREFIX="chaos $NAME"
         npm ci --no-audit --no-fund || exit 1
         rc=0
@@ -209,6 +202,5 @@ runs:
         ARTIFACT_NAME: chaos-${{ inputs.platform }}-${{ steps.render.outputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
         ARTIFACT_PATH: .testing/mobile/reports/
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · reports · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

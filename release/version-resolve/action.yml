@@ -39,7 +39,6 @@ runs:
         CHANGELOG: ${{ inputs.changelog }}
         RUN_NUMBER: ${{ github.run_number }}
       run: |
-        set -euo pipefail
         [[ "$MODE" =~ ^(dev|feat|rc|final)$ ]] || { echo "::error::mode debe ser dev|feat|rc|final"; exit 1; }
         [[ -z "$EXPECTED" || "$EXPECTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::expected-version debe ser X.Y.Z"; exit 1; }
         [[ -f "$CHANGELOG" ]] || { echo "::error::No existe $CHANGELOG"; exit 1; }

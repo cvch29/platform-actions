@@ -39,7 +39,6 @@ runs:
         PACTS: ${{ inputs.pacts-path }}
         IMAGE: pactfoundation/pact-cli@sha256:77b98079e5be279353f61e116a0b9b3af19e55b215532b30d430ff5df66e5ac9
       run: |
-        set -euo pipefail
         [[ "$PACT_BROKER_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::broker-url debe ser https"; exit 1; }
         [[ -n "$PACT_BROKER_TOKEN" ]] || { echo "::error::Falta broker-token"; exit 1; }
         [[ "$APP" =~ ^[a-z][a-z0-9-]{1,60}$ ]] || { echo "::error::pacticipant inválido"; exit 1; }

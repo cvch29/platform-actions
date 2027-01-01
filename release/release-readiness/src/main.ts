@@ -34,7 +34,7 @@ async function main(): Promise<void> {
       fail(
         `El Release ${tag} lo creó '${author}', no la App de plataforma (${appSlug}[bot]): solo se despliegan versiones certificadas por el pipeline`,
       );
-  } else core.warning(`Sin app-slug: no se verificó el autor del Release ${tag} (${author})`);
+  } else log.warn(`Sin app-slug: no se verificó el autor del Release ${tag} (${author})`);
 
   const rcs = (await out(['tag', '-l', `${tag}-rc.*`]))
     .split('\n')

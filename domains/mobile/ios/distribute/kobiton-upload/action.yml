@@ -42,7 +42,6 @@ runs:
         KK: ${{ inputs.kobiton-api-key }}
         API: ${{ inputs.api-url }}
       run: |
-        set -euo pipefail
         [[ -f "$FILE" && "$FILE" == *.ipa ]] || { echo "::error::file debe ser un .ipa existente"; exit 1; }
         [[ -n "$KU" && -n "$KK" ]] || { echo "::error::Faltan KOBITON_USERNAME / KOBITON_API_KEY"; exit 1; }
         [[ "$API" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::api-url inválida"; exit 1; }

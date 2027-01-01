@@ -50,7 +50,6 @@ runs:
         C: ${{ inputs.client-id }}
         IDENTITIES: ${{ inputs.identities }}
       run: |
-        set -euo pipefail
         CLIENT="$C"; KEY=""; KV=""
         if [[ -n "$IDENTITIES" && "$MODE" == "oidc" ]]; then
           jq -e 'type == "object"' >/dev/null <<< "$IDENTITIES" || { echo "::error::identities debe ser un objeto JSON"; exit 1; }
@@ -84,7 +83,6 @@ runs:
         S: ${{ inputs.subscription-id }}
         HAS_SECRET: ${{ inputs.client-secret != '' }}
       run: |
-        set -euo pipefail
         [[ "$MODE" =~ ^(oidc|service-principal)$ ]] || { echo "::error::auth-type debe ser oidc | service-principal"; exit 1; }
         uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         for v in "$C" "$T" "$S"; do [[ "$v" =~ $uuid ]] || { echo "::error::client-id, tenant-id y subscription-id deben ser UUID"; exit 1; }; done
@@ -114,8 +112,6 @@ runs:
         T: ${{ inputs.tenant-id }}
         S: ${{ inputs.subscription-id }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Service principal credentials · C=${C:-—} · T=${T:-—} · S=${S:-—}"' EXIT
         CREDS=$(jq -cn --arg c "$C" --arg s "$SECRET" --arg t "$T" --arg sub "$S" \
           '{clientId: $c, clientSecret: $s, tenantId: $t, subscriptionId: $sub}')
         echo "::add-mask::$CREDS"

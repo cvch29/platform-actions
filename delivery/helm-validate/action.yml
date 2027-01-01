@@ -56,8 +56,6 @@ runs:
         ENVS: ${{ inputs.environments }}
         REG: ${{ inputs.registry }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · SVC=${SVC:-—} · VD=${VD:-—} · PC=${PC:-—} · GP=${GP:-—} · KV=${KV:-—}"' EXIT
         [[ -z "$REG" || "$REG" =~ ^[a-z0-9]{5,50}(\.azurecr\.io)?$ ]] || { echo "::error::registry '$REG' debe ser un login server de ACR (<nombre>.azurecr.io) o el nombre del ACR"; exit 1; }
         [[ "$ENVS" =~ ^(dev|qa|prod)( (dev|qa|prod))*$ ]] || { echo "::error::environments debe ser una lista de dev|qa|prod separada por espacio"; exit 1; }
         [[ "$VD" =~ ^[A-Za-z0-9_./-]+$ && "$VD" != *..* ]] || { echo "::error::values-dir inválido"; exit 1; }
@@ -92,7 +90,6 @@ runs:
         ENVS: ${{ inputs.environments }}
         REG: ${{ inputs.registry }}
       run: |
-        set -euo pipefail
         CHART="$PC/charts/microservice-base"
         [[ -z "$REG" || "$REG" == *.* ]] || REG="$REG.azurecr.io"
         mkdir -p "$OUT"
@@ -132,8 +129,6 @@ runs:
       env:
         KV: ${{ inputs.kyverno-version }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install Kyverno · KV=${KV:-—}"' EXIT
         cd "$RUNNER_TEMP"
         BASE="https://github.com/kyverno/kyverno/releases/download/${KV}"
         FILE="kyverno-cli_${KV}_linux_x86_64.tar.gz"
@@ -152,8 +147,6 @@ runs:
         KYVERNO_BIN: ${{ steps.kyverno.outputs.bin }}
         REG: ${{ inputs.registry }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Kyverno policies · PC=${PC:-—} · OUT=${OUT:-—} · KYVERNO_BIN=${KYVERNO_BIN:-—} · REG=${REG:-—}"' EXIT
         POL="$RUNNER_TEMP/policies"; AUDIT="$RUNNER_TEMP/policies-audit"
         mkdir -p "$POL" "$AUDIT"
         shopt -s nullglob

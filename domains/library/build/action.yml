@@ -109,15 +109,14 @@ runs:
         V: ${{ inputs.version }}
         WD: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · STACK=${STACK:-—} · MODE=${MODE:-—} · CACHE=${CACHE:-—} · V=${V:-—} · WD=${WD:-—}"' EXIT
         [[ "$STACK" =~ ^(maven|gradle|npm)$ ]] || { echo "::error::stack debe ser maven|gradle|npm"; exit 1; }
         [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$MODE" =~ ^(verify|package)$ ]] || { echo "::error::mode debe ser verify|package"; exit 1; }
         [[ "$WD" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$WD" != *..* ]] || { echo "::error::working-directory inválido"; exit 1; }
         case "$STACK" in
           maven)  [[ -f "$WD/pom.xml" ]] || { echo "::error::No existe $WD/pom.xml"; exit 1; } ;;
-          gradle) [[ -x "$WD/gradlew" ]] || { echo "::error::Se requiere el Gradle wrapper ejecutable ($WD/gradlew)"; exit 1; } ;;
+          gradle) [[ -f "$WD/gradlew" ]] || { echo "::error::Se requiere el Gradle wrapper ($WD/gradlew)"; exit 1; }
+                  chmod +x "$WD/gradlew" ;;
           npm)    [[ -f "$WD/package.json" ]] || { echo "::error::No existe $WD/package.json"; exit 1; } ;;
         esac
         if [[ "$MODE" == "package" ]]; then
@@ -165,11 +164,8 @@ runs:
       env:
         TASK: ${{ inputs.build-task || 'build' }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Build and test · TASK=${TASK:-—}"' EXIT
         [[ "$TASK" =~ ^[a-zA-Z0-9:._=,/-]+(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle"; exit 1; }
-        read -ra ARGS <<< "$TASK"
-        ./gradlew --no-daemon "${ARGS[@]}"
+        ./gradlew --no-daemon $TASK
 
     - name: Build and test
       id: build-npm
@@ -203,7 +199,6 @@ runs:
         ARTIFACT_NAME: test-results-${{ github.run_attempt }}
         ARTIFACT_PATH: ${{ steps.tests.outputs.results-path }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · test results · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
     - name: Sonar
@@ -243,25 +238,12 @@ runs:
       env:
         STACK: ${{ inputs.stack }}
         V: ${{ inputs.version }}
-        WD: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Set version · STACK=${STACK:-—} · V=${V:-—} · WD=${WD:-—}"' EXIT
-        MVN=(mvn)
-        if [[ "$STACK" == "maven" ]]; then
-          F=mvnw; [[ "$WD" == "." ]] || F="${WD%/}/mvnw"
-          if [[ -f mvnw && ! -f .mvn/wrapper/maven-wrapper.properties ]]; then
-            echo "::warning file=$F::mvnw sin .mvn/wrapper/maven-wrapper.properties: no funciona y se usa el mvn del runner. Versiona el wrapper completo (estándar en platform-docs, Build Java con Maven Wrapper)."
-          elif [[ ! -f mvnw ]]; then
-            echo "::warning::El repo no tiene Maven Wrapper: se usa el mvn del runner. Agrega mvnw y .mvn/wrapper/maven-wrapper.properties (estándar en platform-docs, Build Java con Maven Wrapper)."
-          fi
-          if [[ -f mvnw && -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN=(bash ./mvnw)
-          elif ! command -v mvn >/dev/null; then echo "::error::No hay Maven: agrega el Maven Wrapper al repo (mvnw y .mvn/wrapper/maven-wrapper.properties, con mvn wrapper:wrapper) o instala mvn en el runner"; exit 1; fi
-        fi
+        MVN=mvn; if [[ -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN="bash ./mvnw"; fi
         case "$STACK" in
           maven)
-            "${MVN[@]}" -B -ntp -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$V" -DgenerateBackupPoms=false -DprocessAllModules=true
-            GOT=$("${MVN[@]}" -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout) ;;
+            $MVN -B -ntp -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$V" -DgenerateBackupPoms=false -DprocessAllModules=true
+            GOT=$($MVN -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout) ;;
           gradle)
             GOT=$(./gradlew --no-daemon -q properties -Pversion="$V" | sed -n 's/^version: //p' | head -1) ;;
           npm)
@@ -290,19 +272,13 @@ runs:
         STAGE_IN: ${{ inputs.stage-dir }}
         WS: ${{ github.workspace }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Stage package · STACK=${STACK:-—} · V=${V:-—} · STAGE_IN=${STAGE_IN:-—} · WS=${WS:-—}"' EXIT
-        MVN=(mvn)
-        if [[ "$STACK" == "maven" ]]; then
-          if [[ -f mvnw && -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN=(bash ./mvnw)
-          elif ! command -v mvn >/dev/null; then echo "::error::No hay Maven: agrega el Maven Wrapper al repo (mvnw y .mvn/wrapper/maven-wrapper.properties, con mvn wrapper:wrapper) o instala mvn en el runner"; exit 1; fi
-        fi
+        MVN=mvn; if [[ -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN="bash ./mvnw"; fi
         [[ -z "$STAGE_IN" || ( "$STAGE_IN" =~ ^[A-Za-z0-9._/-]{1,200}$ && "$STAGE_IN" != *..* ) ]] || { echo "::error::stage-dir inválido"; exit 1; }
         STAGE="${STAGE_IN:-$RUNNER_TEMP/platform-stage}"; [[ "$STAGE" == /* ]] || STAGE="$WS/$STAGE"
         rm -rf "$STAGE"; mkdir -p "$STAGE"
         case "$STACK" in
           maven)
-            "${MVN[@]}" -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository="platform-stage::file://$STAGE" ;;
+            $MVN -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository="platform-stage::file://$STAGE" ;;
           gradle)
             INIT="$RUNNER_TEMP/platform-stage.init.gradle"
             cat > "$INIT" <<'EOF'

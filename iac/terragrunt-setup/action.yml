@@ -16,7 +16,6 @@ runs:
       env:
         TFV: ${{ inputs.terraform-version }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · TFV=${TFV:-—}"' EXIT
         [[ "$TFV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::terraform-version debe ser SemVer"; exit 1; }
 
     - name: Install Terraform
@@ -28,7 +27,6 @@ runs:
     - name: Install Terragrunt
       shell: bash
       run: | # zizmor: ignore[github-env] ruta fija dentro de RUNNER_TEMP
-        set -euo pipefail
         V=1.2.4; SUM=333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7
         D="$RUNNER_TEMP/terragrunt-bin"; mkdir -p "$D"
         curl -fsSL --retry 3 -o "$D/terragrunt" "https://github.com/gruntwork-io/terragrunt/releases/download/v$V/terragrunt_linux_amd64"

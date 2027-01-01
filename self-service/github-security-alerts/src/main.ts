@@ -5,6 +5,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
 import { RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { bySquad, overdue, parseSla, severity, type Alert, type Sla } from './sla.js';
 
@@ -25,7 +26,7 @@ async function main(): Promise<void> {
       alerts.push(...(await load()));
     } catch (e) {
       failed.push(name);
-      core.warning(`${name}: no se pudo leer (${message(e)})`);
+      log.warn(`${name}: no se pudo leer (${message(e)})`);
     }
   };
   const q = { org, state: 'open' as const, per_page: 100 };

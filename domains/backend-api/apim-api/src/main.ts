@@ -7,6 +7,7 @@ import { getExecOutput } from '@actions/exec';
 
 import { fail, run, sleep } from '@platform-actions/lib/action';
 import { choice, int, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { Arm, armError } from './arm.js';
 import { checkPolicy, ENVIRONMENTS, loadBundle, type ApiBundle, type Environment } from './config.js';
@@ -182,7 +183,7 @@ async function status(url: string): Promise<number> {
 async function smoke(b: ApiBundle, gateway: string): Promise<void> {
   const list = probes(gateway, b.operations);
   if (!list.length) {
-    core.warning('El contrato no tiene operaciones GET sin parámetros de ruta: smoke omitido');
+    log.skip('El contrato no tiene operaciones GET sin parámetros de ruta: smoke omitido');
     return;
   }
   const rows: string[][] = [];

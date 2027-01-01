@@ -36,8 +36,6 @@ runs:
         UPLOADER: ${{ inputs.upload-symbols-path }}
         SEARCH: ${{ inputs.search-path }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · APP=${APP:-—} · SYMBOLS=${SYMBOLS:-—} · PLIST=${PLIST:-—} · UPLOADER=${UPLOADER:-—} · SEARCH=${SEARCH:-—}"' EXIT
         [[ "$RUNNER_OS" == "macOS" ]] || { echo "::error::upload-symbols solo corre en macOS"; exit 1; }
         [[ "$APP" =~ ^1:[0-9]+:ios:[a-f0-9]+$ ]] || { echo "::error::app-id inválido para ios"; exit 1; }
         compgen -G "$SYMBOLS/*.dSYM" >/dev/null || { echo "::error::No hay .dSYM en $SYMBOLS"; exit 1; }
@@ -57,8 +55,6 @@ runs:
         PLIST: ${{ inputs.google-service-plist }}
         UPLOADER: ${{ steps.v.outputs.uploader }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Upload dSYM · SYMBOLS=${SYMBOLS:-—} · PLIST=${PLIST:-—} · UPLOADER=${UPLOADER:-—}"' EXIT
         N=0
         for d in "$SYMBOLS"/*.dSYM; do
           "$UPLOADER" -gsp "$PLIST" -p ios "$d"

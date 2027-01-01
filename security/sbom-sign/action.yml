@@ -18,7 +18,6 @@ runs:
       env:
         REF: ${{ inputs.image-ref }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · REF=${REF:-—}"' EXIT
         [[ "$REF" =~ ^[a-z0-9]+\.azurecr\.io/[a-z0-9/-]+@sha256:[a-f0-9]{64}$ ]] || { echo "::error::image-ref debe ser una imagen de ACR por digest"; exit 1; }
         IMAGE="${REF%@*}"
         echo "artifact=sbom-${IMAGE##*/}.spdx.json" >> "$GITHUB_OUTPUT"
@@ -40,8 +39,6 @@ runs:
       env:
         REF: ${{ inputs.image-ref }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Sign and attest · REF=${REF:-—}"' EXIT
         cosign sign --yes "$REF"
         cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
         { echo "### Firma y SBOM"; echo; echo "Imagen firmada con Cosign y SBOM (SPDX) atestado: \`$REF\`"; } >> "$GITHUB_STEP_SUMMARY"

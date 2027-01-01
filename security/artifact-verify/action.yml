@@ -36,8 +36,6 @@ runs:
         IDENTITY: ${{ inputs.certificate-identity-regexp }}
         REPO: ${{ github.repository }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Verify provenance · IDENTITY=${IDENTITY:-—} · REPO=${REPO:-—}"' EXIT
         shopt -s nullglob globstar
         github_api() { bash "$GITHUB_API_SH" "$@"; }
         if [[ -z "$IDENTITY" ]]; then

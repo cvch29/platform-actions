@@ -45,8 +45,6 @@ runs:
       env:
         PROVIDER: ${{ inputs.secrets-provider }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Resolve · auth · PROVIDER=${PROVIDER:-—}"' EXIT
         [[ "$PROVIDER" =~ ^(hv|kv|none)$ ]] || { echo "::error::secrets-provider (variable SECRETS_PROVIDER) debe ser hv | kv | none: '$PROVIDER'"; exit 1; }
         echo "auth=$([[ "$PROVIDER" == "hv" ]] && echo service-principal || echo oidc)" >> "$GITHUB_OUTPUT"
         echo "Azure login · secrets-provider $PROVIDER → $([[ "$PROVIDER" == "hv" ]] && echo 'service principal (Vault)' || echo OIDC)"
@@ -61,8 +59,6 @@ runs:
         HAS_SUB: ${{ env.AZURE_SUBSCRIPTION_ID != '' || inputs.subscription-id != '' }}
         HV_LOADED: ${{ env.PLATFORM_SECRETS_HV_LOADED }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Check · service principal · HAS_ID=${HAS_ID:-—} · HAS_TENANT=${HAS_TENANT:-—} · HAS_SUB=${HAS_SUB:-—} · HV_LOADED=${HV_LOADED:-—}"' EXIT
         MISSING=()
         [[ "$HAS_ID" == "true" ]] || MISSING+=(AZURE_CLIENT_ID)
         [[ "$HAS_SECRET" == "true" ]] || MISSING+=(AZURE_CLIENT_SECRET)
@@ -70,11 +66,10 @@ runs:
         [[ "$HAS_SUB" == "true" ]] || MISSING+=(AZURE_SUBSCRIPTION_ID)
         if (( ${#MISSING[@]} )); then
           if [[ -z "$HV_LOADED" ]]; then
-            echo "::error::SECRETS_PROVIDER=hv: el job no leyó Vault. Agrega antes el step Platform secrets · HashiCorp Vault (shared/platform-secrets-hv) con el checkout de platform-workflows (secrets-hv)"
+            echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} porque el job no leyó Vault. Agrega antes el step Platform secrets · HashiCorp Vault (shared/platform-secrets-hv)"
           else
-            echo "::error::El paso Platform secrets · HashiCorp Vault de este job no cargó ${MISSING[*]}: revisa sus advertencias y su resumen (path inexistente, sin permiso o key faltante)"
+            echo "::error::SECRETS_PROVIDER=hv: Vault no trajo ${MISSING[*]}. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<vertical>-<technology>.yml o apps/<app>.yml) y créalos en Vault"
           fi
-          echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} del service principal. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<vertical>-<technology>.yml o apps/<app>.yml) y créalos en Vault"
           exit 1
         fi
 

@@ -28,7 +28,6 @@ runs:
       env:
         INPUT_ENVIRONMENT: ${{ inputs.environment }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Resolve Environment Runner Groups · INPUT_ENVIRONMENT=${INPUT_ENVIRONMENT:-—}"' EXIT
         echo "Resolving runner groups for environment: $INPUT_ENVIRONMENT"
 
         case "$INPUT_ENVIRONMENT" in

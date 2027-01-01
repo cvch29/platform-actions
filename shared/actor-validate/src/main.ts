@@ -52,7 +52,7 @@ async function main(): Promise<void> {
 
   const maintainer = perm === 'admin' || perm === 'maintain';
   if (!appToken) {
-    core.warning(
+    log.warn(
       'Sin token de la App (cuenta personal, o la instalación no tiene Members read): no se puede comprobar la vertical; se exige maintain/admin',
     );
     if (!maintainer) fail(`${actor} necesita maintain/admin en ${full} para ejecutar este job (tiene ${perm})`);
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
       `${actor} no pertenece a los equipos de la vertical dueña (${teams.join(', ')}) ni a ${[operator, admin].filter(Boolean).join(' / ')}: no puede ejecutar este job manualmente`,
     );
   }
-  core.warning(`${full} no declara la custom property cp_vertical: se exige maintain/admin`);
+  log.warn(`${full} no declara la custom property cp_vertical: se exige maintain/admin`);
   if (!maintainer) fail(`Sin vertical dueña declarada, ${actor} necesita maintain/admin (tiene ${perm})`);
   return ok('maintainer', actor);
 }

@@ -9,6 +9,7 @@ import { exec, getExecOutput } from '@actions/exec';
 import { fail, run } from '@platform-actions/lib/action';
 import { requireMacOS } from '@platform-actions/lib/apple';
 import { int, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 const TEMP = process.env.RUNNER_TEMP ?? tmpdir();
 
@@ -100,7 +101,7 @@ async function cleanup(): Promise<void> {
     const rest = (await searchList()).filter((k) => resolve(k) !== resolve(keychain));
     await setSearchList(rest);
   } catch (e) {
-    core.warning(`No se pudo retirar el keychain del search list: ${e instanceof Error ? e.message : String(e)}`);
+    log.warn(`No se pudo retirar el keychain del search list: ${e instanceof Error ? e.message : String(e)}`);
   }
   await exec('security', ['delete-keychain', keychain], { ignoreReturnCode: true, silent: true });
   rmSync(keychain, { force: true });

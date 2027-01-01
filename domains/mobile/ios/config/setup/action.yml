@@ -25,8 +25,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Generate project"' EXIT
         if [[ -f project.yml ]]; then
           command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate --quiet

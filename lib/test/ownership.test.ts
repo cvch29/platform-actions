@@ -6,6 +6,8 @@ describe('ownership', () => {
   it('dominio por prefijo', () => {
     expect(domainOf('ms-products')).toBe('backend-ms');
     expect(domainOf('mic-pagos')).toBe('backend-ms');
+    expect(domainOf('ncd-mic-pagos')).toBe('backend-ms');
+    expect(domainOf('ncd-pagos')).toBe('');
     expect(domainOf('fn-cierre')).toBe('backend-fun');
     expect(domainOf('app-cash-ios')).toBe('mobile');
     expect(domainOf('mobile-chaos-sdk')).toBe('');

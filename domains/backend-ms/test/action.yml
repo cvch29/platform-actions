@@ -76,7 +76,6 @@ runs:
       env:
         STACK: ${{ inputs.stack }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · STACK=${STACK:-—}"' EXIT
         [[ "$STACK" =~ ^(java|nodejs|golang)$ ]] || { echo "::error::stack debe ser java|nodejs|golang"; exit 1; }
 
     - name: Setup Java
@@ -177,6 +176,5 @@ runs:
         ARTIFACT_NAME: test-results-${{ github.run_attempt }}
         ARTIFACT_PATH: ${{ steps.tests.outputs.results-path }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · test results · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

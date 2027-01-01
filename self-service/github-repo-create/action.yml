@@ -42,7 +42,7 @@ inputs:
     required: false
     default: ""
   technology:
-    description: "Technology (cp_technology), válida para el dominio del prefijo del nombre. ms-/mic-: java | nodejs | golang · fun-/fn-: python · api-: openapi · app-: android | ios | react-native · lib-: maven | gradle | npm | android | ios · iac-: terraform | none."
+    description: "Technology (cp_technology), válida para el dominio del prefijo del nombre. ms-/mic-/ncd-mic-: java | nodejs | golang · fun-/fn-: python · api-: openapi · app-: android | ios | react-native · lib-: maven | gradle | npm | android | ios · iac-: terraform | none."
     required: true
   admin-team:
     description: "Slug del equipo de plataforma (admin del repo y dueño de .github/ en CODEOWNERS)."

@@ -34,7 +34,6 @@ runs:
         BUILD: ${{ inputs.cmdline-tools-build }}
         SHA256: ${{ inputs.cmdline-tools-sha256 }}
       run: | # zizmor: ignore[github-env]
-        set -euo pipefail
         [[ "$PACKAGES" =~ ^[A-Za-z0-9.\;_\ -]+$ ]] || { echo "::error::packages inválido (ids de sdkmanager separados por espacio)"; exit 1; }
         [[ "$BUILD" =~ ^[0-9]{6,10}$ ]] || { echo "::error::cmdline-tools-build inválido"; exit 1; }
         [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::cmdline-tools-sha256 inválido"; exit 1; }

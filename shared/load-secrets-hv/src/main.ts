@@ -30,7 +30,7 @@ function exportSecret(env: string, raw: string, s: HvGroup['secrets'][number], w
 async function revokeToken(url: string, token: string): Promise<void> {
   if (!token || !url || !bool('revoke-token')) return;
   const why = await revoke(url, token);
-  if (why) core.warning(`No se pudo revocar el token de Vault (${why}): vence con su TTL`);
+  if (why) log.warn(`No se pudo revocar el token de Vault (${why}): vence con su TTL`);
 }
 
 async function main(): Promise<void> {

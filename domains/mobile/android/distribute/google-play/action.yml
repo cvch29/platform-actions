@@ -53,8 +53,6 @@ runs:
         ROLLOUT: ${{ inputs.rollout }}
         FV: ${{ inputs.fastlane-version }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · OP=${OP:-—} · PKG=${PKG:-—} · TRACK=${TRACK:-—} · FROM=${FROM:-—} · AAB=${AAB:-—}"' EXIT
         [[ "$OP" =~ ^(upload|promote|halt)$ ]] || { echo "::error::operation inválida"; exit 1; }
         [[ "$PKG" =~ ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$ ]] || { echo "::error::package-name inválido"; exit 1; }
         [[ "$TRACK" =~ ^(internal|alpha|beta|production)$ ]] || { echo "::error::track inválido"; exit 1; }
@@ -86,8 +84,6 @@ runs:
         FASTLANE_SKIP_UPDATE_CHECK: "1"
         FASTLANE_HIDE_CHANGELOG: "1"
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "supply · OP=${OP:-—} · PKG=${PKG:-—} · TRACK=${TRACK:-—} · FROM=${FROM:-—} · AAB=${AAB:-—}"' EXIT
         gem install fastlane -v "$FV" --no-document --silent
         COMMON=(package_name:"$PKG" json_key_data:"$JSON" skip_upload_metadata:true skip_upload_images:true skip_upload_screenshots:true skip_upload_changelogs:true)
         STATUS=completed; [[ "$TRACK" == "production" && "$ROLLOUT" != "1.0" ]] && STATUS=inProgress

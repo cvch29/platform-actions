@@ -14,10 +14,9 @@ import {
   type EcosystemId,
 } from '@platform-actions/lib/dependency-config';
 import { bool, list } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { cleanHome, cleanRepo } from './clean.js';
-
-const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 async function main(): Promise<void> {
   core.setOutput('ecosystems', '');
@@ -69,26 +68,15 @@ async function main(): Promise<void> {
   const rows = cleanRepo(wd, ecosystems);
   const workspace = process.env.GITHUB_WORKSPACE ?? wd;
   for (const { file, what } of rows)
-    core.warning(`${what}: lo configura la plataforma (setup-artifact-registry). Quítalo del repositorio.`, {
-      file: relative(workspace, join(wd, file)).split('\\').join('/'),
-    });
+    log.warn(
+      `${relative(workspace, join(wd, file)).split('\\').join('/')}: ${what}: lo configura la plataforma (setup-artifact-registry). Quítalo del repositorio.`,
+    );
   core.setOutput('cleaned', String(rows.length));
   core.info(
     rows.length
       ? `Archivos del repo limpiados: ${rows.length}`
       : `Sin repositorios ni registries propios en el repo (${ecosystems.join(' ')})`,
   );
-  if (rows.length)
-    await core.summary
-      .addHeading('Configuración de repositorios eliminada del repo', 4)
-      .addTable([
-        [
-          { data: 'Archivo', header: true },
-          { data: 'Cambio', header: true },
-        ],
-        ...rows.map(({ file, what }) => [html(file), html(what)]),
-      ])
-      .write();
 }
 
 run(main);

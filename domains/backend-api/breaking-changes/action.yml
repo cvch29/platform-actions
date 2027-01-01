@@ -28,8 +28,6 @@ runs:
         BASE: ${{ inputs.base-ref || github.base_ref }}
         ALLOW: ${{ inputs.allow-breaking }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Base contract · SPEC=${SPEC:-—} · BASE=${BASE:-—} · ALLOW=${ALLOW:-—}"' EXIT
         [[ "$ALLOW" =~ ^(true|false)$ ]] || { echo "::error::allow-breaking debe ser true|false"; exit 1; }
         [[ "$BASE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::base-ref inválido"; exit 1; }
         [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] || { echo "::error::Requiere checkout con fetch-depth: 0 (historial, ramas y tags)"; exit 1; }

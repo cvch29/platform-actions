@@ -4,6 +4,7 @@ import { run, workflowRepo } from '@platform-actions/lib/action';
 import { signedCommit, tagCommit } from '@platform-actions/lib/commits';
 import { client, fileAt, splitRepo, type GitHub } from '@platform-actions/lib/github';
 import { RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { packageSwift, podspec, podspecPath, spmSupported, validate, type Binary } from './distribution.js';
 
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
   let spmState = 'omitido';
   if (!spm) spmState = 'omitido (sin spm-repository)';
   else if (!spmSupported(b.url))
-    core.warning(
+    log.warn(
       `SPM omitido: Swift Package Manager solo acepta binaryTarget con https (${b.url}). Publica el registro con TLS para habilitarlo`,
     );
   else spmState = (await publishPackage(gh, owner, spm, b, packageSwift(b))) ? 'publicado' : 'ya existía';

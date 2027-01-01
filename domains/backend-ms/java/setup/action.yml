@@ -21,8 +21,6 @@ runs:
         JAVA_VERSION: ${{ inputs.java-version }}
         CACHE: ${{ inputs.cache }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · JAVA_VERSION=${JAVA_VERSION:-—} · CACHE=${CACHE:-—}"' EXIT
         [[ "$CACHE" =~ ^(read|write|none)$ ]] || { echo "::error::cache debe ser read | write | none"; exit 1; }
         [[ "$JAVA_VERSION" =~ ^(17|21|25)$ ]] || { echo "::error::java-version debe ser 17, 21 o 25"; exit 1; }
 

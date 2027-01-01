@@ -22,7 +22,6 @@ runs:
         ROOT: ${{ inputs.root }}
         CONFIG: ${{ inputs.config }}
       run: |
-        set -euo pipefail
         [[ "$ROOT" =~ ^[A-Za-z0-9_./-]+$ && "$ROOT" != /* && "$ROOT" != *..* && -d "$ROOT" ]] || { echo "::error::root inválido"; exit 1; }
         [[ -z "$CONFIG" || -f "$CONFIG" ]] || { echo "::error::No existe $CONFIG"; exit 1; }
         D="$RUNNER_TEMP/tflint"; export TFLINT_PLUGIN_DIR="$D/plugins"; mkdir -p "$TFLINT_PLUGIN_DIR"

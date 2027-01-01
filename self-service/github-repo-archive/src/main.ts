@@ -3,6 +3,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, orNull } from '@platform-actions/lib/github';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { withDecommissioned } from './topics.js';
 
@@ -32,7 +33,7 @@ async function main(): Promise<void> {
       fail(
         `${repo} sigue desplegado en ${deployed.join(', ')} (${gitops}/envs/<env>/${repo}): retirar primero el despliegue GitOps`,
       );
-  } else core.warning('Sin gitops-repository: no se comprueban despliegues');
+  } else log.skip('Sin gitops-repository: no se comprueban despliegues');
 
   const topics = withDecommissioned(cur.topics ?? []);
   if (!dryRun) {

@@ -16,7 +16,6 @@ runs:
       id: lib
       shell: bash
       run: | # zizmor: ignore[github-env]
-        set -euo pipefail
         LIB=$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/github-api.sh
         [[ -f "$LIB" ]] || { echo "::error::No se encontró $LIB"; exit 1; }
         [[ "$LIB" =~ ^[A-Za-z0-9._/:\ -]+$ ]] || { echo "::error::Ruta no soportada: $LIB"; exit 1; }

@@ -3,6 +3,7 @@ import * as core from '@actions/core';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
 import { bool, int, RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { mb, normalizeRef, select, type Cache } from './select.js';
 
@@ -58,7 +59,7 @@ async function main(): Promise<void> {
     freed += c.size_in_bytes ?? 0;
     core.info(`  ${dryRun ? '[dry-run] ' : ''}${c.key} · ${c.ref} · ${mb(c.size_in_bytes ?? 0)} MB`);
   }
-  for (const f of failed) core.warning(`No se pudo borrar la caché ${f}`);
+  for (const f of failed) log.warn(`No se pudo borrar la caché ${f}`);
 
   core.setOutput('deleted', String(deleted));
   core.setOutput('freed-mb', mb(freed));

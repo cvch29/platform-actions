@@ -5,6 +5,7 @@ import * as core from '@actions/core';
 import { run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
 import { int, RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { countByKind, reviewCollaborators, reviewTeams, toCsv, type Finding } from './review.js';
 
@@ -57,7 +58,7 @@ async function main(): Promise<void> {
       }
     } catch (e) {
       unread.push(r.name);
-      core.warning(`${r.name}: ${message(e)}`);
+      log.warn(`${r.name}: ${message(e)}`);
     }
   }
 
@@ -78,7 +79,7 @@ async function main(): Promise<void> {
         findings.push({ kind: 'sin contribuciones', who: m.login, where: org, detail: `${days} días` });
     } catch (e) {
       unread.push(`@${m.login}`);
-      core.warning(`actividad de ${m.login}: ${message(e)}`);
+      log.warn(`actividad de ${m.login}: ${message(e)}`);
     }
   }
 

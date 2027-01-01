@@ -45,8 +45,6 @@ runs:
         PROFILE: ${{ inputs.profile }}
         EVENT_NAME: ${{ github.event_name }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · LANG_IN=${LANG_IN:-—} · MODE=${MODE:-—} · QUERIES=${QUERIES:-—} · CONFIG=${CONFIG:-—} · EVENT_NAME=${EVENT_NAME:-—}"' EXIT
         [[ "$LANG_IN" =~ ^(java-kotlin|javascript-typescript|python|csharp|go|swift)$ ]] || { echo "::error::language inválido"; exit 1; }
         [[ "$MODE" =~ ^(manual|autobuild|none)$ ]] || { echo "::error::build-mode inválido"; exit 1; }
         [[ "$QUERIES" =~ ^(security-extended|security-and-quality)$ ]] || { echo "::error::queries inválido"; exit 1; }

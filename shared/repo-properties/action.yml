@@ -38,7 +38,7 @@ outputs:
   stack:
     description: "Igual que technology: stack con el que los workflows eligen el pipeline."
   dominio:
-    description: "Dominio derivado del prefijo del nombre del repo: ms- o mic- backend-ms · fun- o fn- backend-fun · api- backend-api · app- mobile · lib- library · db- database (vacío si no coincide)."
+    description: "Dominio derivado del prefijo del nombre del repo: ms-, mic- o ncd-mic- backend-ms · fun- o fn- backend-fun · api- backend-api · app- mobile · lib- library · db- database (vacío si no coincide)."
 
 runs:
   using: node24

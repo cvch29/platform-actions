@@ -20,8 +20,6 @@ runs:
       env:
         F: ${{ inputs.go-version-file }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · F=${F:-—}"' EXIT
         [[ -f "$F" ]] || { echo "::error::No existe $F"; exit 1; }
         [[ -f "$(dirname "$F")/go.sum" ]] || { echo "::error::go.sum es obligatorio"; exit 1; }
 

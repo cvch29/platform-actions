@@ -17,6 +17,7 @@ suite('custom properties del repo', () => {
   it('deriva el dominio del prefijo del repo', () => {
     expect(domainOf('ms-products-tbd')).toBe('backend-ms');
     expect(domainOf('mic-pagos')).toBe('backend-ms');
+    expect(domainOf('ncd-mic-bff-gestion-movimiento-pasivo-tbd')).toBe('backend-ms');
     expect(domainOf('fn-notifications-python')).toBe('backend-fun');
     expect(domainOf('fun-alertas')).toBe('backend-fun');
     expect(domainOf('api-orders')).toBe('backend-api');

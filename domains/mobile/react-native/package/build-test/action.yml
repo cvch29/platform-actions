@@ -38,8 +38,6 @@ runs:
       env:
         TASK: ${{ inputs.build-task }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Lint and test · TASK=${TASK:-—}"' EXIT
         [[ "$TASK" =~ ^[a-z0-9:_-]+(\ [a-z0-9:_-]+)*$ ]] || { echo "::error::build-task debe ser una lista de scripts npm"; exit 1; }
         read -ra SCRIPTS <<< "$TASK"
         for s in "${SCRIPTS[@]}"; do
@@ -59,8 +57,6 @@ runs:
       env:
         TESTS_DIR: ${{ inputs.tests-dir }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Sonar test execution report · TESTS_DIR=${TESTS_DIR:-—}"' EXIT
         [[ "$TESTS_DIR" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "$TESTS_DIR" != *..* ]] || { echo "::error::tests-dir inválido"; exit 1; }
         mkdir -p coverage
         node "$GITHUB_ACTION_PATH/jest.mjs" convert "$RUNNER_TEMP/jest-results.json" coverage/sonar-test-execution.xml "$TESTS_DIR"
@@ -74,6 +70,5 @@ runs:
         ARTIFACT_NAME: rn-reports-${{ github.run_id }}-${{ github.run_attempt }}
         ARTIFACT_PATH: ${{ inputs.working-directory }}/coverage/
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · reports · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

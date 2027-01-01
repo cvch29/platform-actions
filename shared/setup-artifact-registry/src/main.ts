@@ -6,6 +6,7 @@ import * as core from '@actions/core';
 
 import { fail, run } from '@platform-actions/lib/action';
 import { bool, list, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { ECOSYSTEM_IDS, ECOSYSTEMS } from './ecosystems/index.js';
 import type { Context, Ecosystem } from './ecosystems/types.js';
@@ -54,7 +55,7 @@ async function main(): Promise<void> {
     checkUrl(p, str('url', { required: true, message: 'url es obligatoria con provider' }), allowHttp),
   );
   if (isHttp(base))
-    core.warning(
+    log.warn(
       `Registro de artefactos por http (${base}): las credenciales viajan sin cifrar. Excepción temporal (ARTIFACT_ALLOW_HTTP); pasar a https`,
     );
   const repository = guard(() =>
@@ -82,14 +83,14 @@ async function main(): Promise<void> {
     active = ECOSYSTEMS.filter((e) => ids.includes(e.id));
   }
   if (!active.length) {
-    core.warning(`No se detectó ningún ecosistema en ${wd}: no se configuró nada`);
+    log.skip(`No se detectó ningún ecosistema en ${wd}: no se configuró nada`);
     return;
   }
   for (const e of active.filter((x) => !supports(p, x.id)))
-    core.warning(`${p} no soporta ${e.id}: se omite y esas dependencias se resuelven como las define el proyecto`);
+    log.skip(`${p} no soporta ${e.id}: se omite y esas dependencias se resuelven como las define el proyecto`);
   active = active.filter((e) => supports(p, e.id));
   if (!active.length) {
-    core.warning(`Ningún ecosistema de ${wd} es compatible con ${p}: no se configuró nada`);
+    log.skip(`Ningún ecosistema de ${wd} es compatible con ${p}: no se configuró nada`);
     return;
   }
 

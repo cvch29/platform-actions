@@ -27,8 +27,6 @@ runs:
         PLAN: ${{ inputs.plan-directory }}
         CONFIG: ${{ inputs.config-file }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · DIR=${DIR:-—} · PLAN=${PLAN:-—} · CONFIG=${CONFIG:-—}"' EXIT
         [[ -n "$DIR" && -z "$PLAN" || -z "$DIR" && -n "$PLAN" ]] || { echo "::error::Indicar directory o plan-directory (solo uno)"; exit 1; }
         for p in "$DIR$PLAN" "$CONFIG"; do
           [[ "$p" =~ ^[A-Za-z0-9_./-]+$ && "$p" != /* && "$p" != *..* && -e "$p" ]] || { echo "::error::ruta inválida: $p"; exit 1; }
@@ -38,8 +36,6 @@ runs:
     - name: Install Checkov
       shell: bash
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install Checkov"' EXIT
         python3 -m venv "$RUNNER_TEMP/checkov"
         "$RUNNER_TEMP/checkov/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: --no-deps -r "$GITHUB_ACTION_PATH/requirements.txt"
 
@@ -50,7 +46,6 @@ runs:
         PLAN: ${{ inputs.plan-directory }}
         CONFIG: ${{ inputs.config-file }}
       run: |
-        set -euo pipefail
         ARGS=(--config-file "$CONFIG" --compact --quiet --skip-download)
         if [[ -n "$PLAN" ]]; then
           P="$RUNNER_TEMP/checkov-plan.json"; trap 'rm -f "$P"' EXIT

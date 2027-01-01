@@ -1,0 +1,3 @@
+.items[] | "\(.metadata.name) · fase \(.status.phase) · nodo \(.spec.nodeName // "sin asignar") · \([.status.conditions[]? | select(.status != "True") | "\(.type)=False(\(.reason // "-"))"] | join(" ") | if . == "" then "condiciones OK" else . end)",
+(((.status.initContainerStatuses // []) + (.status.containerStatuses // []))[] |
+"  \(.name): \(.image) · ready=\(.ready) · reinicios=\(.restartCount) · estado \(.state | to_entries[0] | "\(.key)\(if .value.reason then " " + .value.reason else "" end)\(if .value.message then ": " + (.value.message | .[0:300]) else "" end)") · última terminación \(.lastState.terminated | if . then "\(.reason)(\(.exitCode))" else "-" end)")

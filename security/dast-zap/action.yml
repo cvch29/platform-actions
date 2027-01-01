@@ -49,8 +49,6 @@ runs:
         MAX: ${{ inputs.max-minutes }}
         THREADS: ${{ inputs.threads }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · URL=${URL:-—} · TYPE=${TYPE:-—} · OAS=${OAS:-—} · OAS_FILE=${OAS_FILE:-—} · MAX=${MAX:-—}"' EXIT
         [[ "$THREADS" =~ ^([1-9]|10)$ ]] || { echo "::error::threads debe estar entre 1 y 10"; exit 1; }
         [[ "$MAX" =~ ^[0-9]{1,3}$ ]] && (( MAX >= 1 && MAX <= 120 )) || { echo "::error::max-minutes debe estar entre 1 y 120"; exit 1; }
         [[ "$TYPE" =~ ^(baseline|api)$ ]] || { echo "::error::scan-type debe ser baseline | api"; exit 1; }
@@ -67,8 +65,6 @@ runs:
       env:
         RULES: ${{ github.action_path }}/rules.tsv
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Platform rules · RULES=${RULES:-—}"' EXIT
         [[ ! -e .zap ]] || echo "::warning::.zap/ del repo se ignora: las reglas de ZAP son de plataforma (security/dast-zap/rules.tsv); pide las excepciones a DevSecOps"
         cp "$RULES" .platform-zap-rules.tsv
 
@@ -91,7 +87,6 @@ runs:
         OAS: ${{ inputs.openapi-path }}
         OAS_FILE: ${{ inputs.openapi-file }}
       run: |
-        set -euo pipefail
         mkdir -p zap-out && chmod 777 zap-out
         CODE=none
         [[ -z "$OAS" ]] || CODE=$(curl -s -o "$RUNNER_TEMP/oas-live" -w '%{http_code}' --max-time 15 "${URL}${OAS}" || true)
@@ -126,7 +121,6 @@ runs:
         MAX: ${{ inputs.max-minutes }}
         THREADS: ${{ inputs.threads }}
       run: |
-        set -euo pipefail
         cp .platform-zap-rules.tsv zap-out/rules.tsv
         OVERRIDE=()
         [[ "$SOURCE" != "file" ]] || OVERRIDE=(-O "$URL")
@@ -166,8 +160,6 @@ runs:
         OAS_TARGET: ${{ steps.oas.outputs.target }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        set -uo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Summary · SCAN_TYPE=${SCAN_TYPE:-—} · TARGET_URL=${TARGET_URL:-—} · SOURCE=${SOURCE:-—} · OAS_TARGET=${OAS_TARGET:-—} · ACTION_PATH=${ACTION_PATH:-—}"' EXIT
         REPORT=$([[ "$SCAN_TYPE" == "api" ]] && echo zap-out/report.json || echo report_json.json)
         [[ -f "$REPORT" ]] || { echo "::warning::ZAP no generó $REPORT: sin resumen de alertas"; exit 0; }
         node "$ACTION_PATH/summary.mjs" "$REPORT" .platform-zap-rules.tsv >> "$GITHUB_STEP_SUMMARY" \
@@ -181,6 +173,5 @@ runs:
         ARTIFACT_NAME: zap-api-${{ github.run_id }}-${{ github.run_attempt }}
         ARTIFACT_PATH: zap-out/
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · reports · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

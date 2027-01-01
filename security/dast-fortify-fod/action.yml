@@ -37,8 +37,6 @@ runs:
         FOD_REL: ${{ inputs.release }}
         FCLI: ${{ inputs.fcli-version }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · URL=${URL:-—} · F_URL=${F_URL:-—} · FOD_ID=${FOD_ID:-—} · FOD_REL=${FOD_REL:-—} · FCLI=${FCLI:-—}"' EXIT
         [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "::error::target-url debe ser https sin path"; exit 1; }
         [[ "$F_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*/?$ ]] || { echo "::error::fod-url debe ser https"; exit 1; }
         [[ "$FOD_ID" =~ ^[A-Za-z0-9-]{8,64}$ ]] || { echo "::error::client-id inválido"; exit 1; }
@@ -60,8 +58,6 @@ runs:
         FOD_REL: ${{ inputs.release }}
         TARGET: ${{ inputs.target-url }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Fortify on Demand DAST · F_URL=${F_URL:-—} · FOD_ID=${FOD_ID:-—} · FOD_REL=${FOD_REL:-—} · TARGET=${TARGET:-—}"' EXIT
         fcli fod session login --url "$F_URL" --client-id "$FOD_ID" --client-secret "$FOD_SECRET" >/dev/null
         fcli fod dast-scan start --rel "$FOD_REL" --in-progress Queue
         {

@@ -1,0 +1,14 @@
+def sonarPluginVersion = System.getenv("SONAR_GRADLE_PLUGIN_VERSION")
+if (gradle.parent == null) {
+    rootProject {
+        buildscript {
+            repositories { gradlePluginPortal() }
+            dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$sonarPluginVersion" }
+        }
+        afterEvaluate {
+            if (!plugins.hasPlugin("org.sonarqube")) {
+                apply plugin: "org.sonarqube"
+            }
+        }
+    }
+}

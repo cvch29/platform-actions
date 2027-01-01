@@ -78,7 +78,6 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         DIR: ${{ inputs.config-dir }}/secrets-kv
       run: |
-        set -euo pipefail
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
         [[ "$APP" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ && "$APP" != *..* && "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::app-config ('$APP') o type ('$TYPE') inválidos"; exit 1; }
         [[ -d "$DIR" ]] || { echo "::error::No existe $DIR: el job debe hacer checkout de platform-workflows (step Checkout platform config) antes de este paso"; exit 1; }
@@ -90,17 +89,18 @@ runs:
           echo "::warning::Custom properties cp_vertical ('$VERTICAL') o cp_technology ('$TECHNOLOGY') vacías o inválidas: se omite $TYPE-<vertical>-<technology>.yml"
         fi
         LAYERS+=("apps/$APP.yml")
-        FILES=""
+        FILES=""; LOADED=()
         for l in "${LAYERS[@]}"; do
-          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; printf '\033[32m[OK]\033[0m   secrets-kv/%s\n' "$l"
-          else printf '\033[90m[SKIP]\033[0m secrets-kv/%s no existe en platform-workflows: se omite esa capa\n' "$l"
-          fi
+          if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; LOADED+=("$l"); fi
         done
         FILES="${FILES%$'\n'}"
-        [[ -n "$FILES" ]] || printf '\033[36m[INFO]\033[0m Sin secretos de plataforma: no hay ninguno de %s\n' "${LAYERS[*]/#/secrets-kv/}"
         D="EOF_$(openssl rand -hex 8)"
         { echo "loaded=$([[ -n "$FILES" ]] && echo true || echo false)"; echo "files<<$D"; echo "$FILES"; echo "$D"; } >> "$GITHUB_OUTPUT"
-        [[ -z "$FILES" ]] || printf '\033[36m[INFO]\033[0m secrets-kv · %s · %s: %s capa(s) de %s (de general a específico; gana el último)\n' "$APP" "$ENVIRONMENT" "$(grep -c . <<<"$FILES" || true)" "${#LAYERS[@]}"
+        if [[ -n "$FILES" ]]; then
+          printf '\033[36m[INFO]\033[0m secrets-kv · %s · %s: %s (gana el último)\n' "$APP" "$ENVIRONMENT" "${LOADED[*]}"
+        else
+          printf '\033[36m[INFO]\033[0m Sin secretos de plataforma en secrets-kv: %s\n' "${LAYERS[*]}"
+        fi
 
     - name: Azure login · Key Vault
       id: login

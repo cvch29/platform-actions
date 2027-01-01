@@ -35,8 +35,6 @@ runs:
         TASK: ${{ inputs.build-task }}
         RUN_TESTS: ${{ inputs.run-tests }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · TASK=${TASK:-—} · RUN_TESTS=${RUN_TESTS:-—}"' EXIT
         [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
         [[ "$TASK" =~ ^[a-z0-9:_-]+(\ [a-z0-9:_-]+)*$ ]] || { echo "::error::build-task debe ser una lista de scripts npm"; exit 1; }
 
@@ -44,8 +42,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install dependencies"' EXIT
         npm ci --ignore-scripts --no-audit --no-fund
         npm audit signatures
 
@@ -55,8 +51,6 @@ runs:
       env:
         TASK: ${{ inputs.build-task }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Run scripts · TASK=${TASK:-—}"' EXIT
         read -ra SCRIPTS <<< "$TASK"
         for s in "${SCRIPTS[@]}"; do echo "::group::npm run $s"; npm run "$s"; echo "::endgroup::"; done
 
@@ -68,6 +62,5 @@ runs:
         ARTIFACT_NAME: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
         ARTIFACT_PATH: ${{ inputs.working-directory }}/coverage/
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · reports · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

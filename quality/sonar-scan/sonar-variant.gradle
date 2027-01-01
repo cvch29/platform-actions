@@ -1,0 +1,22 @@
+def variant = System.getenv("SONAR_ANDROID_VARIANT")
+if (gradle.parent == null && variant) {
+    def sonarVariantFound = false
+    allprojects { p ->
+        ["com.android.application", "com.android.library"].each { id ->
+            p.pluginManager.withPlugin(id) {
+                def components = p.extensions.getByName("androidComponents")
+                def flavors = p.extensions.getByName("android").productFlavors
+                components.onVariants(components.selector().all()) { v ->
+                    def porDefecto = v.buildType == variant && !v.productFlavors.isEmpty() && v.productFlavors.every { flavors.getByName(it.second).isDefault() }
+                    if (v.name == variant || porDefecto) {
+                        p.extensions.getByName("sonar").androidVariant = v.name
+                        sonarVariantFound = true
+                    }
+                }
+            }
+        }
+    }
+    gradle.projectsEvaluated {
+        if (!sonarVariantFound) throw new GradleException("Ningún módulo Android tiene la variante $variant")
+    }
+}

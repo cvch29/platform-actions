@@ -38,7 +38,6 @@ runs:
       env:
         SEV: ${{ inputs.zizmor-min-severity }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · SEV=${SEV:-—}"' EXIT
         [[ "$SEV" =~ ^(low|medium|high)$ ]] || { echo "::error::zizmor-min-severity inválido"; exit 1; }
         [[ -d .github ]] || { echo "::error::No existe .github (checkout previo requerido)"; exit 1; }
 
@@ -65,7 +64,6 @@ runs:
         EXEMPT: ${{ inputs.config-exempt-repos }}
         OWNER: ${{ github.repository_owner }}
       run: |
-        set -euo pipefail
         PRESET="${PRESET:-local>$OWNER/renovate-config}"
         shopt -s nullglob dotglob
         if [[ "$REPO" =~ $EXEMPT ]]; then echo "$REPO: plantilla de PR y Renovate propios (repo de plataforma)"; exit 0; fi
@@ -95,7 +93,6 @@ runs:
       id: tools
       shell: bash
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install linters"' EXIT
         python3 -m venv "$RUNNER_TEMP/lint-venv"
         "$RUNNER_TEMP/lint-venv/bin/pip" install --quiet --disable-pip-version-check \
           "actionlint-py==1.7.12.25" "zizmor==1.33.1" "yamllint==1.38.0"
@@ -128,7 +125,6 @@ runs:
         OWNER: ${{ github.repository_owner }}
         GH_TOKEN: ${{ github.token }}
       run: |
-        set -euo pipefail
         PIN="${PIN:-$OWNER/*}"
         [[ "$PIN" =~ ^[A-Za-z0-9_.-]+/\*$ ]] || { echo "::error::internal-pin-pattern debe ser owner/*"; exit 1; }
         CFG=.github/zizmor.yml
@@ -138,15 +134,19 @@ runs:
         fi
         LOG="$RUNNER_TEMP/zizmor.log"
         set +e
-        "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github .github/ 2>&1 | tee "$LOG"
-        rc=${PIPESTATUS[0]}
+        "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github .github/ > "$LOG" 2>&1
+        rc=$?
         set -e
-        (( rc != 0 )) || { printf '\033[32m[OK]\033[0m   %s\n' "zizmor: sin hallazgos de severidad $SEV o mayor"; exit 0; }
-        if grep -q "no audit was performed" "$LOG" && grep -qiE "no access|couldn't list|not found" "$LOG"; then
-          printf '\033[33m[WARN]\033[0m %s\n' "zizmor: github.token no puede leer repos internos privados; se auditan sin las reglas online (ref-confusion, impostor-commit, known-vulnerable-actions)"
+        if (( rc == 0 )); then
+          cat "$LOG"
+          printf '\033[32m[OK]\033[0m   %s\n' "zizmor: sin hallazgos de severidad $SEV o mayor"
+        elif grep -q "no audit was performed" "$LOG" && grep -qiE "no access|couldn't list|not found" "$LOG"; then
+          REPOS=$(grep -oE "can't access [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+" "$LOG" | sed "s/can't access //" | sort -u | paste -sd ',' - || true)
+          printf '\033[33m[WARN]\033[0m %s\n' "zizmor: github.token no puede leer ${REPOS:-repos internos privados}; se auditan sin las reglas online (ref-confusion, impostor-commit, known-vulnerable-actions)"
           "$BIN/zizmor" --config "$CFG" --min-severity "$SEV" --format github --no-online-audits .github/
           printf '\033[32m[OK]\033[0m   %s\n' "zizmor: sin hallazgos de severidad $SEV o mayor (sin reglas online)"
         else
+          cat "$LOG"
           exit "$rc"
         fi
 
@@ -156,7 +156,6 @@ runs:
         INTERNAL: ${{ inputs.internal-owners }}
         OWNER: ${{ github.repository_owner }}
       run: |
-        set -euo pipefail
         INTERNAL="${INTERNAL:-^$OWNER/}"
         BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
           | grep -vE '^\./' | grep -vE "$INTERNAL" | grep -vE '@[0-9a-f]{40}$' | sort -u || true)
@@ -170,7 +169,6 @@ runs:
         OFFICIAL: ${{ inputs.official-owners }}
         OWNER: ${{ github.repository_owner }}
       run: |
-        set -euo pipefail
         INTERNAL="${INTERNAL:-^$OWNER/}"
         BAD=$(grep -RhoE 'uses:\s*[^ #]+' .github/ 2>/dev/null | sed -E 's/uses:\s*//; s/["'"'"']//g' \
           | grep -E '^[^./][^/]*/' | grep -vE "$INTERNAL" | grep -vE "$OFFICIAL" | sed 's/@.*//' | sort -u || true)

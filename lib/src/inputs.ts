@@ -14,8 +14,8 @@ export const RX = {
   finalTag: /^v\d+\.\d+\.\d+$/,
   rcTag: /^v\d+\.\d+\.\d+-rc\.\d+$/,
   sha: /^[0-9a-f]{40}$/,
-  login: /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$/,
-  user: /^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$/,
+  login: /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(_[A-Za-z0-9]{1,20})?(\[bot\])?$/,
+  user: /^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}(_[A-Za-z0-9]{1,20})?$/,
 } as const;
 
 interface StrOpts {

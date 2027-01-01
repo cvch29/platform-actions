@@ -7,6 +7,7 @@ import lint from '@commitlint/lint';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
 import { bool, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { conventionalParser, PLATFORM_CONFIG, REPO_CONFIG, resolveRules } from './config.js';
 
@@ -24,7 +25,7 @@ async function main(): Promise<void> {
   }
   const local = (await readdir('.').catch(() => [] as string[])).filter((f) => REPO_CONFIG.test(f));
   if (local.length)
-    core.warning(
+    log.warn(
       `${local.join(', ')} del repo no se usa: las reglas de commits son de plataforma (platform-actions/quality/commit-lint/commitlint.yml). Puedes borrarlo.`,
     );
   const parser = await conventionalParser();

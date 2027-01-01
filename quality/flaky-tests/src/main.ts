@@ -8,6 +8,7 @@ import { getExecOutput } from '@actions/exec';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, message, tolerant } from '@platform-actions/lib/github';
 import { int, list, RX, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 
 import { detect, type Sample } from './flaky.js';
 
@@ -54,7 +55,7 @@ async function main(): Promise<void> {
             tests: JSON.parse(out.stdout) as Sample['tests'],
           });
         } catch (e) {
-          core.warning(`${repo}: artifact ${a.name} ilegible (${message(e)})`);
+          log.warn(`${repo}: artifact ${a.name} ilegible (${message(e)})`);
         }
       }
       for (const f of detect(samples, minFlips))

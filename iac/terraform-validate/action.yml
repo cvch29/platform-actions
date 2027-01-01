@@ -31,7 +31,6 @@ runs:
         LOCKFILE: ${{ inputs.require-lockfile }}
         TFV: ${{ inputs.terraform-version }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · ROOT=${ROOT:-—} · LOCKFILE=${LOCKFILE:-—} · TFV=${TFV:-—}"' EXIT
         [[ "$ROOT" =~ ^[A-Za-z0-9_./-]+$ && "$ROOT" != /* && "$ROOT" != *..* && -d "$ROOT" ]] || { echo "::error::root inválido"; exit 1; }
         [[ "$LOCKFILE" =~ ^(true|false)$ ]] || { echo "::error::require-lockfile debe ser true|false"; exit 1; }
         [[ "$TFV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::terraform-version debe ser SemVer"; exit 1; }
@@ -50,7 +49,6 @@ runs:
         MODULES_TOKEN: ${{ inputs.modules-token }}
         TF_IN_AUTOMATION: "true"
       run: |
-        set -euo pipefail
         source "$GITHUB_ACTION_PATH/../terraform/scripts/modules-auth.sh"
         export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"; mkdir -p "$TF_PLUGIN_CACHE_DIR"
         FAIL=0

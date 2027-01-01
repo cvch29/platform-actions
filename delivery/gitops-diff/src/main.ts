@@ -10,6 +10,7 @@ import { fail, run } from '@platform-actions/lib/action';
 import { git, out, requireFullHistory, revParse } from '@platform-actions/lib/git';
 import { client, fileAt, type GitHub } from '@platform-actions/lib/github';
 import { str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 import { stickyComment } from '@platform-actions/lib/pulls';
 
 import { affected, commentBody, githubRepo, parseApp, redactSecrets, type App, type Result } from './diff.js';
@@ -28,7 +29,7 @@ async function chartCommit(charts: string, revision: string): Promise<string> {
     if (sha) return sha;
   }
   const head = (await revParse('HEAD', charts)) ?? fail(`No hay commits en ${charts}`);
-  core.warning(`chartRevision ${revision} no existe en platform-charts, se usa ${head.slice(0, 7)}`);
+  log.warn(`chartRevision ${revision} no existe en platform-charts, se usa ${head.slice(0, 7)}`);
   return head;
 }
 
@@ -48,7 +49,7 @@ async function render(rev: string, app: App, work: string, reader: GitHub, chart
   await writeFile(base, 'platform:\n  registry: pendiente.azurecr.io\n');
   const files: string[] = [base];
   const src = githubRepo(spec.sourceRepo);
-  if (!src) core.warning(`${app.env}/${app.service}: sourceRepo no es de GitHub, se omiten sus values`);
+  if (!src) log.skip(`${app.env}/${app.service}: sourceRepo no es de GitHub, se omiten sus values`);
   else {
     const name = `values-${app.env}.yml`;
     const text = await fileAt(reader, src.owner, src.repo, `helm/${name}`, spec.sourceRevision);

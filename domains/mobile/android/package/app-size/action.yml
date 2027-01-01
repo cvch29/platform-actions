@@ -38,8 +38,6 @@ runs:
         BASE: ${{ inputs.baseline-bytes }}
         GROWTH: ${{ inputs.max-growth-percent }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "App size · MAX_MB=${MAX_MB:-—} · BASE=${BASE:-—} · GROWTH=${GROWTH:-—}"' EXIT
         [[ "$MAX_MB" =~ ^[0-9]{1,4}$ ]] || { echo "::error::max-mb debe ser entero (0 = sin límite)"; exit 1; }
         [[ -z "$BASE" || "$BASE" =~ ^[0-9]{1,12}$ ]] || { echo "::error::baseline-bytes debe ser entero"; exit 1; }
         [[ "$GROWTH" =~ ^[0-9]{1,3}$ ]] || { echo "::error::max-growth-percent debe ser entero"; exit 1; }

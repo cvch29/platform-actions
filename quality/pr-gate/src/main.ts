@@ -4,6 +4,7 @@ import { context } from '@actions/github';
 import { fail, run } from '@platform-actions/lib/action';
 import { client, message } from '@platform-actions/lib/github';
 import { bool, str } from '@platform-actions/lib/inputs';
+import { log } from '@platform-actions/lib/log';
 import { stickyComment } from '@platform-actions/lib/pulls';
 
 import { parseJobs, passed, render, rows, sonar, type Job } from './render.js';
@@ -44,7 +45,7 @@ async function main(): Promise<void> {
     })) as Job[];
   } catch (e) {
     withJobs = false;
-    core.warning(
+    log.warn(
       `No se pudo leer el detalle de los jobs del run (${message(e)}); el resumen solo muestra el resultado por job`,
     );
   }
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
       await stickyComment(gh, context.repo.owner, context.repo.repo, pr.number, MARKER, md);
       core.info(`Resumen publicado en el PR #${pr.number}`);
     } catch (e) {
-      core.warning(
+      log.warn(
         `No se pudo comentar el resumen en el PR (${message(e)}); requiere pull-requests write (los PR desde forks no lo tienen)`,
       );
     }

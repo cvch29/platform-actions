@@ -42,8 +42,6 @@ runs:
         VER: ${{ inputs.version-label }}
         POLICY: ${{ github.action_path }}/policy.xml
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Import API · RG=${RG:-—} · APIM=${APIM:-—} · API_ID=${API_ID:-—} · API_PATH=${API_PATH:-—} · SPEC=${SPEC:-—}"' EXIT
         [[ "$API_ID" =~ ^[a-z0-9-]{3,80}$ ]] || { echo "::error::api-id inválido"; exit 1; }
         [[ "$API_PATH" =~ ^[a-z0-9/-]{1,80}$ ]] || { echo "::error::api-path inválido"; exit 1; }
         [[ "$URL" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || { echo "::error::service-url inválida"; exit 1; }

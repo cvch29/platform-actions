@@ -25,8 +25,6 @@ runs:
         PV: ${{ inputs.python-version }}
         WD: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · PV=${PV:-—} · WD=${WD:-—}"' EXIT
         [[ "$PV" =~ ^3\.(11|12|13)$ ]] || { echo "::error::python-version no soportada por Azure Functions"; exit 1; }
         [[ -f "$WD/requirements.txt" ]] || { echo "::error::$WD/requirements.txt es obligatorio"; exit 1; }
 

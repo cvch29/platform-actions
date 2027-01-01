@@ -45,8 +45,6 @@ runs:
         VERSION: ${{ inputs.version }}
         HEALTH: ${{ inputs.health-path }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Deploy zip · RG=${RG:-—} · APP=${APP:-—} · SLOT=${SLOT:-—} · PKG=${PKG:-—} · VERSION=${VERSION:-—}"' EXIT
         [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
         [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$ ]] || { echo "::error::app-name inválido"; exit 1; }
         [[ -z "$SLOT" || "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }

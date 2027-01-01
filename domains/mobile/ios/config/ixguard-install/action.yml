@@ -39,7 +39,6 @@ runs:
         VERSION: ${{ inputs.version }}
         SKIP: ${{ inputs.skip-if-installed }}
       run: |
-        set -euo pipefail
         echo "::add-mask::$PKG_URL"
         [[ "$(uname -s)" == "Darwin" ]] || { echo "::error::ixguard-install requiere un runner macOS"; exit 1; }
         [[ "$PKG_URL" == https://* ]] || { echo "::error::package-url debe ser HTTPS"; exit 1; }

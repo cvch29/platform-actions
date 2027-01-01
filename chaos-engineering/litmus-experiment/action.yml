@@ -55,8 +55,6 @@ runs:
         PROBE_PATH: ${{ inputs.probe-path }}
         DIR: ${{ inputs.experiments-dir }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · EXP=${EXP:-—} · NS=${NS:-—} · CNS=${CNS:-—} · TO=${TO:-—} · SVC=${SVC:-—}"' EXIT
         [[ "$DIR" =~ ^[A-Za-z0-9._/-]+$ && "$DIR" != /* && "$DIR" != *..* ]] || { echo "::error::experiments-dir debe ser una ruta relativa al workspace"; exit 1; }
         [[ -f "$DIR/$EXP" ]] || { echo "::error::No existe $DIR/$EXP: falta el checkout de platform-chaos-engineering antes de esta action"; exit 1; }
         [[ "$PROBE_PATH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::probe-path inválido"; exit 1; }
@@ -73,8 +71,6 @@ runs:
         SHA_AMD64: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
         SHA_ARM64: 69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Install yq · YQ_VERSION=${YQ_VERSION:-—} · SHA_AMD64=${SHA_AMD64:-—} · SHA_ARM64=${SHA_ARM64:-—}"' EXIT
         if command -v yq >/dev/null && yq --version 2>&1 | grep -q mikefarah; then
           echo "yq del runner: $(yq --version)"; exit 0
         fi
@@ -106,8 +102,6 @@ runs:
         RUN_ID: ${{ github.run_id }}
         ATTEMPT: ${{ github.run_attempt }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Start ChaosEngine · EXP=${EXP:-—} · NS=${NS:-—} · CNS=${CNS:-—} · SVC=${SVC:-—} · PORT=${PORT:-—}"' EXIT
         RENDERED="$RUNNER_TEMP/engine.yaml"
         sed -e "s#__PROBE_PATH__#$PROBE_PATH#g" -e "s/__SERVICE__/$SVC/g" -e "s/__NAMESPACE__/$NS/g" -e "s/__PORT__/$PORT/g" "$EXP" > "$RENDERED"
         ! grep -qE '__[A-Z_]+__' "$RENDERED" || { echo "::error::Quedaron placeholders sin sustituir en $EXP"; exit 1; }
@@ -134,8 +128,6 @@ runs:
         NS: ${{ inputs.target-namespace }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        set -uo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Wait for result · NAME=${NAME:-—} · RESULT=${RESULT:-—} · CNS=${CNS:-—} · TO=${TO:-—}"' EXIT
         started=$(date +%s)
         deadline=$(( started + TO ))
         while :; do

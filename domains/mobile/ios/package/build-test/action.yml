@@ -35,8 +35,6 @@ runs:
         SCHEME: ${{ inputs.scheme }}
         DEST: ${{ inputs.destination }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "xcodebuild test · SCHEME=${SCHEME:-—} · DEST=${DEST:-—}"' EXIT
         [[ "$SCHEME" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::scheme inválido"; exit 1; }
         [[ "$DEST" =~ ^[A-Za-z0-9=,\ ._()-]+$ ]] || { echo "::error::destination inválido"; exit 1; }
         if [[ "$DEST" == "auto" ]]; then
@@ -48,7 +46,6 @@ runs:
         SPM=()
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM=(-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources); fi
         rm -rf build/TestResults.xcresult
-        set -o pipefail
         xcodebuild test "${TARGET[@]}" ${SPM[@]+"${SPM[@]}"} -scheme "$SCHEME" -destination "$DEST" \
           -enableCodeCoverage YES -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO | tail -50
 
@@ -56,8 +53,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Convert coverage"' EXIT
         python3 - <<'PY'
         import json, os, subprocess, sys
         from xml.sax.saxutils import quoteattr
@@ -93,8 +88,6 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Export JUnit"' EXIT
         [[ -d build/TestResults.xcresult ]] || { echo "Sin xcresult: no hay JUnit"; exit 0; }
         if ! xcrun xcresulttool get test-results tests --path build/TestResults.xcresult > build/test-results.json 2>/dev/null; then
           echo "::warning::Esta versión de Xcode no exporta test-results (xcresulttool, Xcode 16+): sin JUnit para el reporte de pruebas"
@@ -155,6 +148,5 @@ runs:
           ${{ inputs.working-directory }}/build/TestResults.xcresult
           ${{ inputs.working-directory }}/build/sonar-coverage.xml
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · reports · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 

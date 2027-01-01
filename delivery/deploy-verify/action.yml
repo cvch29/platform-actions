@@ -46,8 +46,6 @@ runs:
         NS: ${{ inputs.namespace }}
         RO: ${{ inputs.rollout }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · REV=${REV:-—} · TS=${TS:-—} · TO=${TO:-—} · APP=${APP:-—} · NS=${NS:-—}"' EXIT
         [[ "$REV" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::gitops-revision debe ser un SHA de 40 caracteres"; exit 1; }
         [[ "$TS" =~ ^(true|false)$ ]] || { echo "::error::trigger-sync debe ser true|false"; exit 1; }
         [[ "$TO" =~ ^[0-9]+$ ]] && (( TO >= 120 && TO <= 3600 )) || { echo "::error::timeout-seconds fuera de rango"; exit 1; }
@@ -61,8 +59,6 @@ runs:
         REV: ${{ inputs.gitops-revision }}
         TS: ${{ inputs.trigger-sync }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Argo CD sync · APP=${APP:-—} · REV=${REV:-—} · TS=${TS:-—}"' EXIT
         if ! kubectl -n "$ANS" get application "$APP" >/dev/null 2>&1; then
           echo "La Application $APP aún no existe (primer despliegue): se fuerza la regeneración de los ApplicationSets"
           kubectl -n "$ANS" annotate applicationsets --all argocd.argoproj.io/application-set-refresh=true --overwrite >/dev/null || true
@@ -90,7 +86,6 @@ runs:
         TAG: ${{ inputs.image-tag }}
         TO: ${{ inputs.timeout-seconds }}
       run: |
-        set -uo pipefail
         deadline=$(( $(date +%s) + TO ))
         source "$(cd "$GITHUB_ACTION_PATH/../../lib" && pwd)/rollout-status.sh"
         trap 'rs_summary "Progreso del rollout · $RO $TAG" "Argo CD"' EXIT

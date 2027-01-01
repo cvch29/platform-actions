@@ -20,7 +20,7 @@ async function prune(gh: GitHub, owner: string, repo: string, build: number): Pr
   try {
     refs = await buildRefs(gh, owner, repo);
   } catch (e) {
-    core.warning(`No se pudieron listar los build/N para limpiar: ${message(e)}`);
+    log.warn(`No se pudieron listar los build/N para limpiar: ${message(e)}`);
     return deleted;
   }
   for (const n of olderThan(refs, build)) {
@@ -29,7 +29,7 @@ async function prune(gh: GitHub, owner: string, repo: string, build: number): Pr
       deleted.push(n);
     } catch (e) {
       const s = status(e);
-      if (s !== 404 && s !== 422) core.warning(`No se pudo borrar build/${n}: ${message(e)}`);
+      if (s !== 404 && s !== 422) log.warn(`No se pudo borrar build/${n}: ${message(e)}`);
     }
   }
   return deleted;

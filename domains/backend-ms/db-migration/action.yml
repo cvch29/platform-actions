@@ -41,7 +41,6 @@ runs:
         URL: ${{ inputs.jdbc-url }}
         IMAGE: ${{ inputs.image }}
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Validate inputs · TOOL=${TOOL:-—} · CMD=${CMD:-—} · DBPATH=${DBPATH:-—} · URL=${URL:-—} · IMAGE=${IMAGE:-—}"' EXIT
         [[ "$TOOL" =~ ^(flyway|liquibase)$ ]] || { echo "::error::tool debe ser flyway|liquibase"; exit 1; }
         if [[ "$TOOL" == flyway ]]; then
           [[ "$CMD" =~ ^(validate|info|migrate)$ ]] || { echo "::error::command (flyway) debe ser validate|info|migrate"; exit 1; }
@@ -65,8 +64,6 @@ runs:
         DB_USER: ${{ inputs.username }}
         DB_PASSWORD: ${{ inputs.password }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Migrate · TOOL=${TOOL:-—} · CMD=${CMD:-—} · DBPATH=${DBPATH:-—} · IMAGE=${IMAGE:-—}"' EXIT
         if [[ "$TOOL" == flyway ]]; then
           IMG=${IMAGE:-flyway/flyway:13.13.0@sha256:53b3979ee3928ffab3019aadac89704dc939d54489e02dc3a600d86a4afb110c}
           export FLYWAY_URL="$DB_URL" FLYWAY_USER="$DB_USER" FLYWAY_PASSWORD="$DB_PASSWORD" FLYWAY_LOCATIONS=filesystem:/flyway/sql

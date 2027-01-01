@@ -134,13 +134,9 @@ runs:
       env:
         SCANNER: ${{ inputs.scanner }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Show JaCoCo reports · SCANNER=${SCANNER:-—}"' EXIT
         found() {
-          find . \( -name node_modules -o -name .git -o -name .gradle \) -prune -o -type f \( "$@" \) -print 2>/dev/null \
-            | sed 's#^\./##' | sort | while IFS= read -r f; do
-                if [[ "$f" =~ ^[A-Za-z0-9._/-]+$ ]]; then echo "$f"; else echo "::warning::Reporte ignorado (ruta con caracteres no soportados): $f" >&2; fi
-              done | paste -sd, - || true
+          find . \( -name node_modules -o -name .git -o -name .gradle \) -prune -o -type f \( "$@" \) -print \
+            | sed 's#^\./##' | grep -E '^[A-Za-z0-9._/-]+$' | sort | paste -sd, - || true
         }
         REPORTS=$(found -path '*build/reports/jacoco/*.xml' -o -path '*build/reports/coverage/*.xml' -o -path '*target/site/jacoco*/jacoco.xml')
         LINT=""; [[ "$SCANNER" != "gradle" ]] || LINT=$(found -path '*build/reports/lint-results*.xml')
@@ -162,8 +158,6 @@ runs:
         REPORT_TITLE: ${{ inputs.project-name || github.event.repository.name }}
         DEFAULT_MODULE: Proyecto
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Generate interactive JaCoCo report · REPORTS=${REPORTS:-—} · COVERAGE_THRESHOLD=${COVERAGE_THRESHOLD:-—} · REPORT_TITLE=${REPORT_TITLE:-—} · DEFAULT_MODULE=${DEFAULT_MODULE:-—}"' EXIT
         [[ "$COVERAGE_THRESHOLD" =~ ^[0-9]{1,3}$ ]] || COVERAGE_THRESHOLD=80
         IFS=, read -r -a FILES <<<"$REPORTS"
         python3 -I "$GITHUB_ACTION_PATH/jacoco_report.py" "$RUNNER_TEMP/jacoco-coverage-report/jacoco-coverage-report.html" \
@@ -177,46 +171,26 @@ runs:
         ARTIFACT_NAME: jacoco-coverage-report
         ARTIFACT_PATH: ${{ runner.temp }}/jacoco-coverage-report/jacoco-coverage-report.html
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · JaCoCo report · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
-    - name: Sonar context
-      id: ctx
+    - name: Validate inputs
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
       env:
         HOST: ${{ inputs.sonar-host-url }}
         ALLOW_HTTP: ${{ inputs.allow-http }}
         KEY: ${{ inputs.project-key }}
         NAME: ${{ inputs.project-name || github.event.repository.name }}
-        APP_VERSION: ${{ inputs.app-version }}
         SCANNER: ${{ inputs.scanner }}
         GRADLE: ${{ inputs.gradle }}
-        TIMEOUT: ${{ inputs.quality-gate-timeout }}
-        EXTRA: ${{ inputs.extra-properties }}
         MVN_PLUGIN: ${{ inputs.maven-plugin-version }}
         GRADLE_PLUGIN: ${{ inputs.gradle-plugin-version }}
-        SKIP_SIG: ${{ inputs.skip-signature-verification }}
-        EVENT_NAME: ${{ github.event_name }}
-        RUN_NUMBER: ${{ github.run_number }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-        PR_HEAD: ${{ github.head_ref }}
-        PR_BASE: ${{ github.base_ref }}
-        BRANCH: ${{ github.ref_name }}
         MAIN_BRANCH: ${{ inputs.main-branch || github.event.repository.default_branch || 'main' }}
-        COV_REPORTS: ${{ steps.cov.outputs.reports }}
-        LINT_REPORTS: ${{ steps.cov.outputs.lint }}
-        COV_EXCL: ${{ inputs.coverage-exclusions }}
-        REPORTS: ${{ inputs.reports }}
-        RETENTION: ${{ inputs.report-retention-days }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Sonar context · HOST=${HOST:-—} · ALLOW_HTTP=${ALLOW_HTTP:-—} · NAME=${NAME:-—} · APP_VERSION=${APP_VERSION:-—} · SCANNER=${SCANNER:-—}"' EXIT
         [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
         if [[ "$HOST" == http://* ]]; then
           [[ "$ALLOW_HTTP" == "true" ]] || { echo "::error::sonar-host-url es http y allow-http llegó en false: crea la variable SONAR_ALLOW_HTTP=true (org o repo, visible para este repositorio) o usa https"; exit 1; }
           [[ "$HOST" =~ ^http://[A-Za-z0-9._-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$ ]] || { echo "::error::sonar-host-url http con formato no soportado: '$HOST' (solo host, puerto y ruta; sin espacios ni credenciales)"; exit 1; }
-          echo "::warning::SonarQube por http ($HOST): el token viaja sin cifrar. Excepción temporal (SONAR_ALLOW_HTTP); pasar a https"
+          printf '\033[33m[WARN]\033[0m %s\n' "SonarQube por http ($HOST): el token viaja sin cifrar. Excepción temporal (SONAR_ALLOW_HTTP); pasar a https"
         else
           [[ "$HOST" =~ ^https:// ]] || { echo "::error::sonar-host-url debe ser https: '$HOST'"; exit 1; }
         fi
@@ -224,19 +198,17 @@ runs:
         [[ "$NAME" =~ ^[A-Za-z0-9_.:()-]{1,100}$ ]] || { echo "::error::project-name inválido (sin espacios: letras, números, . _ : ( ) -)"; exit 1; }
         [[ "$SCANNER" =~ ^(maven|gradle|cli)$ ]] || { echo "::error::scanner debe ser maven|gradle|cli"; exit 1; }
         [[ "$SCANNER" != "gradle" || "$GRADLE" =~ ^(\./gradlew|gradle)$ ]] || { echo "::error::gradle debe ser ./gradlew | gradle"; exit 1; }
-        [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && (( TIMEOUT >= 60 && TIMEOUT <= 1800 )) || { echo "::error::quality-gate-timeout fuera de rango"; exit 1; }
         [[ "$MVN_PLUGIN" =~ ^[0-9]+(\.[0-9]+){1,3}$ && "$GRADLE_PLUGIN" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::versiones de plugin inválidas"; exit 1; }
-        [[ "$SKIP_SIG" =~ ^(true|false)$ ]] || { echo "::error::skip-signature-verification debe ser true|false"; exit 1; }
-        [[ "$REPORTS" =~ ^(true|false)$ ]] || { echo "::error::reports debe ser true|false"; exit 1; }
-        [[ "$RETENTION" =~ ^[0-9]+$ ]] && (( RETENTION >= 1 && RETENTION <= 90 )) || { echo "::error::report-retention-days fuera de rango (1-90)"; exit 1; }
         [[ "$MAIN_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::main-branch inválida"; exit 1; }
 
-        case "$EVENT_NAME" in
-          pull_request|pull_request_target) MODE="pr" ;;
-          push|workflow_dispatch|schedule)  MODE="branch" ;;
-          *) echo "::error::Evento $EVENT_NAME no soportado (pull_request | push | workflow_dispatch | schedule)"; exit 1 ;;
-        esac
-
+    - name: Project version
+      id: version
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        APP_VERSION: ${{ inputs.app-version }}
+        RUN_NUMBER: ${{ github.run_number }}
+      run: |
         V="$APP_VERSION"
         if [[ -z "$V" && -f CHANGELOG.md ]]; then V=$(sed -n -E 's/^## \[v?([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' CHANGELOG.md | head -1); fi
         if [[ -z "$V" && -f pom.xml ]]; then
@@ -248,11 +220,35 @@ runs:
         if [[ -z "$V" && -f package.json ]]; then V=$(jq -r '.version // empty' package.json 2>/dev/null || true); fi
         V="${V#v}"; V="${V%%-*}"
         [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { [[ -z "$V" ]] || echo "::warning::Versión no reconocida ($V): se usa 0.0.0"; V=0.0.0; }
-        PV="$V-$RUN_NUMBER"
+        echo "project-version=$V-$RUN_NUMBER" >> "$GITHUB_OUTPUT"
 
+    - name: Sonar context
+      id: ctx
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        KEY: ${{ inputs.project-key }}
+        NAME: ${{ inputs.project-name || github.event.repository.name }}
+        SCANNER: ${{ inputs.scanner }}
+        PV: ${{ steps.version.outputs.project-version }}
+        EXTRA: ${{ inputs.extra-properties }}
+        EVENT_NAME: ${{ github.event_name }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_HEAD: ${{ github.head_ref }}
+        PR_BASE: ${{ github.base_ref }}
+        BRANCH: ${{ github.ref_name }}
+        MAIN_BRANCH: ${{ inputs.main-branch || github.event.repository.default_branch || 'main' }}
+        COV_REPORTS: ${{ steps.cov.outputs.reports }}
+        LINT_REPORTS: ${{ steps.cov.outputs.lint }}
+        COV_EXCL: ${{ inputs.coverage-exclusions }}
+      run: |
+        case "$EVENT_NAME" in
+          pull_request|pull_request_target) MODE="pr" ;;
+          push|workflow_dispatch|schedule)  MODE="branch" ;;
+          *) echo "::error::Evento $EVENT_NAME no soportado (pull_request | push | workflow_dispatch | schedule)"; exit 1 ;;
+        esac
         COMMON="-Dsonar.projectKey=$KEY -Dsonar.projectName=$NAME -Dsonar.projectVersion=$PV -Dsonar.sourceEncoding=UTF-8"
         TASK_FILE="$RUNNER_TEMP/sonar-report-task.txt"; rm -f "$TASK_FILE"
-        [[ "$TASK_FILE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::RUNNER_TEMP con caracteres no soportados"; exit 1; }
         COMMON="$COMMON -Dsonar.qualitygate.wait=false -Dsonar.scanner.metadataFilePath=$TASK_FILE"
         if [[ "$MODE" == "pr" ]]; then
           [[ "$PR_NUMBER" =~ ^[0-9]+$ && "$PR_HEAD" =~ ^[A-Za-z0-9._/-]+$ && "$PR_BASE" =~ ^[A-Za-z0-9._/-]+$ ]] \
@@ -305,8 +301,6 @@ runs:
         QG_PROPERTY: ${{ inputs.quality-gate-property }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Sonar project · SONAR_HOST_URL=${SONAR_HOST_URL:-—} · NAME=${NAME:-—} · MAIN_BRANCH=${MAIN_BRANCH:-—} · QG_PROPERTY=${QG_PROPERTY:-—}"' EXIT
         [[ -z "$QG_PROPERTY" || "$QG_PROPERTY" =~ ^[A-Za-z0-9_.-]{1,75}$ ]] || { echo "::error::quality-gate-property inválida"; exit 1; }
         python3 -I "$GITHUB_ACTION_PATH/sonar_project.py"
 
@@ -320,76 +314,26 @@ runs:
         PLUGIN: ${{ inputs.maven-plugin-version }}
         ARGS: ${{ steps.ctx.outputs.args }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "SonarQube Scan · Maven () · SONAR_HOST_URL=${SONAR_HOST_URL:-—} · PLUGIN=${PLUGIN:-—}"' EXIT
-        MVN=(mvn)
-        if [[ -f mvnw && -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN=(bash ./mvnw)
-        elif ! command -v mvn >/dev/null; then echo "::error::No hay Maven: agrega el Maven Wrapper al repo (mvnw y .mvn/wrapper/maven-wrapper.properties, con mvn wrapper:wrapper) o instala mvn en el runner"; exit 1; fi
+        MVN=mvn; if [[ -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN="bash ./mvnw"; fi
         # shellcheck disable=SC2086 # ARGS validado en Sonar context (sin espacios en los valores)
-        "${MVN[@]}" -B -ntp "org.sonarsource.scanner.maven:sonar-maven-plugin:$PLUGIN:sonar" $ARGS
+        $MVN -B -ntp "org.sonarsource.scanner.maven:sonar-maven-plugin:$PLUGIN:sonar" $ARGS
 
-    - name: Inject Sonar plugin (Gradle)
+    - name: Sonar plugin (Gradle)
       id: inject
       if: inputs.scanner == 'gradle'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        PLUGIN: ${{ inputs.gradle-plugin-version }}
         VARIANT: ${{ inputs.android-variant }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Inject Sonar plugin (Gradle) · PLUGIN=${PLUGIN:-—} · VARIANT=${VARIANT:-—}"' EXIT
         [[ -z "$VARIANT" || "$VARIANT" =~ ^[a-z][A-Za-z0-9]{0,60}$ ]] || { echo "::error::android-variant inválida"; exit 1; }
-        INIT="$RUNNER_TEMP/sonar-init.gradle"; : > "$INIT"
-        if [[ -n "$VARIANT" ]]; then
-          cat > "$INIT" <<EOF
-        if (gradle.parent == null) {
-            def sonarVariantFound = false
-            allprojects { p ->
-                ["com.android.application", "com.android.library"].each { id ->
-                    p.pluginManager.withPlugin(id) {
-                        def components = p.extensions.getByName("androidComponents")
-                        def flavors = p.extensions.getByName("android").productFlavors
-                        components.onVariants(components.selector().all()) { v ->
-                            def porDefecto = v.buildType == "$VARIANT" && !v.productFlavors.isEmpty() && v.productFlavors.every { flavors.getByName(it.second).isDefault() }
-                            if (v.name == "$VARIANT" || porDefecto) {
-                                p.extensions.getByName("sonar").androidVariant = v.name
-                                sonarVariantFound = true
-                            }
-                        }
-                    }
-                }
-            }
-            gradle.projectsEvaluated {
-                if (!sonarVariantFound) throw new GradleException("Ningún módulo Android tiene la variante $VARIANT")
-            }
-        }
-        EOF
-          echo "Variante Android para Sonar: $VARIANT"
-        fi
-        FILES=()
-        for f in build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradle/libs.versions.toml; do [[ ! -f "$f" ]] || FILES+=("$f"); done
-        if (( ${#FILES[@]} > 0 )) && grep -qE 'org\.sonarqube|sonarqube-gradle-plugin' "${FILES[@]}"; then
+        ARGS=""; [[ -z "$VARIANT" ]] || ARGS="--init-script $GITHUB_ACTION_PATH/sonar-variant.gradle"
+        if grep -qsE 'org\.sonarqube|sonarqube-gradle-plugin' build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradle/libs.versions.toml; then
           echo "El build ya aplica org.sonarqube: se usa la versión del repositorio"
-          echo "init-args=$([[ ! -s "$INIT" ]] || echo "--init-script $INIT")" >> "$GITHUB_OUTPUT"; exit 0
+        else
+          ARGS="$ARGS --init-script $GITHUB_ACTION_PATH/sonar-plugin.gradle"
         fi
-        cat >> "$INIT" <<EOF
-        if (gradle.parent == null) {
-            rootProject {
-                buildscript {
-                    repositories { gradlePluginPortal() }
-                    dependencies { classpath "org.sonarsource.scanner.gradle:sonarqube-gradle-plugin:$PLUGIN" }
-                }
-                afterEvaluate {
-                    if (!plugins.hasPlugin("org.sonarqube")) {
-                        apply plugin: "org.sonarqube"
-                    }
-                }
-            }
-        }
-        EOF
-        echo "Plugin org.sonarqube $PLUGIN inyectado por init script"
-        echo "init-args=--init-script $INIT" >> "$GITHUB_OUTPUT"
+        echo "init-args=$ARGS" >> "$GITHUB_OUTPUT"
 
     - name: SonarQube Scan · Gradle (${{ steps.ctx.outputs.mode }})
       if: inputs.scanner == 'gradle'
@@ -399,11 +343,11 @@ runs:
         SONAR_TOKEN: ${{ inputs.sonar-token }}
         SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
         GRADLE: ${{ inputs.gradle }}
+        SONAR_ANDROID_VARIANT: ${{ inputs.android-variant }}
+        SONAR_GRADLE_PLUGIN_VERSION: ${{ inputs.gradle-plugin-version }}
         INIT_ARGS: ${{ steps.inject.outputs.init-args }}
         ARGS: ${{ steps.ctx.outputs.args }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "SonarQube Scan · Gradle () · SONAR_HOST_URL=${SONAR_HOST_URL:-—} · GRADLE=${GRADLE:-—}"' EXIT
         # shellcheck disable=SC2086 # INIT_ARGS y ARGS los arma esta action (rutas y valores sin espacios)
         "$GRADLE" --no-daemon $INIT_ARGS sonar $ARGS
 
@@ -444,8 +388,6 @@ runs:
         PROJECT_VERSION: ${{ steps.ctx.outputs.project-version }}
         BASE_DIR: ${{ inputs.working-directory }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Sonar result · SONAR_HOST_URL=${SONAR_HOST_URL:-—} · MODE=${MODE:-—} · PR_NUMBER=${PR_NUMBER:-—} · BRANCH=${BRANCH:-—} · TASK_FILE=${TASK_FILE:-—}"' EXIT
         OUT_DIR="$RUNNER_TEMP/sonar-report" python3 -I "$GITHUB_ACTION_PATH/sonar_report.py"
 
     - name: Artifact · Sonar report
@@ -456,7 +398,6 @@ runs:
         ARTIFACT_NAME: sonar-report
         ARTIFACT_PATH: ${{ runner.temp }}/sonar-report/
       run: |
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Artifact · Sonar report · ARTIFACT_NAME=${ARTIFACT_NAME:-—} · ARTIFACT_PATH=${ARTIFACT_PATH:-—}"' EXIT
         { echo "name=$ARTIFACT_NAME"; echo "path<<PLATFORM_EOF"; printf '%s\n' "$ARTIFACT_PATH" | sed '/^$/d'; echo "PLATFORM_EOF"; } >> "$GITHUB_OUTPUT"
 
     - name: Quality Gate
@@ -466,8 +407,6 @@ runs:
         STATUS: ${{ steps.result.outputs.quality-gate }}
         URL: ${{ steps.result.outputs.dashboard-url }}
       run: |
-        set -euo pipefail
-        trap 'rc=$?; (( rc != 0 )) || printf "\033[32m[OK]\033[0m   %s\n" "Quality Gate · STATUS=${STATUS:-—} · URL=${URL:-—}"' EXIT
         case "$STATUS" in
           OK)   echo "Quality Gate OK" ;;
           WARN) echo "::warning::Quality Gate con advertencias: $URL" ;;
