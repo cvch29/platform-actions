@@ -74,6 +74,7 @@ const HINT: Record<string, string> = {
   'pr-lint':
     'Título del PR (Conventional Commits), ticket en título o rama, tamaño del PR, CHANGELOG y commits (formato, firma, sin merge commits).',
   quality: 'Build, pruebas unitarias, cobertura, Quality Gate de Sonar y linters del stack.',
+  'deploy-config': 'Helm: lint y render del chart con los values de cada ambiente (GitOps).',
   security:
     'CodeQL, SCA (Dependency Review y Trivy) y mobsfscan en mobile. Los hallazgos están en la pestaña Code scanning del PR.',
 };
@@ -202,9 +203,9 @@ export function rows(
     let reason = '';
     if (result === 'skipped') {
       if (validationBad) reason = 'No corrió: falló la validación';
-      else if ((key === 'quality' || key === 'security') && app === 'false')
+      else if ((key === 'quality' || key === 'security' || key === 'deploy-config') && app === 'false')
         reason = 'Sin cambios en la app: no aplica';
-      else if ((key === 'quality' || key === 'security') && bad(needs['pr-lint']?.result))
+      else if ((key === 'quality' || key === 'security' || key === 'deploy-config') && bad(needs['pr-lint']?.result))
         reason = 'No corrió: falló PR lint (título, ticket o checklist)';
       else if (key === 'pr-lint' && event !== 'pull_request') reason = 'Solo en eventos de PR';
       else reason = 'Omitido por condición del pipeline';
