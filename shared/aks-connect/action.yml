@@ -19,6 +19,7 @@ runs:
         RG: ${{ inputs.resource-group }}
         CL: ${{ inputs.cluster-name }}
       run: |
+        [[ -n "$RG" && -n "$CL" ]] || { echo "::error::Faltan el resource group o el nombre del AKS: crea las variables AKS_RESOURCE_GROUP_<DEV|QA|PROD> y AKS_CLUSTER_NAME_<DEV|QA|PROD> en la organización o el repo"; exit 1; }
         [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
         [[ "$CL" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ ]] || { echo "::error::cluster-name inválido"; exit 1; }
 
