@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+
 import * as core from '@actions/core';
 
-import { fail, run, sleep } from '@platform-actions/lib/action';
+import { fail, run, today } from '@platform-actions/lib/action';
+import { signedCommit } from '@platform-actions/lib/commits';
 import { client, exists, fileAt, message, orNull } from '@platform-actions/lib/github';
+import { renderGoldenPath, serviceOf } from '@platform-actions/lib/golden-path';
 import { bool, RX, str } from '@platform-actions/lib/inputs';
 import {
   ALL_TECHNOLOGIES,
@@ -11,6 +15,12 @@ import {
   TECHNOLOGIES,
 } from '@platform-actions/lib/ownership';
 import { isLegacyTeam, verticalTeams } from '@platform-actions/lib/teams';
+import {
+  orgSecretNames,
+  parseVaultCatalog,
+  resolveVaultKey,
+  vaultSecretNames,
+} from '@platform-actions/lib/vault-secrets';
 
 async function main(): Promise<void> {
   const adopt = bool('adopt');
@@ -27,7 +37,7 @@ async function main(): Promise<void> {
   const visibility = core.getInput('visibility');
   if (!['internal', 'private'].includes(visibility) && !(adopt && !visibility))
     fail('visibility debe ser internal|private');
-  const template = str('template-repository', { pattern: RX.repoFull });
+  const goldenPath = core.getInput('golden-path');
   const vertical = str('vertical', { required: true, pattern: RX.kebab, message: 'vertical inválida (kebab-case)' });
   const squad = str('squad', { pattern: RX.kebab, message: 'squad inválido (kebab-case)' });
   const team = str('team', { pattern: RX.kebab, message: 'team inválido (kebab-case)' });
@@ -50,6 +60,8 @@ async function main(): Promise<void> {
   const admin = str('admin-team', { required: true, pattern: RX.team });
   const security = str('security-team', { required: true, pattern: RX.team });
   const operator = str('operator-team', { required: true, pattern: RX.team });
+  const vaultFile = core.getInput('vault-catalog');
+  const vaultCatalog = vaultFile ? parseVaultCatalog(readFileSync(vaultFile, 'utf8'), vaultFile) : null;
   const gh = client(str('token', { required: true }));
 
   let created = false;
@@ -63,26 +75,7 @@ async function main(): Promise<void> {
       fail(`${org}/${repo} ya existe y no tiene dueño: regularízalo con github-repo-adopt (equipo de plataforma)`);
     else fail(`${org}/${repo} ya existe y pertenece a ${owner}, no a ${mine} (la reasignación no es self-service)`);
   } else if (adopt) fail(`adopt: no existe ${org}/${repo}`);
-  else if (template) {
-    const [tOwner, tRepo] = template.split('/') as [string, string];
-    if (!(await orNull(gh.rest.repos.get({ owner: tOwner, repo: tRepo })))?.is_template)
-      fail(`${template} no existe o no está marcado como template`);
-    await gh.rest.repos.createUsingTemplate({
-      template_owner: tOwner,
-      template_repo: tRepo,
-      owner: org,
-      name: repo,
-      description,
-      private: true,
-      include_all_branches: false,
-    });
-    created = true;
-    for (let i = 0; i < 30; i++) {
-      const r = await orNull(gh.rest.repos.get({ owner: org, repo }));
-      if (r && (await exists(gh.rest.repos.getBranch({ owner: org, repo, branch: r.default_branch })))) break;
-      await sleep(2000);
-    }
-  } else {
+  else {
     await gh.rest.repos.createInOrg({
       org,
       name: repo,
@@ -91,6 +84,24 @@ async function main(): Promise<void> {
       auto_init: true,
     });
     created = true;
+  }
+  if (created && goldenPath) {
+    const files = renderGoldenPath(goldenPath, {
+      ORG: org,
+      REPO: repo,
+      SERVICE: serviceOf(repo),
+      DESCRIPTION: description,
+      DATE: today(),
+    });
+    const branch = (await gh.rest.repos.get({ owner: org, repo })).data.default_branch;
+    const head = (await gh.rest.repos.getBranch({ owner: org, repo, branch })).data.commit.sha;
+    await signedCommit(gh, org, repo, {
+      branch,
+      expectedHead: head,
+      headline: 'chore(repo): golden path de plataforma',
+      changes: { additions: files },
+    });
+    core.info(`Golden path: ${Object.keys(files).length} archivos`);
   }
   core.setOutput('url', `https://github.com/${org}/${repo}`);
   core.setOutput('created', String(created));
@@ -172,6 +183,24 @@ async function main(): Promise<void> {
       await gh.rest.teams.removeRepoInOrg({ org, team_slug: legacy.slug, owner: org, repo });
       core.notice(`Acceso del equipo jerárquico ${legacy.slug} retirado (modelo por rol)`);
     }
+
+  if (vaultCatalog) {
+    const res = resolveVaultKey(vaultCatalog, repo, props);
+    if ('error' in res) core.warning(`AppRole de Vault: ${res.error}; el repo no recibe los secretos de Vault`);
+    else {
+      const key = res.key;
+      const repoId = (await gh.rest.repos.get({ owner: org, repo })).data.id;
+      const existing = await orgSecretNames(gh, org);
+      for (const name of vaultSecretNames(key)) {
+        const visibility = existing.get(name);
+        if (!visibility) core.warning(`No existe el secreto de organización ${name}`);
+        else if (visibility !== 'selected')
+          core.warning(`${name} debe tener visibilidad "selected repositories" (hoy: ${visibility})`);
+        else await gh.rest.actions.addSelectedRepoToOrgSecret({ org, secret_name: name, repository_id: repoId });
+      }
+      core.info(`Secretos de Vault ${key} habilitados para ${repo}`);
+    }
+  }
 
   const sq = `@${org}/${t.lt}`,
     pl = `@${org}/${admin}`;

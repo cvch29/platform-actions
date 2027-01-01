@@ -1,0 +1,28 @@
+name: github-org-vault-secrets
+description: >-
+  Deja cada secreto de organización <DEV|QA|PROD>_<clave>_VAULT_ROLE_ID / _VAULT_SECRET_ID visible solo para los repos
+  a los que el catálogo vault-approles.yml les asigna esa clave (excepción por repo o regla por custom properties).
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con organization secrets write y custom properties read."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  catalog:
+    description: "Ruta local del catálogo vault-approles.yml."
+    required: true
+  dry-run:
+    description: "true = solo muestra los cambios (true | false)."
+    required: false
+    default: "true"
+
+outputs:
+  changes:
+    description: "Cantidad de repos agregados o quitados en total."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,0 +1,39 @@
+name: runner-resolve
+description: >-
+  Resuelve los runners del repo desde el catálogo runners.yml. Por cada tipo (linux, macos): primero la excepción por
+  repo (repos), si no la regla cuyo match cumple más propiedades (custom properties, dominio, environment y workflow), si no
+  defaults.
+author: DevSecOps
+
+inputs:
+  catalog:
+    description: "Ruta local del catálogo runners.yml."
+    required: true
+  repository:
+    description: "Nombre del repositorio (sin owner)."
+    required: true
+  properties:
+    description: "Custom properties del repo como JSON {nombre: valor} (output properties de shared/repo-properties)."
+    required: true
+  dominio:
+    description: "Dominio del repo (backend-ms | backend-fun | backend-api | mobile | library), disponible como propiedad dominio en match."
+    required: false
+    default: ""
+  environment:
+    description: "Ambiente destino del workflow (dev | qa | prod), disponible como propiedad environment en match. El PR usa dev."
+    required: false
+    default: ""
+  workflow:
+    description: "Tipo de workflow (pr | dev | qa | prod | rollback | feat), disponible como propiedad workflow en match."
+    required: false
+    default: ""
+
+outputs:
+  linux:
+    description: "Etiqueta del runner Linux."
+  macos:
+    description: "Etiqueta del runner macOS."
+
+runs:
+  using: node24
+  main: dist/index.mjs

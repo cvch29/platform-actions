@@ -552,6 +552,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  self-service/github-org-vault-secrets:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   self-service/github-package-download:
     dependencies:
       '@actions/core':
@@ -626,6 +635,18 @@ importers:
       '@platform-actions/lib':
         specifier: workspace:*
         version: link:../../lib
+
+  self-service/github-repo-vars:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   self-service/github-security-alerts:
     dependencies:
@@ -841,6 +862,15 @@ importers:
         specifier: workspace:*
         version: link:../../lib
 
+  shared/runner-resolve:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   shared/service-profile:
     dependencies:
       '@actions/core':
@@ -860,6 +890,15 @@ importers:
         version: link:../../lib
 
   shared/setup-github-packages:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
+  shared/vault-approle-resolve:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'

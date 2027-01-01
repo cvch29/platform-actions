@@ -1,0 +1,33 @@
+name: github-repo-vars
+description: >-
+  Variables de GitHub Actions como código: sincroniza vars/<repo>/repo.yml (variables del repo) y vars/<repo>/<environment>.yml
+  (variables del environment) con cada repositorio, borrando las que no están declaradas.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con variables write, environments write y metadata read sobre los repos."
+    required: true
+  organization:
+    description: "Organización de GitHub."
+    required: true
+  directory:
+    description: "Carpeta con una subcarpeta por repositorio."
+    required: false
+    default: "vars"
+  repository:
+    description: "Solo este repositorio (vacío = todos los de la carpeta). Obligatorio en import."
+    required: false
+    default: ""
+  mode:
+    description: "Valores permitidos: plan (muestra los cambios) | apply (aplica) | import (genera los yml con las variables actuales del repo)."
+    required: false
+    default: "plan"
+
+outputs:
+  changes:
+    description: "Cantidad de cambios (altas, modificaciones y bajas) del plan o de lo aplicado."
+
+runs:
+  using: node24
+  main: dist/index.mjs

@@ -1,6 +1,6 @@
 name: github-repo-create
 description: >-
-  Crea un repositorio (vacío o desde template) con su dueño, permisos, seguridad y CODEOWNERS; adopt regulariza uno
+  Crea un repositorio (vacío o con el golden path de su dominio) con su dueño, permisos, seguridad y CODEOWNERS; adopt regulariza uno
   existente sin dueño.
 author: DevSecOps
 
@@ -26,8 +26,8 @@ inputs:
     description: "Adoptar un repo existente sin dueño en lugar de crearlo (true | false). Solo para el equipo de plataforma."
     required: false
     default: "false"
-  template-repository:
-    description: "Template owner/nombre del golden path. Vacío = repositorio vacío con README."
+  golden-path:
+    description: "Carpeta local con el golden path (archivos con placeholders __ORG__, __REPO__, __SERVICE__, __DESCRIPTION__, __DATE__); se sube en un commit firmado solo al crear. Vacío = repositorio con README."
     required: false
     default: ""
   vertical:
@@ -44,6 +44,10 @@ inputs:
   technology:
     description: "Technology (cp_technology), válida para el dominio del prefijo del nombre. ms-/mic-/ncd-mic-: java | nodejs | golang · fun-/fn-: python · api-: openapi · app-: android | ios | react-native · lib-: maven | gradle | npm | android | ios · iac-: terraform | none."
     required: true
+  vault-catalog:
+    description: "Ruta local del catálogo vault-approles.yml de platform-workflows: agrega el repo a los secretos de organización <DEV|QA|PROD>_<clave>_VAULT_ROLE_ID / _VAULT_SECRET_ID de la clave que le corresponde. Vacío = no toca secretos. Requiere organization secrets write."
+    required: false
+    default: ""
   admin-team:
     description: "Slug del equipo de plataforma (admin del repo y dueño de .github/ en CODEOWNERS)."
     required: true

@@ -144,8 +144,7 @@ async function main(): Promise<void> {
       );
     else bad(`var \`${v}\``, `${ref} no existe en ${org}/${repo}`);
   }
-  for (const v of ['RUNNER_LINUX', 'ACR_LOGIN_SERVER', 'SONAR_HOST_URL'])
-    if (vars.get(v)) ok(`var \`${v}\``, vars.get(v)!);
+  for (const v of ['ACR_LOGIN_SERVER', 'SONAR_HOST_URL']) if (vars.get(v)) ok(`var \`${v}\``, vars.get(v)!);
 
   for (const e of ['dev', 'qa', 'release-approval', 'security-approval', 'prod', 'prod-approval']) {
     const env = await tolerant(orNull(gh.rest.repos.getEnvironment({ ...R, environment_name: e })), null);

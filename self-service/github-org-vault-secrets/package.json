@@ -1,0 +1,16 @@
+{
+  "name": "@platform-actions/github-org-vault-secrets",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reconcilia los repos con acceso a los secretos de Vault de cada clave según el catálogo vault-approles.yml.",
+  "main": "dist/index.mjs",
+  "scripts": {
+    "build": "node ../../scripts/build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@actions/core": "catalog:",
+    "@platform-actions/lib": "workspace:*"
+  }
+}

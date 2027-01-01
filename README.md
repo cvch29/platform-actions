@@ -159,7 +159,9 @@ Cada stack implementa el mismo contrato, así los workflows de plataforma solo e
 | | `github-identity-request` | Alta o baja de la identidad de Azure de una combinación vertical + squad o team + technology: valida contra `platform-infrastructure/catalog` (`verticales.json`, `tecnologias.json`) y abre un PR con `environments/<ambiente>/tribus/registro.json` |
 | | `github-identity-publish` | Publica el client ID y el Key Vault de cada identidad de un ambiente en la variable de organización `AZURE_GH_IDENTITIES` |
 | | `github-oidc-subject` | Plantilla del subject OIDC (`repository_owner_id`, `repo_property_cp_vertical`, `repo_property_cp_squad` o `repo_property_cp_team`, `repo_property_cp_technology`, `environment`) en los repos de una combinación; `dry-run` por defecto |
-| | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo con dueño, permisos, seguridad y CODEOWNERS (`adopt` regulariza uno existente) · rulesets, bypass y environments · solo environments |
+| | `github-repo-create` · `github-repo-protect` · `github-repo-environments` | Repo con dueño, permisos, seguridad, CODEOWNERS y golden path en un commit firmado (`adopt` regulariza uno existente) · rulesets, bypass y environments · solo environments |
+| | `github-org-vault-secrets` | Visibilidad de los secretos de Vault: cada `<DEV\|QA\|PROD>_<clave>_VAULT_*` queda solo para los repos a los que el catálogo `vault-approles.yml` les asigna esa clave; `dry-run` por defecto |
+| | `github-repo-vars` | Variables de GitHub Actions como código: sincroniza `vars/<repo>/repo.yml` y `vars/<repo>/<environment>.yml` con cada repo (`plan` \| `apply` \| `import`); borra las no declaradas |
 | | `github-repo-archive` · `github-repo-access` | Archiva un repo (con confirmación y sin despliegues vigentes) · acceso de otro equipo (nunca admin). Por la API de GitHub |
 | | `github-team` | Equipo por rol de una vertical (`<vertical>-dev`, `-dev-lt`, `-qa`; visible, sin padre) y alta/baja de miembros de la organización con rol member, por la API de GitHub (sin Terraform). Solo DevSecOps |
 | | `github-workflow-dispatch` | Ejecuta el workflow de un repo (`workflow_dispatch`) validando antes el trigger, los inputs declarados, los obligatorios y los valores `choice`/`boolean`; opcionalmente espera la conclusión |
@@ -236,7 +238,7 @@ release/               release-tag · build-number · release-publish · release
 delivery/              gitops-history
 platform-engineering/  js-actions-publish
 self-service/          authorize · ownership-resolve · service-resolve · github-repo-create · github-repo-protect
-                       github-repo-environments · github-repo-diagnose · github-actions-cache-clean · github-org-custom-properties
+                       github-repo-environments · github-repo-vars · github-org-vault-secrets · github-repo-diagnose · github-actions-cache-clean · github-org-custom-properties
                        github-identity-request · github-identity-publish · github-oidc-subject
                        github-workflow-dispatch · github-package-download · fleet-base-image-patch · github-team
                        github-repo-archive · github-repo-access · jira-config · platform-config-register

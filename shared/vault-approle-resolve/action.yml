@@ -1,0 +1,25 @@
+name: vault-approle-resolve
+description: >-
+  Resuelve la clave del AppRole de Vault del repo desde el catálogo vault-approles.yml: primero la excepción por repo
+  (repos), si no la regla cuyo match cumple más custom properties. Los secretos son <DEV|QA|PROD>_<clave>_VAULT_ROLE_ID
+  y _VAULT_SECRET_ID.
+author: DevSecOps
+
+inputs:
+  catalog:
+    description: "Ruta local del catálogo vault-approles.yml."
+    required: true
+  repository:
+    description: "Nombre del repositorio (sin owner)."
+    required: true
+  properties:
+    description: "Custom properties del repo como JSON {nombre: valor} (output properties de shared/repo-properties)."
+    required: true
+
+outputs:
+  key:
+    description: "Clave del AppRole (mayúsculas y dígitos)."
+
+runs:
+  using: node24
+  main: dist/index.mjs
