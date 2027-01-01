@@ -1,6 +1,6 @@
 name: backend-ms-golang-build-test
 description: >-
-  Go: verify, vet, pruebas con race detector y cobertura mínima, y govulncheck. Con run-tests false solo verifica
+  Go: verify, vet, pruebas con race detector y cobertura (el corte lo define el Quality Gate de Sonar), y govulncheck. Con run-tests false solo verifica
   módulos, formato y vet.
 author: DevSecOps
 
@@ -13,10 +13,6 @@ inputs:
     description: "Comando go de pruebas: test <paquetes y flags> (ej. test -tags=banca ./...), ya validado con shared/build-task."
     required: false
     default: "test ./..."
-  coverage-min:
-    description: "Cobertura mínima de sentencias en % (0-100)."
-    required: false
-    default: "80"
   govulncheck-version:
     description: "Versión de govulncheck (SemVer con v)."
     required: false
@@ -32,12 +28,10 @@ runs:
     - name: Validate inputs
       shell: bash
       env:
-        MIN: ${{ inputs.coverage-min }}
         GV: ${{ inputs.govulncheck-version }}
         RUN_TESTS: ${{ inputs.run-tests }}
       run: |
         [[ "$RUN_TESTS" =~ ^(true|false)$ ]] || { echo "::error::run-tests debe ser true|false"; exit 1; }
-        [[ "$MIN" =~ ^[0-9]{1,3}$ ]] && (( MIN <= 100 )) || { echo "::error::coverage-min fuera de rango"; exit 1; }
         [[ "$GV" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::govulncheck-version inválida"; exit 1; }
 
     - name: Verify modules
@@ -53,16 +47,13 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        MIN: ${{ inputs.coverage-min }}
         TASK: ${{ inputs.build-task }}
       run: |
         [[ "$TASK" =~ ^test(\ [a-zA-Z0-9:._=,/-]+)+$ ]] || { echo "::error::build-task debe ser: test <paquetes y flags>"; exit 1; }
         read -ra ARGS <<< "${TASK#test }"
         go test -race -covermode=atomic -coverprofile=coverage.out "${ARGS[@]}"
-        grep -v '/cmd/' coverage.out > coverage.gate.out
-        TOTAL=$(go tool cover -func=coverage.gate.out | awk '/^total:/ {gsub("%","",$3); print $3}')
-        echo "Cobertura: ${TOTAL}% (mínimo ${MIN}%)" | tee -a "$GITHUB_STEP_SUMMARY"
-        awk -v t="$TOTAL" -v m="$MIN" 'BEGIN { exit (t + 0 >= m + 0) ? 0 : 1 }' || { echo "::error::Cobertura ${TOTAL}% < ${MIN}%"; exit 1; }
+        TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+        echo "Cobertura: ${TOTAL}% (el corte lo define el Quality Gate de Sonar)" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: govulncheck
       if: inputs.run-tests == 'true'
