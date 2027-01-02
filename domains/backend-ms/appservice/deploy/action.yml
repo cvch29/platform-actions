@@ -22,9 +22,9 @@ inputs:
     description: "Versión (tag) que se registra en APP_VERSION."
     required: true
   health-path:
-    description: "Ruta HTTP de salud del servicio."
+    description: "Ruta HTTP de salud del servicio (vacío = la ruta de health check configurada en la Web App)."
     required: false
-    default: "/actuator/health/readiness"
+    default: ""
 
 outputs:
   url:
@@ -49,8 +49,10 @@ runs:
         [[ "$APP" =~ ^[a-z0-9][a-z0-9-]{0,58}[a-z0-9]$ ]] || { echo "::error::app-name inválido"; exit 1; }
         [[ -z "$SLOT" || "$SLOT" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::slot inválido"; exit 1; }
         [[ "$IMAGE" =~ ^[a-z0-9.-]+/[a-z0-9._/-]+:[A-Za-z0-9._-]+$ ]] || { echo "::error::image inválida: '$IMAGE'"; exit 1; }
-        [[ "$HEALTH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::health-path inválido"; exit 1; }
         SLOT_ARGS=(); [[ -n "$SLOT" ]] && SLOT_ARGS=(--slot "$SLOT")
+        [[ -n "$HEALTH" ]] || HEALTH=$(az webapp config show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query healthCheckPath -o tsv --only-show-errors)
+        [[ -n "$HEALTH" ]] || { echo "::error::La Web App $APP${SLOT:+/$SLOT} no tiene ruta de health check: configúrala en la Web App (Health check)"; exit 1; }
+        [[ "$HEALTH" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::health-path inválido: $HEALTH"; exit 1; }
         az webapp config appsettings set -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --settings "APP_VERSION=$VERSION" --only-show-errors >/dev/null
         az webapp config container set -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --container-image-name "$IMAGE" --only-show-errors >/dev/null
         URL="https://$(az webapp show -g "$RG" -n "$APP" "${SLOT_ARGS[@]}" --query defaultHostName -o tsv)"

@@ -37,3 +37,28 @@ export function diffVars(current: Vars, desired: Vars): Change[] {
     return current[name] === desired[name] ? [] : [{ name, action: 'update', value: desired[name] }];
   });
 }
+
+export interface Layer {
+  origin: string;
+  scopes: Record<string, Vars>;
+}
+
+export interface Layered {
+  vars: Vars;
+  origin: Record<string, string>;
+}
+
+export function layerVars(layers: Layer[], scope: string): Layered {
+  const vars: Vars = {};
+  const origin: Record<string, string> = {};
+  for (const l of layers)
+    for (const [name, value] of Object.entries(l.scopes[scope] ?? {})) {
+      vars[name] = value;
+      origin[name] = l.origin;
+    }
+  return { vars, origin };
+}
+
+export const layerScopes = (layers: Layer[]): string[] => [
+  ...new Set(layers.flatMap((l) => Object.keys(l.scopes)).filter((s) => s !== 'repo')),
+];

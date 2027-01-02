@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { diffVars, parseVars } from '../src/repo-vars.js';
+import { diffVars, layerScopes, layerVars, parseVars, type Layer } from '../src/repo-vars.js';
 
 describe('repo vars', () => {
   it('lee los valores como texto exacto', () => {
@@ -27,5 +27,23 @@ describe('repo vars', () => {
       { name: 'C', action: 'delete' },
       { name: 'D', action: 'create', value: '4' },
     ]);
+  });
+
+  it('combina vertical, dominio y repo: gana la capa más específica', () => {
+    const layers: Layer[] = [
+      {
+        origin: 'vertical',
+        scopes: { repo: { RUNNER_DEFAULT: 'rg-cd', RUNNER_MACOS: 'macos-15' }, prod: { DEPLOY_MODE: 'helm' } },
+      },
+      { origin: 'vertical/backend-ms', scopes: { repo: { RUNNER_DEFAULT: 'rg-cd-backend' } } },
+      { origin: 'repo', scopes: { repo: { RUNNER_DEPLOY: 'rg-legacy', RUNNER_MACOS: 'macos-15-xlarge' }, qa: {} } },
+    ];
+    expect(layerVars(layers, 'repo')).toEqual({
+      vars: { RUNNER_DEFAULT: 'rg-cd-backend', RUNNER_MACOS: 'macos-15-xlarge', RUNNER_DEPLOY: 'rg-legacy' },
+      origin: { RUNNER_DEFAULT: 'vertical/backend-ms', RUNNER_MACOS: 'repo', RUNNER_DEPLOY: 'repo' },
+    });
+    expect(layerVars(layers, 'prod').vars).toEqual({ DEPLOY_MODE: 'helm' });
+    expect(layerVars(layers, 'dev')).toEqual({ vars: {}, origin: {} });
+    expect(layerScopes(layers)).toEqual(['prod', 'qa']);
   });
 });

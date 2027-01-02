@@ -6,8 +6,7 @@ TAG="${TAG:-}"
 ARGOCD_NS="${ARGOCD_NS:-argocd}"
 WINDOW="${WINDOW:-15}"
 FAIL_ON_ERROR="${FAIL_ON_ERROR:-true}"
-READY_PATH="${READY_PATH:-}"
-LIVE_PATH="${LIVE_PATH:-}"
+PRP=""; PLP=""
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 OUTPUT="${GITHUB_OUTPUT:-/dev/null}"
 
@@ -120,25 +119,9 @@ else
   D="$SPD, readiness $RP, liveness $LP"
   if [[ "$RP" != "si" || "$LP" != "si" ]]; then row warn "Probes" "$D"; else row ok "Probes" "$D"; fi
 
-  if [[ -n "$READY_PATH$LIVE_PATH" ]]; then
-    read -r PRP PLP <<<"$(jq -r '.spec.template.spec.containers[0] | [(.readinessProbe.httpGet.path // "-"), (.livenessProbe.httpGet.path // "-")] | @tsv' "$WL")"
-    norm() { local p="${1%%\?*}"; while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done; printf '%s' "$p"; }
-    DIFF=""; SAME=""
-    for pair in "readiness|$READY_PATH|$PRP" "liveness|$LIVE_PATH|$PLP"; do
-      IFS='|' read -r NAME WANT GOT <<<"$pair"
-      [[ -z "$WANT" || "$GOT" == "-" ]] && continue
-      if [[ "$(norm "$GOT")" == "$(norm "$WANT")" ]]; then
-        SAME="${SAME:+$SAME, }$NAME \`$GOT\`"
-      else
-        DIFF="${DIFF:+$DIFF; }$NAME del chart \`$GOT\`, el servicio expone \`$WANT\`"
-      fi
-    done
-    if [[ -n "$DIFF" ]]; then
-      row warn "Rutas de probes" "$DIFF. Corrige health.readiness o health.liveness en los values del chart: con una ruta que no existe, Kubernetes reinicia o saca de servicio los pods"
-    elif [[ -n "$SAME" ]]; then
-      row ok "Rutas de probes" "Coinciden con el perfil del servicio: $SAME"
-    fi
-  fi
+  read -r PRP PLP <<<"$(jq -r '.spec.template.spec.containers[0] | [(.readinessProbe.httpGet.path // "-"), (.livenessProbe.httpGet.path // "-")] | @tsv' "$WL")"
+  [[ "$PRP" != "-" ]] || PRP=""
+  [[ "$PLP" != "-" ]] || PLP=""
 fi
 
 TOTAL=0; PREADY=0; RESTARTS=0; BAD=""; OOM=""; NOTREADY=""
@@ -373,6 +356,8 @@ fi
   echo "first-deploy=$FIRST"
   echo "errors=$ERRORS"
   echo "warnings=$WARNS"
+  echo "readiness-path=$PRP"
+  echo "liveness-path=$PLP"
 } >> "$OUTPUT"
 
 echo "Resultado: $HEAD"

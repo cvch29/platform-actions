@@ -1,12 +1,13 @@
 name: github-repo-vars
 description: >-
   Variables de GitHub Actions como código: sincroniza vars/<repo>/repo.yml (variables del repo) y vars/<repo>/<environment>.yml
-  (variables del environment) con cada repositorio, borrando las que no están declaradas.
+  (variables del environment) con cada repositorio, borrando las que no están declaradas. Cada repo hereda antes las de
+  vars/_verticales/<cp_vertical>/ y vars/_verticales/<cp_vertical>/<dominio>/; lo del repo gana.
 author: DevSecOps
 
 inputs:
   token:
-    description: "Token de GitHub App con variables write, environments write y metadata read sobre los repos."
+    description: "Token de GitHub App con variables write, environments write, metadata read y custom properties read sobre los repos."
     required: true
   organization:
     description: "Organización de GitHub."

@@ -1,0 +1,36 @@
+name: github-repo-vars-register
+description: >-
+  Abre un PR en platform-selfservice con vars/<repo>/repo.yml desde la plantilla de variables del golden path de un repo
+  nuevo.
+author: DevSecOps
+
+inputs:
+  token:
+    description: "Token de GitHub App con contents y pull-requests write en el repo de variables."
+    required: true
+  repository:
+    description: "Repositorio de la app (nombre de la carpeta vars/<repo>/)."
+    required: true
+  template:
+    description: "Ruta local de la plantilla (mapa NOMBRE: valor, ej. golden-paths/_vars/backend-ms.yml). Vacío o inexistente = no crea nada."
+    required: false
+    default: ""
+  vars-repository:
+    description: "Repo con la carpeta vars/ (owner/nombre)."
+    required: true
+  vars-ref:
+    description: "Rama principal del repo de variables."
+    required: false
+    default: "main"
+  requester:
+    description: "Solicitante (auditoría)."
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: "URL del PR (vacío si no hubo nada que crear)."
+
+runs:
+  using: node24
+  main: dist/index.mjs

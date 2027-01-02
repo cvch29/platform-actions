@@ -52,16 +52,12 @@ inputs:
     description: "Suite común según el dominio, cp_technology y el perfil del servicio: common/<dominio>-<technology>-quarkus, common/<dominio>-<technology> o la genérica common/<dominio> con las rutas del perfil. Valores permitidos: auto | none."
     required: false
     default: "auto"
-  framework:
-    description: "Framework del servicio (output framework de shared/service-profile): spring | quarkus | node | go. Vacío = sin perfil."
-    required: false
-    default: ""
   readiness-path:
-    description: "Ruta de readiness del servicio (output readiness-path de shared/service-profile). Vacío = sin perfil."
+    description: "Ruta de readiness del workload desplegado (output readiness-path de delivery/deploy-checks). /q/... elige la suite de Quarkus y /actuator/... la de Spring Boot. Vacío = sin rutas."
     required: false
     default: ""
   liveness-path:
-    description: "Ruta de liveness del servicio (output liveness-path de shared/service-profile)."
+    description: "Ruta de liveness del workload desplegado (output liveness-path de delivery/deploy-checks)."
     required: false
     default: ""
 
@@ -88,12 +84,10 @@ runs:
         NS: ${{ inputs.namespace }}
         TEST_SUITE: ${{ inputs.test-suite }}
         COMMON: ${{ inputs.common-suite }}
-        FRAMEWORK: ${{ inputs.framework }}
         READY: ${{ inputs.readiness-path }}
         LIVE: ${{ inputs.liveness-path }}
       run: |
         [[ "$COMMON" =~ ^(auto|none)$ ]] || { echo "::error::common-suite debe ser auto|none"; exit 1; }
-        [[ -z "$FRAMEWORK" || "$FRAMEWORK" =~ ^[a-z][a-z0-9-]{1,20}$ ]] || { echo "::error::framework inválido"; exit 1; }
         for p in "$READY" "$LIVE"; do
           [[ -z "$p" || "$p" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "::error::Ruta de health inválida: $p"; exit 1; }
         done
@@ -134,11 +128,13 @@ runs:
         LIST: ${{ inputs.test-suite || inputs.service-name }}
         DOMINIO: ${{ steps.props.outputs.dominio }}
         TECH: ${{ steps.props.outputs.technology }}
-        FRAMEWORK: ${{ inputs.framework }}
         READY: ${{ inputs.readiness-path }}
         BASE: .testing/src/test/resources/services
       run: |
         PATHS=()
+        FRAMEWORK=""
+        [[ "$READY" != /q/* ]] || FRAMEWORK=quarkus
+        [[ "$READY" != /actuator/* ]] || FRAMEWORK=spring
         if [[ "$DOMINIO" =~ ^[a-z-]+$ && "$TECH" =~ ^[a-z-]+$ ]]; then
           CANDIDATES=()
           if [[ "$FRAMEWORK" == "quarkus" ]]; then

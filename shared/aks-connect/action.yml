@@ -19,7 +19,8 @@ runs:
         RG: ${{ inputs.resource-group }}
         CL: ${{ inputs.cluster-name }}
       run: |
-        [[ -n "$RG" && -n "$CL" ]] || { echo "::error::Faltan el resource group o el nombre del AKS: crea las variables AKS_RESOURCE_GROUP_<DEV|QA|PROD> y AKS_CLUSTER_NAME_<DEV|QA|PROD> en la organización o el repo"; exit 1; }
+        [[ -n "$RG" && -n "$CL" ]] || { echo "::error::Faltan el resource group o el nombre del AKS: define AKS_RESOURCE_GROUP_<DEV|QA|PROD> y AKS_CLUSTER_NAME_<DEV|QA|PROD> en vars/${GITHUB_REPOSITORY#*/}/repo.yml de platform-selfservice (o en la organización)"; exit 1; }
+        [[ "$CL" != aks-default-* && "$RG" != rg-aks-default-* ]] || { echo "::error::El AKS ($RG/$CL) tiene el valor de ejemplo del golden path: cambia AKS_RESOURCE_GROUP_<AMBIENTE> y AKS_CLUSTER_NAME_<AMBIENTE> por el clúster real en vars/${GITHUB_REPOSITORY#*/}/repo.yml de platform-selfservice"; exit 1; }
         [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::resource-group inválido"; exit 1; }
         [[ "$CL" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ ]] || { echo "::error::cluster-name inválido"; exit 1; }
 

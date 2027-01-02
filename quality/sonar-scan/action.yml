@@ -190,7 +190,10 @@ runs:
         GRADLE_PLUGIN: ${{ inputs.gradle-plugin-version }}
         MAIN_BRANCH: ${{ inputs.main-branch || github.event.repository.default_branch || 'main' }}
         GATE_MODE: ${{ inputs.quality-gate-mode }}
+        HAS_TOKEN: ${{ inputs.sonar-token != '' }}
       run: |
+        [[ -n "$HOST" ]] || { echo "::error::Falta la variable SONAR_HOST_URL (URL https de SonarQube) en la organización o el repo"; exit 1; }
+        [[ "$HAS_TOKEN" == "true" ]] || { echo "::error::Falta el secreto SONAR_TOKEN"; exit 1; }
         [[ "$ALLOW_HTTP" =~ ^(true|false)$ ]] || { echo "::error::allow-http debe ser true|false"; exit 1; }
         [[ "$GATE_MODE" =~ ^(enforce|report)$ ]] || { echo "::error::quality-gate-mode debe ser enforce|report"; exit 1; }
         if [[ "$HOST" == http://* ]]; then

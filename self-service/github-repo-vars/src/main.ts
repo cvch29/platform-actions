@@ -8,9 +8,45 @@ import { fail, run } from '@platform-actions/lib/action';
 import { client, exists, type GitHub } from '@platform-actions/lib/github';
 import { choice, RX, str } from '@platform-actions/lib/inputs';
 import { log } from '@platform-actions/lib/log';
-import { diffVars, parseVars, SCOPE_FILE, type Change, type Vars } from '@platform-actions/lib/repo-vars';
+import { DOMAIN_PREFIXES, domainOf, repoProperties } from '@platform-actions/lib/ownership';
+import {
+  diffVars,
+  layerScopes,
+  layerVars,
+  parseVars,
+  SCOPE_FILE,
+  type Change,
+  type Layer,
+  type Vars,
+} from '@platform-actions/lib/repo-vars';
 
 const BASE_ENVS = ['dev', 'qa', 'prod'];
+const VERTICALS = '_verticales';
+const DOMAINS = new Set(DOMAIN_PREFIXES.map(([, d]) => d));
+
+function readLayer(folder: string, origin: string, dirsAllowed: boolean): Layer {
+  const scopes: Record<string, Vars> = {};
+  for (const f of readdirSync(folder, { withFileTypes: true })) {
+    if (f.isDirectory()) {
+      if (!dirsAllowed || !DOMAINS.has(f.name))
+        fail(`${join(folder, f.name)}: solo se aceptan subcarpetas de dominio (${[...DOMAINS].join(', ')})`);
+      continue;
+    }
+    const m = SCOPE_FILE.exec(f.name);
+    if (!m) fail(`${join(folder, f.name)}: solo se aceptan repo.yml y <environment>.yml`);
+    scopes[m[1]!] = parseVars(readFileSync(join(folder, f.name), 'utf8'), join(folder, f.name));
+  }
+  return { origin, scopes };
+}
+
+function verticalLayers(dir: string, vertical: string, dominio: string): Layer[] {
+  const base = join(dir, VERTICALS, vertical);
+  if (!vertical || !existsSync(base)) return [];
+  const out = [readLayer(base, `vertical ${vertical}`, true)];
+  if (dominio && existsSync(join(base, dominio)))
+    out.push(readLayer(join(base, dominio), `vertical ${vertical}/${dominio}`, false));
+  return out;
+}
 
 async function currentVars(gh: GitHub, owner: string, repo: string, scope: string): Promise<Vars> {
   const list =
@@ -85,7 +121,16 @@ async function main(): Promise<void> {
 
   const rows: string[] = [];
   let total = 0;
-  for (const repo of repos.filter((r) => r.startsWith('_'))) {
+  const verticalsDir = join(dir, VERTICALS);
+  if (existsSync(verticalsDir))
+    for (const v of readdirSync(verticalsDir, { withFileTypes: true })) {
+      if (!v.isDirectory() || !/^[a-z][a-z0-9-]{1,60}$/.test(v.name))
+        fail(`${verticalsDir}/${v.name}: se espera una carpeta por valor de cp_vertical`);
+      readLayer(join(verticalsDir, v.name), v.name, true);
+      for (const d of readdirSync(join(verticalsDir, v.name), { withFileTypes: true }))
+        if (d.isDirectory()) readLayer(join(verticalsDir, v.name, d.name), d.name, false);
+    }
+  for (const repo of repos.filter((r) => r.startsWith('_') && r !== VERTICALS)) {
     for (const f of readdirSync(join(dir, repo), { recursive: true, withFileTypes: true }))
       if (f.isFile() && f.name.endsWith('.yml'))
         parseVars(readFileSync(join(f.parentPath, f.name), 'utf8'), join(f.parentPath, f.name));
@@ -94,22 +139,28 @@ async function main(): Promise<void> {
   for (const repo of repos.filter((r) => !r.startsWith('_'))) {
     if (!RX.repoName.test(repo)) fail(`${dir}/${repo}: nombre de repositorio inválido`);
     if (!(await exists(gh.rest.repos.get({ owner: org, repo })))) fail(`${dir}/${repo}: no existe ${org}/${repo}`);
-    const files = readdirSync(join(dir, repo));
-    const fileScopes = files.map((f) => {
-      const m = SCOPE_FILE.exec(f);
-      if (!m) fail(`${dir}/${repo}/${f}: solo se aceptan repo.yml y <environment>.yml`);
-      return m[1]!;
-    });
+    const own = readLayer(join(dir, repo), 'repo', false);
+    const vertical = (await repoProperties(gh, org, repo)).cp_vertical ?? '';
+    const layers = [...verticalLayers(dir, vertical, domainOf(repo)), own];
+    if (layers.length > 1)
+      log.info(
+        `${repo}: hereda de ${layers
+          .slice(0, -1)
+          .map((l) => l.origin)
+          .join(' y ')}`,
+      );
+    else if (vertical) log.skip(`${repo}: sin ${dir}/${VERTICALS}/${vertical}, solo sus variables`);
     const envs = await environments(gh, org, repo);
-    for (const scope of ['repo', ...new Set([...BASE_ENVS, ...fileScopes.filter((s) => s !== 'repo')])]) {
-      const file = join(dir, repo, `${scope}.yml`);
-      const present = fileScopes.includes(scope);
+    for (const scope of ['repo', ...new Set([...BASE_ENVS, ...layerScopes(layers)])]) {
       if (scope !== 'repo' && !envs.includes(scope)) {
-        if (present) fail(`${file}: ${repo} no tiene el environment ${scope} (créalo con github-repo-environments)`);
+        if (own.scopes[scope])
+          fail(
+            `${join(dir, repo, `${scope}.yml`)}: ${repo} no tiene el environment ${scope} (créalo con github-repo-environments)`,
+          );
         log.skip(`${repo} · ${scope}: sin environment`);
         continue;
       }
-      const desired = present ? parseVars(readFileSync(file, 'utf8'), file) : {};
+      const { vars: desired, origin } = layerVars(layers, scope);
       const changes = diffVars(await currentVars(gh, org, repo, scope), desired);
       if (!changes.length) {
         log.ok(`${repo} · ${scope}: sin cambios`);
@@ -118,7 +169,7 @@ async function main(): Promise<void> {
       for (const c of changes) {
         if (mode === 'apply') await applyChange(gh, org, repo, scope, c);
         log.info(`${repo} · ${scope}: ${c.action} ${c.name}`);
-        rows.push(`| ${repo} | ${scope} | ${c.name} | ${c.action} | ${cell(c.value)} |`);
+        rows.push(`| ${repo} | ${scope} | ${c.name} | ${c.action} | ${cell(c.value)} | ${origin[c.name] ?? '—'} |`);
       }
       total += changes.length;
     }
@@ -127,7 +178,7 @@ async function main(): Promise<void> {
   core.setOutput('changes', String(total));
   const title = mode === 'apply' ? 'Variables aplicadas' : 'Plan de variables';
   const body = rows.length
-    ? ['| Repo | Alcance | Variable | Cambio | Valor |', '|---|---|---|---|---|', ...rows].join('\n')
+    ? ['| Repo | Alcance | Variable | Cambio | Valor | Origen |', '|---|---|---|---|---|---|', ...rows].join('\n')
     : 'Sin cambios: los repositorios ya coinciden con la carpeta.';
   await core.summary.addRaw(`### ${title}\n\n${body}\n`).write();
 }

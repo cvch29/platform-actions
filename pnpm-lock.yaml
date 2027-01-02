@@ -648,6 +648,15 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
+  self-service/github-repo-vars-register:
+    dependencies:
+      '@actions/core':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@platform-actions/lib':
+        specifier: workspace:*
+        version: link:../../lib
+
   self-service/github-security-alerts:
     dependencies:
       '@actions/core':
@@ -854,15 +863,6 @@ importers:
         version: link:../../lib
 
   shared/repo-properties:
-    dependencies:
-      '@actions/core':
-        specifier: 'catalog:'
-        version: 3.0.1
-      '@platform-actions/lib':
-        specifier: workspace:*
-        version: link:../../lib
-
-  shared/runner-resolve:
     dependencies:
       '@actions/core':
         specifier: 'catalog:'
