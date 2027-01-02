@@ -116,6 +116,7 @@ runs:
         if [[ -n "$WS" ]]; then TARGET=(-workspace "$WS"); else TARGET=(-project "$(ls -d *.xcodeproj | head -1)"); fi
         SPM=()
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM=(-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources); fi
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: xcodebuild archive ${TARGET[*]} ${SPM[*]:-} -scheme $SCHEME -configuration $CONF -destination generic/platform=iOS -archivePath $OUT/App.xcarchive MARKETING_VERSION=$VNAME CURRENT_PROJECT_VERSION=$BUILD"
         xcodebuild archive "${TARGET[@]}" ${SPM[@]+"${SPM[@]}"} -scheme "$SCHEME" -configuration "$CONF" -destination 'generic/platform=iOS' \
           -archivePath "$OUT/App.xcarchive" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" \
           PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" CODE_SIGN_IDENTITY="Apple Distribution" \
@@ -131,6 +132,7 @@ runs:
           <key>uploadSymbols</key><true/>
         </dict></plist>
         EOF
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: xcodebuild -exportArchive -archivePath $OUT/App.xcarchive -exportOptionsPlist $OUT/ExportOptions.plist -exportPath $OUT/ipa"
         xcodebuild -exportArchive -archivePath "$OUT/App.xcarchive" -exportOptionsPlist "$OUT/ExportOptions.plist" -exportPath "$OUT/ipa" | tail -10
         IPA=$(ls "$OUT"/ipa/*.ipa | head -1)
         DSYMS="$OUT/dsyms"

@@ -87,6 +87,7 @@ runs:
         VERSION_CODE: ${{ inputs.version-code }}
       run: |
         read -ra T <<< "$TASKS"
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: $GRADLE --no-daemon ${T[*]}"
         "$GRADLE" --no-daemon "${T[@]}"
 
     - name: Verify and collect outputs

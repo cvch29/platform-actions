@@ -169,6 +169,7 @@ runs:
         TASK: ${{ inputs.build-task || 'build' }}
       run: |
         [[ "$TASK" =~ ^[a-zA-Z0-9:._=,/-]+(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser una lista de tasks de Gradle"; exit 1; }
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: ./gradlew --no-daemon $TASK"
         ./gradlew --no-daemon $TASK
 
     - name: Build and test
@@ -284,6 +285,7 @@ runs:
         rm -rf "$STAGE"; mkdir -p "$STAGE"
         case "$STACK" in
           maven)
+            printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: $MVN -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository=platform-stage::file://$STAGE"
             $MVN -B -ntp -DskipTests -Djacoco.skip=true deploy -DaltDeploymentRepository="platform-stage::file://$STAGE" ;;
           gradle)
             INIT="$RUNNER_TEMP/platform-stage.init.gradle"
@@ -304,8 +306,10 @@ runs:
             export PLATFORM_STAGE="$STAGE"
             ./gradlew --no-daemon -q -I "$INIT" -Pversion="$V" tasks --all | grep -q '^publishAllPublicationsToPlatformStageRepository' \
               || { echo "::error::El proyecto no aplica maven-publish con al menos una publicación (MavenPublication)"; exit 1; }
+            printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: ./gradlew --no-daemon -I $INIT -Pversion=$V -x test publishAllPublicationsToPlatformStageRepository"
             ./gradlew --no-daemon -I "$INIT" -Pversion="$V" -x test publishAllPublicationsToPlatformStageRepository ;;
           npm)
+            printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: npm pack --ignore-scripts --pack-destination $STAGE"
             npm pack --ignore-scripts --pack-destination "$STAGE" >/dev/null ;;
         esac
         if [[ "$STACK" == "npm" ]]; then

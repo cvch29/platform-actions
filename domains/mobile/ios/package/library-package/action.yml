@@ -84,12 +84,14 @@ runs:
         FWS=()
         for slug in iphoneos iphonesimulator; do
           DEST='generic/platform=iOS'; [[ "$slug" == iphonesimulator ]] && DEST='generic/platform=iOS Simulator'
+          printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: xcodebuild archive ${PROJ[*]} -scheme $NAME -destination \"$DEST\" -archivePath $OUT/$slug.xcarchive SKIP_INSTALL=NO BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO"
           xcodebuild archive "${PROJ[@]}" -scheme "$NAME" -destination "$DEST" -archivePath "$OUT/$slug.xcarchive" \
             SKIP_INSTALL=NO BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO | tail -20
           FW="$OUT/$slug.xcarchive/Products/Library/Frameworks/$NAME.framework"
           [[ -d "$FW" ]] || { echo "::error::El archive de $slug no produjo $NAME.framework: el scheme debe compilar un framework llamado $NAME"; exit 1; }
           FWS+=(-framework "$FW")
         done
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: xcodebuild -create-xcframework ${FWS[*]} -output $OUT/$NAME.xcframework"
         xcodebuild -create-xcframework "${FWS[@]}" -output "$OUT/$NAME.xcframework"
         ZIP="$NAME.xcframework.zip"
         (cd "$OUT" && ditto -c -k --keepParent "$NAME.xcframework" "$STAGE/$ZIP")

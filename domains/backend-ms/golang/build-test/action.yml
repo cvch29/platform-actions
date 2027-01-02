@@ -51,6 +51,7 @@ runs:
       run: |
         [[ "$TASK" =~ ^test(\ [a-zA-Z0-9:._=,/-]+)+$ ]] || { echo "::error::build-task debe ser: test <paquetes y flags>"; exit 1; }
         read -ra ARGS <<< "${TASK#test }"
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: go test -race -covermode=atomic -coverprofile=coverage.out ${ARGS[*]}"
         go test -race -covermode=atomic -coverprofile=coverage.out "${ARGS[@]}"
         TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
         echo "Cobertura: ${TOTAL}% (el corte lo define el Quality Gate de Sonar)" | tee -a "$GITHUB_STEP_SUMMARY"

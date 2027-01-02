@@ -99,6 +99,7 @@ runs:
           [[ "$VER" == "$V" ]] || { echo "::error::$G:$A quedó en la versión '$VER' y no en $V: no fijes version en la publicación"; exit 1; }
           ROWS+="| \`$G:$A:$V\` |"$'\n'
         done
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: $GRADLE --no-daemon -I $INIT -Pversion=$V publishAllPublicationsToPlatformStageRepository"
         "$GRADLE" --no-daemon -I "$INIT" -Pversion="$V" publishAllPublicationsToPlatformStageRepository
         { echo "package=$(IFS=,; echo "${COORDS[*]}")"; echo "stage-dir=$STAGE"; } >> "$GITHUB_OUTPUT"
         { echo "### Paquete android $V"; echo "| Publicación |"; echo "|---|"; printf '%s' "$ROWS"

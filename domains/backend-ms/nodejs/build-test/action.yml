@@ -42,6 +42,7 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: npm ci --ignore-scripts --no-audit --no-fund"
         npm ci --ignore-scripts --no-audit --no-fund
         npm audit signatures
 
@@ -52,7 +53,7 @@ runs:
         TASK: ${{ inputs.build-task }}
       run: |
         read -ra SCRIPTS <<< "$TASK"
-        for s in "${SCRIPTS[@]}"; do echo "::group::npm run $s"; npm run "$s"; echo "::endgroup::"; done
+        for s in "${SCRIPTS[@]}"; do echo "::group::npm run $s"; printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: npm run $s"; npm run "$s"; echo "::endgroup::"; done
 
     - name: Artifact · reports
       id: artifact-reports

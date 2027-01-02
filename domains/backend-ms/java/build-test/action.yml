@@ -59,6 +59,7 @@ runs:
       run: |
         MVN=mvn; if [[ -f .mvn/wrapper/maven-wrapper.properties ]]; then MVN="bash ./mvnw"; fi
         SKIP=""; [[ "$RUN_TESTS" == "true" ]] || SKIP="-DskipTests -Djacoco.skip=true"
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: $MVN -B -ntp ${SKIP:+$SKIP }$TASK"
         $MVN -B -ntp -Dstyle.color=always $SKIP $TASK 2>&1 | tee "$RUNNER_TEMP/maven.log"
         if grep -q 'could not be activated because it does not exist' "$RUNNER_TEMP/maven.log"; then echo "::error::build-task usa un perfil que no existe en el pom.xml: $TASK"; exit 1; fi
 

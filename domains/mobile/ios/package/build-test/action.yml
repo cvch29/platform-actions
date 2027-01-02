@@ -46,6 +46,7 @@ runs:
         SPM=()
         if [[ -n "${PLATFORM_SPM_REGISTRY:-}" ]]; then SPM=(-packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources); fi
         rm -rf build/TestResults.xcresult
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: xcodebuild test ${TARGET[*]} ${SPM[*]:-} -scheme $SCHEME -destination $DEST -enableCodeCoverage YES -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO"
         xcodebuild test "${TARGET[@]}" ${SPM[@]+"${SPM[@]}"} -scheme "$SCHEME" -destination "$DEST" \
           -enableCodeCoverage YES -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO | tail -50
 

@@ -122,6 +122,19 @@ runs:
           org.opencontainers.image.title=${{ inputs.image-name }}
           org.opencontainers.image.version=${{ inputs.tag }}
 
+    - name: Build command
+      shell: bash
+      env:
+        CONTEXT: ${{ inputs.context }}
+        FILE: ${{ inputs.dockerfile }}
+        TAGS: ${{ steps.meta.outputs.tags }}
+        PUSH: ${{ inputs.push }}
+        SCOPE: ${{ inputs.image-name }}
+      run: |
+        T=""; while read -r t; do [[ -z "$t" ]] || T+=" -t $t"; done <<< "$TAGS"
+        if [[ "$PUSH" == "true" ]]; then OUT="--push --provenance=mode=max --sbom=true"; else OUT="--load"; fi
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: docker buildx build -f $FILE$T $OUT --cache-from type=gha,scope=$SCOPE --cache-to type=gha,mode=max,scope=$SCOPE $CONTEXT"
+
     - name: Build and push
       id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

@@ -47,6 +47,7 @@ runs:
         done
         echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
         read -ra TASKS <<< "$TASK"
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: $GRADLE --no-daemon ${TASKS[*]}"
         "$GRADLE" --no-daemon "${TASKS[@]}"
 
     - name: Artifact · reports

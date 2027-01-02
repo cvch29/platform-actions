@@ -61,6 +61,7 @@ runs:
       run: |
         [[ "$TASK" =~ ^pytest(\ [a-zA-Z0-9:._=,/-]+)*$ ]] || { echo "::error::build-task debe ser: pytest <argumentos>"; exit 1; }
         read -ra ARGS <<< "$TASK"
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: python -m ${ARGS[*]} --cov=$PKG --cov-report=xml:coverage.xml --cov-report=term --junitxml=test-results.xml"
         .venv/bin/python -m "${ARGS[@]}" --cov="$PKG" --cov-report=xml:coverage.xml --cov-report=term --junitxml=test-results.xml
 
     - name: pip-audit

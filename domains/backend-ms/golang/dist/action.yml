@@ -43,6 +43,7 @@ runs:
         read -ra ARGS <<< "${TASK#build }"
         [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::version inválida"; exit 1; }
         rm -rf .dist && mkdir -p .dist
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: go build -trimpath -buildvcs=true -ldflags \"-s -w -X main.version=$VERSION\" -o .dist/app ${ARGS[*]}"
         go build -trimpath -buildvcs=true -ldflags "-s -w -X main.version=$VERSION" -o .dist/app "${ARGS[@]}"
         sha256sum .dist/app | tee .dist/app.sha256
 

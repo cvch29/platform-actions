@@ -42,8 +42,10 @@ runs:
         read -ra SCRIPTS <<< "$TASK"
         for s in "${SCRIPTS[@]}"; do
           if [[ "$s" =~ ^test(:|$) ]] && node "$GITHUB_ACTION_PATH/jest.mjs" is-jest "$s"; then
+            printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: npm run $s -- --json --outputFile=$RUNNER_TEMP/jest-results.json"
             npm run "$s" -- --json --outputFile="$RUNNER_TEMP/jest-results.json"
           else
+            printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: npm run $s"
             npm run "$s"
           fi
         done

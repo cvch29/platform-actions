@@ -50,6 +50,7 @@ runs:
         [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|dev)\.[0-9]+)?$ ]] || { echo "::error::version inválida"; exit 1; }
         [[ -f host.json ]] || { echo "::error::No existe host.json"; exit 1; }
         rm -rf .package && mkdir -p .package/.python_packages/lib/site-packages
+        printf '\033[36m[INFO]\033[0m %s\n' "Ejecutando: python -m pip install -r requirements.txt --target .package/.python_packages/lib/site-packages --only-binary=:all: --platform manylinux2014_x86_64 --python-version $PYV"
         python -m pip install --quiet --disable-pip-version-check -r requirements.txt \
           --target .package/.python_packages/lib/site-packages --only-binary=:all: --platform manylinux2014_x86_64 --implementation cp --python-version "$PYV"
         rsync -a --exclude '.package' --exclude '.venv' --exclude 'tests' --exclude '.git*' --exclude '__pycache__' \
