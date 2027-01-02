@@ -65,7 +65,7 @@ runs:
         LAYERS=("$TYPE.yml")
         if [[ -n "$CONFIG_FILE" ]]; then
           [[ "$CONFIG_FILE" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]{0,150}\.yml$ && "$CONFIG_FILE" != *..* ]] || { echo "::error::CONFIG_FILE_SECRETS inválida: '$CONFIG_FILE' (una ruta <archivo>.yml relativa a secrets-hv/, ej. apps/<app>.yml)"; exit 1; }
-          [[ -f "$DIR/$CONFIG_FILE" ]] || { echo "::error::No existe secrets-hv/$CONFIG_FILE de platform-workflows: revisa la variable CONFIG_FILE_SECRETS del repo"; exit 1; }
+          [[ -f "$DIR/$CONFIG_FILE" ]] || { echo "::error::No existe secrets-hv/$CONFIG_FILE de platform-workflows: revisa la variable CONFIG_FILE_SECRETS del repo o el input secrets-file"; exit 1; }
           LAYERS+=("$CONFIG_FILE")
         fi
         [[ "$CONFIG_FILE" == "apps/$APP.yml" ]] || LAYERS+=("apps/$APP.yml")

@@ -68,7 +68,7 @@ runs:
           if [[ -z "$HV_LOADED" ]]; then
             echo "::error::SECRETS_PROVIDER=hv: faltan ${MISSING[*]} porque el job no leyó Vault. Agrega antes el step Platform secrets · HashiCorp Vault (shared/platform-secrets-hv)"
           else
-            echo "::error::SECRETS_PROVIDER=hv: Vault no trajo ${MISSING[*]}. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, <tipo>-<vertical>-<technology>.yml o apps/<app>.yml) y créalos en Vault"
+            echo "::error::SECRETS_PROVIDER=hv: Vault no trajo ${MISSING[*]}. Decláralos en platform-workflows/secrets-hv (<tipo>.yml, el archivo de CONFIG_FILE_SECRETS o secrets-file, o apps/<app>.yml) y créalos en Vault"
           fi
           exit 1
         fi
