@@ -11,6 +11,10 @@ inputs:
   type:
     description: "Archivo base del tipo de app (ej. mobile-android | mobile-ios | backend-ms | backend-fun)."
     required: true
+  config-file:
+    description: "Capa intermedia: ruta de un archivo relativa a env-vars/, entre <type>.yml y apps/<app-config>.yml (variable CONFIG_FILE_ENV, ej. backend-ms-tribu-canales-tradicionales-java.yml o apps/<app>.yml). Vacío = solo base y app."
+    required: false
+    default: ""
   environment:
     description: "Ambiente de la configuración: desarrollo | calidad | produccion."
     required: true
@@ -27,37 +31,26 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Repo properties
-      id: props
-      if: inputs.app-config != ''
-      continue-on-error: true
-      uses: cvch29/platform-actions/shared/repo-properties@main
-      with:
-        github-token: ${{ github.token }}
-        summary: "false"
-
     - name: Resolve config files
       id: files
       shell: bash
       env:
         APP: ${{ inputs.app-config }}
         TYPE: ${{ inputs.type }}
-        VERTICAL: ${{ steps.props.outputs.vertical }}
-        TECHNOLOGY: ${{ steps.props.outputs.technology }}
+        CONFIG_FILE: ${{ inputs.config-file }}
         ENVIRONMENT: ${{ inputs.environment }}
         DIR: ${{ inputs.config-dir }}/env-vars
       run: |
         if [[ -z "$APP" ]]; then echo "loaded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
         [[ "$APP" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ && "$APP" != *..* && "$TYPE" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || { echo "::error::app-config ('$APP') o type ('$TYPE') inválidos"; exit 1; }
         [[ -d "$DIR" ]] || { echo "::error::No existe $DIR: el job debe hacer checkout de platform-workflows (step Checkout platform config) antes de este paso"; exit 1; }
-        NAME_RX='^[a-z0-9][a-z0-9-]{0,40}$'
         LAYERS=("$TYPE.yml")
-        if [[ "$VERTICAL" =~ $NAME_RX && "$TECHNOLOGY" =~ $NAME_RX ]]; then
-          LAYERS+=("$TYPE-$VERTICAL-$TECHNOLOGY.yml")
-        elif [[ -n "$VERTICAL$TECHNOLOGY" ]]; then
-          echo "::warning::Custom properties cp_vertical ('$VERTICAL') o cp_technology ('$TECHNOLOGY') vacías o inválidas: se omite $TYPE-<vertical>-<technology>.yml"
+        if [[ -n "$CONFIG_FILE" ]]; then
+          [[ "$CONFIG_FILE" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]{0,150}\.yml$ && "$CONFIG_FILE" != *..* ]] || { echo "::error::CONFIG_FILE_ENV inválida: '$CONFIG_FILE' (una ruta <archivo>.yml relativa a env-vars/, ej. apps/<app>.yml)"; exit 1; }
+          [[ -f "$DIR/$CONFIG_FILE" ]] || { echo "::error::No existe env-vars/$CONFIG_FILE de platform-workflows: revisa la variable CONFIG_FILE_ENV del repo"; exit 1; }
+          LAYERS+=("$CONFIG_FILE")
         fi
-        LAYERS+=("apps/$APP.yml")
+        [[ "$CONFIG_FILE" == "apps/$APP.yml" ]] || LAYERS+=("apps/$APP.yml")
         FILES=""; LOADED=()
         for l in "${LAYERS[@]}"; do
           if [[ -f "$DIR/$l" ]]; then FILES+="$DIR/$l"$'\n'; LOADED+=("$l"); fi
