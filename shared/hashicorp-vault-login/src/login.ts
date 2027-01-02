@@ -7,7 +7,9 @@ export const RETRIES = 2;
 
 export function missingCredentials(roleId: string, secretId: string): string {
   const missing = [roleId ? '' : 'VAULT_ROLE_ID', secretId ? '' : 'VAULT_SECRET_ID'].filter(Boolean);
-  return missing.length ? `faltan ${missing.join(' y ')} (secrets del repo u organización)` : '';
+  return missing.length
+    ? `faltan ${missing.join(' y ')}: el orquestador los lee de los secretos de organización <DEV|QA|PROD>_<clave>_VAULT_ROLE_ID y _VAULT_SECRET_ID (clave del catálogo vault-approles.yml, ver el log de validation). Revisa que existan y que el repo esté en su visibilidad (github-org-vault-secrets)`
+    : '';
 }
 
 export async function login(url: string, roleId: string, secretId: string, f: typeof fetch = fetch): Promise<Login> {

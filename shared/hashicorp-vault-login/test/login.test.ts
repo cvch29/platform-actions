@@ -11,7 +11,10 @@ const boom = (code: string) =>
 
 describe('missingCredentials', () => {
   it('lista lo que falta', () => {
-    expect(missingCredentials('', '')).toBe('faltan VAULT_ROLE_ID y VAULT_SECRET_ID (secrets del repo u organización)');
+    expect(missingCredentials('', '')).toMatch(
+      /^faltan VAULT_ROLE_ID y VAULT_SECRET_ID: .*<DEV\|QA\|PROD>_<clave>_VAULT_ROLE_ID/,
+    );
+    expect(missingCredentials('r', '')).toMatch(/^faltan VAULT_SECRET_ID: /);
     expect(missingCredentials('r', 's')).toBe('');
   });
 });
